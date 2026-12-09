@@ -20,7 +20,7 @@
     "security"
   ],
   "complexity": "simple",
-  "current_stage": 3,
+  "current_stage": 4,
   "stages": [
     {
       "id": 1,
@@ -38,8 +38,15 @@
     {
       "id": 3,
       "name": "NED ground-frame adoption + rewrite of M1 core models (gravity, mass, thrust, aerodynamics, atmosphere) per latex-v2, each standalone-testable before simulation wiring",
-      "status": "done_pending_documentation_and_openrocket_aero",
+      "status": "done_pending_documentation",
       "next": "9 tickets in wt/stage3-ned (not yet merged to main). RP-NED-01..06: NED adoption, R(q) (dynamics/attitude.py, scipy-backed scalar-first), ISA troposphere tier, AtmosphereState gains ambient_pressure/ambient_temperature/speed_of_sound, WyomingSoundingAtmosphere file parser (ISA fallback above/clamp below), aerodynamics citation-drift fix -- QA-passed (qa-report-stage3-ned.md, GO, 0 blockers/2 major/4 minor, all doc/lint gaps). RP-NED-07: latex corrections from that QA pass + user-reported model-inventory.tex staleness (wind demoted to an atmosphere subsection, sensors/actuation marked zero-registered/reserved) + a fresh \\notsim classification (architecture-stage3-ned.md S8: 11 M2/M3-gated, 3 buildable-now-with-M1, 7 blocked-on-other). RP-NED-08: the 3 QA minor fixes + aerodynamics zero-drag wired into simulations/flight.py's M1 RHS (replaces hard-coded drag=0; documented gap: drag callable is (t,v) only, altitude-exact only because ConstantAtmosphere is altitude-invariant -- will need a signature change once ISA/Wyoming is registered). RP-NED-09: thrust ambient-pressure correction (models/thrust/pressure_corrected.py, composes a base ThrustModel) + thrust-curve-coupled depletion (models/thrust/curve.py + models/mass/from_curve.py; protocol change MassModel.flow_rate(t) -> flow_rate(t, thrust=None), default None keeps LinearBurnMass/existing call sites unchanged) -- neither new adapter wired into flight.py/registry yet, standalone-tested only, matching the user's original 'test each model over its own variables, simulation grabs the values later' instruction. Full suite 366 passed, test_model_docs.py 19/19, ruff/mypy clean throughout commits 34b4c52..1837ebf. RP-NED-10: second QA pass on RP-NED-07..09 -- GO, 0 blockers, 4 doc-only defects (stale \\notsim markers going stale again one commit after being fixed, once RP-NED-08's drag wiring started actually exercising atmosphere/aerodynamics by default). RP-NED-11: all 4 fixed. Both QA passes GO. User approved land; wt.py land -> merge 60c5d2b into main (11 commits), pushed, wt/stage3-ned branch deleted (worktree folder itself failed to auto-delete, Windows file-lock/permission-denied, same cosmetic issue as the 2026-12-04 latex land -- git state is clean, disk clutter only, user to clear by hand: D:/Projects - Ongoing/rocket-physics-2-worktrees/stage3-ned). Not yet done: security (excluded per kickoff decision, deferred to deploy/network-exposure gate -- recheck now that a file-based loader/parser exists), documentation (deferred once already at stage 2, same precedent likely applies -- whenever requested). wt/latex-v3 (user's own tree) is now 17 commits behind origin/main, needs wt.py sync before its next use.",
+      "pending_approvals": []
+    },
+    {
+      "id": 4,
+      "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
+      "status": "architecture_approved",
+      "next": "17 tickets (RP-017..RP-033, 6 waves) in wt/openrocket-aero, approved by user 2026-12-09 -- see decisions log for the full grilling (Q1-Q8) + D1-D4 trail. architecture-openrocket-aero.md + task-openrocket-aero.md are the build-ready spec. Wave 1 = RP-017 alone (Rocket.geometry -> narrow fixed component schema + reference_area/diameter/length cross-check validator + demo_rocket.toml diameter fix). User asked to run /compact before starting wave 1's developer work (MAIN context was ~326k). Not started: no production code written yet. Known forward dependency: Q8 .ork validation files from the user will later replace the 6 MATLAB-derived cross-check fixtures' provisional expected values.",
       "pending_approvals": []
     }
   ],
@@ -83,6 +90,13 @@
       "date": "2026-12-09",
       "topic": "OpenRocket aero — demo_rocket.toml internal inconsistency found while adding D1's cross-check validator; fix chosen",
       "choice": "The new reference_area/diameter/length validator (D1) exposed that demo_rocket.toml and test_rocket.py's inline fixture were already internally inconsistent (reference_area=0.02 vs reference_diameter=0.05, a 10.2x discrepancy -- true area for d=0.05 is 1.9635e-3). User chose to adjust the DIAMETER to match the existing area (diameter -> sqrt(4*0.02/pi) = 0.15957691 m), not the area to match the existing diameter, because reference_area is the only one of the three any code path currently reads -- no existing expected test/golden number moves. Rejected alternative: fixing area to 1.9635e-3 would have shifted demo-scenario drag by 10.2x across test_flight.py/test_api.py/goldens.",
+      "author": "user",
+      "user_approved": true
+    },
+    {
+      "date": "2026-12-09",
+      "topic": "OpenRocket aero — architecture + 17-ticket plan APPROVED, implementation starts after /compact",
+      "choice": "User approved dev/docs/architecture-openrocket-aero.md + task-openrocket-aero.md (wt/openrocket-aero, final D1-D4-corrected version) in full: option C integration, narrow geometry schema, reference_area/diameter/length kept mandatory + cross-check validator, RP-033 wiring included, base_step term, Motor.propellant_station, demo_rocket.toml diameter-fix. 17 tickets (RP-017..RP-033) across 6 waves, starting with RP-017 alone (geometry schema + validator). User asked to run /compact first given MAIN session context was at ~326k (above the ~250k attention threshold) before starting wave 1's developer work.",
       "author": "user",
       "user_approved": true
     },
