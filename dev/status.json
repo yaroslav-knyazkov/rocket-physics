@@ -46,7 +46,7 @@
       "id": 4,
       "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
       "status": "in_progress",
-      "next": "RP-017 (wave 1, ticket 1/17) implemented by developer and committed in wt/openrocket-aero (78dc887): VehicleGeometry schema, Rocket reference cross-check validator, demo_rocket.toml fixture fix. QA independent verification in progress (pending_qa_rp017). Once QA clears: wave 1 continues with RP-018 (nose/transition shapes), RP-019 (viscosity), RP-029 (x_m(t) mass travel) -- RP-018 depends on RP-017's NoseShape literal, RP-019/RP-029 are parallel_safe. See task-openrocket-aero.md for the full wave plan (RP-020..RP-033).",
+      "next": "RP-017 (wave 1, ticket 1/17) DONE: implemented, QA-cleared (0 blocker/major, 2 nitpick, see qa-report-rp017.md in wt/openrocket-aero), committed 78dc887. Wave 1 continues sequentially (same worktree, one developer agent at a time to avoid concurrent-edit risk) with RP-018 (nose/transition shapes), RP-019 (viscosity), RP-029 (x_m(t) mass travel) -- all parallel_safe at the code level per task-openrocket-aero.md but run one after another in practice. Then wave 2 (RP-020..RP-027), RP-028 assembly, then RP-030..RP-033.",
       "pending_approvals": []
     }
   ],
