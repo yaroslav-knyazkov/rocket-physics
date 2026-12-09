@@ -80,6 +80,13 @@
       "user_approved": true
     },
     {
+      "date": "2026-12-09",
+      "topic": "OpenRocket aero — demo_rocket.toml internal inconsistency found while adding D1's cross-check validator; fix chosen",
+      "choice": "The new reference_area/diameter/length validator (D1) exposed that demo_rocket.toml and test_rocket.py's inline fixture were already internally inconsistent (reference_area=0.02 vs reference_diameter=0.05, a 10.2x discrepancy -- true area for d=0.05 is 1.9635e-3). User chose to adjust the DIAMETER to match the existing area (diameter -> sqrt(4*0.02/pi) = 0.15957691 m), not the area to match the existing diameter, because reference_area is the only one of the three any code path currently reads -- no existing expected test/golden number moves. Rejected alternative: fixing area to 1.9635e-3 would have shifted demo-scenario drag by 10.2x across test_flight.py/test_api.py/goldens.",
+      "author": "user",
+      "user_approved": true
+    },
+    {
       "date": "2026-12-08",
       "topic": "LaTeX report rewrite pass (wt/latex-v2) — prose trimming + physics fixes, section by section",
       "choice": "User-driven rewrite of dev/docs/latex/ for terseness, going section by section with orchestrator review at each step. Landed: systems/flight.tex (Force assembly 2.1.1, Point mass 2.1.2, Pitch-plane 2.1.3 dimensional fix — projected onto e_ry, 6-DOF 2.1.4 drafted from old content); systems/rail.tex and systems/parachute.tex derived from scratch notes (parachute two-body riser: swinging/pendulum + unilateral spring-damper, both user-confirmed); systems/space_flight.tex (reservation-only) merged into backlog.tex; body-frame superscript renamed b->r report-wide to match the new e_rx/e_ry/e_rz rocket-frame convention; tools/check_model_docs.py fixed (assertion 2 now also accepts \\notsim, not just \\simtodo, per preamble.tex's own documented semantics); rhs_point.py got Implements: eq:flight:newton / eq:flight:m1 docstring lines (no behavior change). tests/test_model_docs.py 19/19, latexmk build clean. Commits 8d4cbec..e79aa06 on wt/latex-v2 (pushed, not yet landed to main). Deferred to a final cross-file consistency pass, logged in dev/docs/latex/rewrite-pending.md: possible aero-moment double-count (user said keep for now), lost symbol-to-model citation table, missing nomenclature for r_t/r_m/r_p, residual 'body' wording in ~4 spots after the b->r token rename.",
