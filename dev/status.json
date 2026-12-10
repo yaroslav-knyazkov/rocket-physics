@@ -46,7 +46,7 @@
       "id": 4,
       "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
       "status": "in_progress",
-      "next": "Wave 1 DONE+QA. Wave 2: RP-020/021/022/023/024/025 DONE+QA (all clean). Next: RP-026 (parasitic drag) -> RP-027 (normal force, the last and largest wave-2 ticket). Then RP-028 assembly (wave 3), RP-030 (static margin), RP-031 (crosscheck fixtures, wave 4), RP-032 (LaTeX, wave 5), RP-033 (wiring, wave 6).",
+      "next": "Wave 1 DONE+QA. Wave 2: RP-020/021/022/023/024/025 DONE+QA. RP-026 (parasitic drag, 0c59e69) implemented cleanly (no code-review findings this time); QA pending. Next after QA: RP-027 (normal force + beta extension, the last and largest wave-2 ticket). Then RP-028 assembly (wave 3), RP-030 (static margin), RP-031 (crosscheck fixtures, wave 4), RP-032 (LaTeX, wave 5), RP-033 (wiring, wave 6).",
       "pending_approvals": []
     }
   ],
