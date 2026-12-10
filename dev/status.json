@@ -46,7 +46,7 @@
       "id": 4,
       "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
       "status": "in_progress",
-      "next": "Wave 1 DONE+QA. Wave 2 ALL 8 TICKETS IMPLEMENTED (RP-020..RP-027; RP-027 just landed f15ff7a -- nose-slope bug fix 2*(d_nose/d_ref)^2, signed transition C_Na, beta=sqrt(1-Ma^2) fin-slope extension, ModelError for Ma>=1). QA done+clean for RP-020..026; RP-027's (thorough, high-stakes) QA pending. Next after QA: RP-028 assembly (wave 3, depends on all 8 wave-2 tickets) -> RP-030 (static margin) -> RP-031 (crosscheck fixtures, wave 4) -> RP-032 (LaTeX, wave 5) -> RP-033 (wiring, wave 6).",
+      "next": "Wave 1 (RP-017/018/019/029) and wave 2 (RP-020..RP-027, all 8 drag+lift tickets) DONE and QA-cleared, 0 blocker/major across the whole stage so far -- RP-027's QA additionally closed a non-conical-nose test coverage gap with its own 23-test file (dcf18c1). Next: RP-028 assembly (wave 3, depends on all 8 wave-2 tickets -- drag_buildup/DragBreakdown, the three adapter-feed builders, models/README.md paragraph) -> RP-030 (static margin, wave 3) -> RP-031 (6 MATLAB crosscheck fixtures, wave 4) -> RP-032 (LaTeX, wave 5) -> RP-033 (scenario wiring, wave 6). Session note: MAIN context ~348k, above the ~250k threshold -- block closed here (tracker+tokens+/compact) before wave 3 starts.",
       "pending_approvals": []
     }
   ],
