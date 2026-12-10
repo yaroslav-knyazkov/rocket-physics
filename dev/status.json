@@ -46,7 +46,7 @@
       "id": 4,
       "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
       "status": "in_progress",
-      "next": "Wave 1 DONE and QA-cleared (RP-017/018/019/029, commits 78dc887/b33b36f/3a8f031/19d6f2c). Flagged non-blocking follow-up: Motor.propellant_station has no cross-field check against Rocket.length yet. Wave 2 started: RP-020 (FlowReference/Reynolds) in progress, then sequentially (one developer at a time, same worktree) RP-021 (friction) -> RP-022 (Stoney/nose_wave) -> RP-023 (transitions) -> RP-024 (fin drag) -> RP-025 (base drag) -> RP-026 (parasitic) -> RP-027 (normal force) per task-openrocket-aero.md's dependency chain. Then RP-028 assembly (wave 3), RP-030 (static margin), RP-031 (crosscheck fixtures, wave 4), RP-032 (LaTeX, wave 5), RP-033 (wiring, wave 6).",
+      "next": "Wave 1 DONE+QA (RP-017/018/019/029). Wave 2: RP-020 (FlowReference) DONE+QA-cleared (9daf57f). RP-021 (skin friction) in progress. Then sequentially RP-022 (Stoney/nose_wave) -> RP-023 (transitions) -> RP-024 (fin drag) -> RP-025 (base drag) -> RP-026 (parasitic) -> RP-027 (normal force). Then RP-028 assembly (wave 3), RP-030 (static margin), RP-031 (crosscheck fixtures, wave 4), RP-032 (LaTeX, wave 5), RP-033 (wiring, wave 6).",
       "pending_approvals": []
     }
   ],
