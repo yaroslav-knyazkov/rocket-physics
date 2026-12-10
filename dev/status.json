@@ -46,7 +46,7 @@
       "id": 4,
       "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
       "status": "in_progress",
-      "next": "RP-017 DONE (78dc887, QA-cleared). RP-018 DONE (b33b36f, QA-cleared) -- see decisions log for layering-conflict resolution. RP-019 (Sutherland viscosity, committed 3a8f031) implemented; one retry needed after a mid-session usage-limit reset (no partial work lost). QA pending for RP-019. Wave 1 finishes with RP-029 (x_m(t) mass travel). Then wave 2 (RP-020..RP-027), RP-028 assembly, then RP-030..RP-033.",
+      "next": "RP-017 DONE (78dc887, QA). RP-018 DONE (b33b36f, QA) -- see decisions log for layering-conflict resolution. RP-019 DONE (3a8f031, QA clean, no report needed -- small leaf ticket). Wave 1 finishes with RP-029 (x_m(t) mass travel + Motor.propellant_station). Then wave 2 (RP-020..RP-027), RP-028 assembly, then RP-030..RP-033.",
       "pending_approvals": []
     }
   ],
