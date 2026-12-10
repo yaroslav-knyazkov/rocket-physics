@@ -46,7 +46,7 @@
       "id": 4,
       "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
       "status": "in_progress",
-      "next": "Wave 1 DONE+QA (RP-017/018/019/029). Wave 2: RP-020 DONE+QA (9daf57f). RP-021 (skin friction, ab43a23) implemented -- self-caught+fixed a Ma=0 RuntimeWarning and added a ModelError guard for flow/geometry reference-length mismatch during its own code-review; QA pending. Then sequentially RP-022 (Stoney/nose_wave) -> RP-023 (transitions) -> RP-024 (fin drag) -> RP-025 (base drag) -> RP-026 (parasitic) -> RP-027 (normal force). Then RP-028 assembly (wave 3), RP-030 (static margin), RP-031 (crosscheck fixtures, wave 4), RP-032 (LaTeX, wave 5), RP-033 (wiring, wave 6).",
+      "next": "Wave 1 DONE+QA. Wave 2: RP-020 DONE+QA (9daf57f), RP-021 DONE+QA (ab43a23, 0 defects). Next: RP-022 (Stoney tables + nose_wave, L -- the biggest wave-2 ticket) -> RP-023 (transitions) -> RP-024 (fin drag) -> RP-025 (base drag) -> RP-026 (parasitic) -> RP-027 (normal force). Then RP-028 assembly (wave 3), RP-030 (static margin), RP-031 (crosscheck fixtures, wave 4), RP-032 (LaTeX, wave 5), RP-033 (wiring, wave 6).",
       "pending_approvals": []
     }
   ],
