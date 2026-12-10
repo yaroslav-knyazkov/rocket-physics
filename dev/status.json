@@ -46,7 +46,7 @@
       "id": 4,
       "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
       "status": "in_progress",
-      "next": "Wave 1 DONE+QA. Wave 2: RP-020/021/022/023/024/025/026 DONE+QA (all clean). Next: RP-027 (normal force + beta extension -- the last and largest wave-2 ticket, L size). Then RP-028 assembly (wave 3), RP-030 (static margin), RP-031 (crosscheck fixtures, wave 4), RP-032 (LaTeX, wave 5), RP-033 (wiring, wave 6). Minor env note (not blocking): .claude/wt-active.json's 'current' field is a global last-touched pointer, not per-task state -- caused one harmless false-positive block-bash-write.sh block during RP-026 QA, self-resolved on retry.",
+      "next": "Wave 1 DONE+QA. Wave 2 ALL 8 TICKETS IMPLEMENTED (RP-020..RP-027; RP-027 just landed f15ff7a -- nose-slope bug fix 2*(d_nose/d_ref)^2, signed transition C_Na, beta=sqrt(1-Ma^2) fin-slope extension, ModelError for Ma>=1). QA done+clean for RP-020..026; RP-027's (thorough, high-stakes) QA pending. Next after QA: RP-028 assembly (wave 3, depends on all 8 wave-2 tickets) -> RP-030 (static margin) -> RP-031 (crosscheck fixtures, wave 4) -> RP-032 (LaTeX, wave 5) -> RP-033 (wiring, wave 6).",
       "pending_approvals": []
     }
   ],
