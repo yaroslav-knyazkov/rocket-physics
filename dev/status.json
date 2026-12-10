@@ -46,7 +46,7 @@
       "id": 4,
       "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
       "status": "in_progress",
-      "next": "Wave 1 DONE+QA. Wave 2: RP-020 DONE+QA (9daf57f), RP-021 DONE+QA (ab43a23, 0 defects). Next: RP-022 (Stoney tables + nose_wave, L -- the biggest wave-2 ticket) -> RP-023 (transitions) -> RP-024 (fin drag) -> RP-025 (base drag) -> RP-026 (parasitic) -> RP-027 (normal force). Then RP-028 assembly (wave 3), RP-030 (static margin), RP-031 (crosscheck fixtures, wave 4), RP-032 (LaTeX, wave 5), RP-033 (wiring, wave 6).",
+      "next": "Wave 1 DONE+QA. Wave 2: RP-020/RP-021 DONE+QA. RP-022 (Stoney tables+stagnation+nose_wave, 977e8ab) implemented -- one usage-limit interruption mid-task, resumed via SendMessage with zero rework (work was already complete when the limit hit); see decisions log for the Ma=0.8 interpretation call. QA pending. Known follow-up for RP-023: Transition has no joint_angle_deg field to reuse nose_wave.py's shoulder route cleanly. Then RP-023 (transitions) -> RP-024 (fin drag) -> RP-025 (base drag) -> RP-026 (parasitic) -> RP-027 (normal force). Then RP-028 assembly (wave 3), RP-030 (static margin), RP-031 (crosscheck fixtures, wave 4), RP-032 (LaTeX, wave 5), RP-033 (wiring, wave 6).",
       "pending_approvals": []
     }
   ],
@@ -307,6 +307,13 @@
       "date": "2026-12-09",
       "topic": "RP-018 (OpenRocket aero, wave 1): shapes.py kept as a standalone L1 module, not wired into VehicleGeometry's own derived properties",
       "choice": "The ticket text (and RP-017's own forward-looking comment) suggested making VehicleGeometry.body_radius_at/wetted_area_body dispatch to the new models/aerodynamics/openrocket/shapes.py for non-conical noses. This would have config/geometry.py (L0) import from models/ (L1), which architecture-openrocket-aero.md itself states is forbidden and which tests/test_layering.py enforces as a real gate. Developer caught the contradiction and resolved it in favour of the binding, tested layering rule rather than the ticket's softer suggestion: shapes.py stays pure L1 (radius_at/wetted_area/enclosed_volume/planform_area for all 6 nose shapes), VehicleGeometry's own properties stay cone-only for every shape (as RP-017 left them) -- an approximation, not a regression. Documented in rp018-notes.md: later tickets (RP-022 Stoney tables, normal_force.py, buildup.py) must read geometry.nose's raw fields and call shapes.py directly instead of trusting geometry.wetted_area_body/body_radius_at for anything but shape='conical'. If that becomes awkward across many call sites, developer flagged it as its own decision_required back to the architect (possible L1 'exact' sibling type, or moving shapes.py to L0) -- not resolved now, not blocking. No user approval needed: this is an implementation-level consistency fix that keeps an already-approved, tested invariant intact.",
+      "author": "orchestrator",
+      "user_approved": false
+    },
+    {
+      "date": "2026-12-10",
+      "topic": "RP-022 (OpenRocket aero, wave 2): conical nose (3.87) 'fitted at Ma=0.8' read via beta=sqrt(|Ma^2-1|), not via extrapolating the Ma=1..1.3 bridge backward",
+      "choice": "The thesis/ticket text says (3.87)'s a*Ma^b+C_D,M=0 fit is chosen so value and derivative match the transonic method 'at its lower bound (Ma=0.8)'. The literal-sounding reading -- extrapolate the Ma=1..1.3 polynomial bridge backward to 0.8 -- produced an unphysical negative C_D and a nonsensical fitted exponent (confirmed by hand calculation). Developer instead read 'the transonic method' as (B.4) itself (the same conical pressure-drag formula used for Ma>=1.3), evaluated directly at Ma=0.8 via beta=sqrt(|Ma^2-1|) (the same quantity FlowReference.beta already computes, eq 3.13) rather than through the narrow bridge polynomial. Documented in rp022-notes.md and the module docstring; flagged as an interpretive reading of an ambiguous sentence, not a verbatim-quoted formula, with a note to sanity-check once RP-028/RP-031's cross-check fixtures exercise conical noses in the Ma 0.6-1.0 band. No user approval sought: this is a physics-implementation judgment call under spec ambiguity, resolved toward the reading that produces a physical result, with the alternative and the risk both on record for the fixture stage to catch if wrong.",
       "author": "orchestrator",
       "user_approved": false
     }
