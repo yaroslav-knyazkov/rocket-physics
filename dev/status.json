@@ -46,7 +46,7 @@
       "id": 4,
       "name": "OpenRocket (Niskanen) component-buildup aerodynamics: drag + lift + static margin, replacing Barrowman-only model",
       "status": "in_progress",
-      "next": "RP-017 DONE (78dc887, QA). RP-018 DONE (b33b36f, QA) -- see decisions log for layering-conflict resolution. RP-019 DONE (3a8f031, QA clean, no report needed -- small leaf ticket). Wave 1 finishes with RP-029 (x_m(t) mass travel + Motor.propellant_station). Then wave 2 (RP-020..RP-027), RP-028 assembly, then RP-030..RP-033.",
+      "next": "Wave 1 (RP-017/018/019/029) all implemented and committed (78dc887/b33b36f/3a8f031/19d6f2c), QA clean on the first 3; RP-029 QA pending. Flagged non-blocking follow-up: Motor.propellant_station has no cross-field check against Rocket.length yet (candidate for whichever ticket next touches config/scenario.py). Next: wave 2 -- 8 parallel-safe drag-term tickets RP-020..RP-027 (run sequentially in this one worktree despite being parallel_safe at the code level, to avoid concurrent-edit risk), then RP-028 assembly, then RP-030 (static margin)..RP-033 (wiring).",
       "pending_approvals": []
     }
   ],
