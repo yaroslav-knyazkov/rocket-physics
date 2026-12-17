@@ -1,0 +1,61 @@
+\section{Atmoshperic Flight - Models}
+\subsection{Mass, center of mass and moment of inertia}
+\subsubsection{Mass}
+\begin{equation}
+    m(t) = m_{\text{dry}} + m_{\text{motor}}(t)
+\end{equation}
+where
+\begin{equation}
+    m_{\text{motor}}(t) = m_{\text{motor,dry}} + m_{\text{prop}}(t)
+\end{equation}
+more on that in section thrust/mass
+
+in reality component ejections decrease the dry mass of the rocket (mainly parachute). but mainly stage separation of rockets decrease the dry mass, however not assesed (for now).
+\subsubsection{Center of mass}
+The center of mass is where acceleration and moments are computed for equations of motion. It is given as
+\begin{equation}
+    \bm{r}_m(t) = -x_m(t)\hat{\bm{x}}_r  -y_m(t)\hat{\bm{y}}_r -z_m(t)\hat{\bm{z}}_r
+\end{equation}
+It changes with mass distribution change (i.e. mass or its position). It can be caused by kinematic actuation, but (for now) the main change is from propulsion mass depletion. 
+\begin{equation}
+    \bm{r}_m(t) = 
+\end{equation}
+
+\subsubsection{Moment of inertia}
+The moment of inertia can be retreived from CAD
+
+The change of moment of inertia 
+
+\subsection{Gravity}
+\subsubsection{Force}
+\begin{equation}
+    \bm{F}_{weight} = m(t)g(r)\hat{\bm{g}}(r)
+\end{equation}
+\subsubsection{Magntiude}
+\begin{itemize}
+    \item Constant 
+    \begin{equation}
+        g(r) = g_0
+    \end{equation}
+    \item Radial
+    \begin{equation}
+        g(r) = \frac{\mu_E}{(R_E + r)^2}
+    \end{equation}
+    \item Oblatness correction
+\end{itemize}
+\subsubsection{Direction}
+\begin{itemize}
+    \item Flat-Earth
+    \begin{equation}
+        \hat{\bm{g}}(r) = \hat{\bm{z}}_0
+    \end{equation}
+    \item Radial
+    \begin{equation}
+        \hat{\bm{g}}(r) = -\frac{\bm{r}}{||\bm{r}||}
+    \end{equation}
+    \item Elipsoidal
+\end{itemize}
+\subsubsection{Numerical field}
+\subsection{Thrust}
+\subsection{Aerodynamics}
+\subsection{Atmoshpere}

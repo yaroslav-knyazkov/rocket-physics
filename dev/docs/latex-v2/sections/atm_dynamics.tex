@@ -1,0 +1,141 @@
+\section{Atmoshperic Flight - Dynamics}
+\subsection{Atmospheric flight}
+This section introduces forces and moments that act on a rocket during the atmoshperic flight. Afterwoards, 3 models, with different degree of aproxximations are derived to allow for the calculation of rocket's motion
+\subsubsection{Definition}
+During atmoshperic flight three main forces act on the body: weight, thrust and aerodynamics force, as given below
+\begin{equation}
+    \sum \bm{F} = \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}}.
+\end{equation}
+The moment acting on the rocket, is computed at center of mass (CoM). The contributions come from moment arms of thrust and aerodynamics force. Furthermore the aerodynamic force has extra moment term, which comes form the center of pressure being static (\S\todo{add}).
+\begin{equation}
+    \sum \bm{M}(m) = (\bm{r}_t - \bm{r}_m(t))\times \bm{F}_{\text{thrust}} + (\bm{r}_p - \bm{r}_m(t))\times \bm{F}_{\text{aero}} + \bm{M}_{\text{aero}}.
+\end{equation}
+
+These forces are then put through second Newton's law of form
+\begin{align}
+    \sum \bm{F} &= \frac{d}{dt}(m\dot{\bm{x}}), \label{eq:2nd_newtons_force}\\
+    \sum \bm{M}(m) &= \frac{d}{dt}(\bm{I}\dot{\bm\omega}).
+\end{align}
+\subsubsection{Point mass}
+The point mass system assumes planar motion, i.e. $\ddot{\bm{x}} \cdot \hat{\bm{y}}_{0} = 0$ and works only with equation \ref{eq:2nd_newtons_force} expanded as
+\begin{equation}
+    m(t)\ddot{\bm{x}} = \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}}. \label{eq:2nd_newtons_translation}
+\end{equation}
+The attitude is controlled by rocket's velocity, i.e. $\hat{\bm{x}}_r = \hat{\bm{v}}_r$. The only aerodynamic force acting on the body is drag, which derives to
+\begin{equation}
+    \dot{\theta} = -\frac{g\cos{\theta}}{V}.
+\end{equation}
+This method idealizes rocket's trajectory, however it neglects lift and contibution of wind.
+
+\subsubsection{3DOF}
+The 3DOF keeps planar motion and same translational equation \ref{eq:2nd_newtons_translation}, however it drops attitude assumption and introduces planar rotational equation of motion
+\begin{equation}
+    {I}_{yy}(t)\ddot{\theta} = \left[(\bm{r}_t - \bm{r}_m(t))\times \bm{F}_{\text{thrust}} + (\bm{r}_p - \bm{r}_m(t))\times \bm{F}_{\text{aero}} + \bm{M}_{\text{aero}}\right]\cdot\hat{\bm{y}}_0. \label{eq:2nd_newtons_rotation}
+\end{equation}
+This method introduces oscillations, caused by lift and wind (\S\ref{sec:analysis:static_stability}). Due rocket's missalignments one can see certain trajectory behaviours (\S\todo{add})
+
+
+\subsubsection{6DOF}
+The 6DOF model uses all 6 degrees of freedom of the rocket. Such is done by still keeping equation \ref{eq:2nd_newtons_translation}, while dropping planar assumption. Equation \ref{eq:2nd_newtons_rotation} is then expanded to the form
+\begin{equation}
+    \bm{I}(t)\dot{\bm{\omega}} + \bm{\omega}\times(\bm{I}(t)\bm{\omega}) = (\bm{r}_t - \bm{r}_m(t))\times \bm{F}_{\text{thrust}} + (\bm{r}_p - \bm{r}_m(t))\times \bm{F}_{\text{aero}} + \bm{M}_{\text{aero}},
+\end{equation}
+where $\bm{I}$ becomes a moment of inertia tensor and $\bm{\omega}\times(\bm{I}(t)\bm{\omega})$ term is introduced to account for non-inertial frame.
+
+\todo{
+    \begin{enumerate}
+        \item inertial frame correction. first the choice: launch point, earth, sun, galaxy (only model first two)
+        \item rotational matrix, should I include it
+    \end{enumerate}
+}
+
+\newpage \subsection{Atmoshperic flight - Extra}
+\todo{idk if those shouldn't be sections on their own}
+\subsubsection{Launch rail}
+The rocket starts from the ground inside of the launch rail. The idea behind is that the rockets are not aerodynamically stable before reaching certain velocity. The rail provides a stabilization by keeping the attitude constant (and through reaction force) and letting rocket accelerate.
+
+The equations supporting the claim are 
+\begin{align}
+    \hat{\bm{x}}_r &= \hat{\bm{x}}_{\text{rail}}, \\
+    m(t)\ddot{x}_{rx} &= \left[\bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}}\right]\cdot\hat{\bm{x}}_{r}, \\
+    \frac{d\hat{\bm{x}}_r}{dt} &= \bm{0}.
+\end{align}
+
+\paragraph{Friction.} Rail induces friction on the rocket, through the rail buttons. The friction force is of form
+\begin{equation}
+    \bm{F}_{\text{friction,rail}} = -\sigma\mu F_{\text{reaction,rail}}\hat{\bm{x}}_r,
+\end{equation}
+where $\sigma = \text{sign}(\ddot{x}_{rx})$ and $F_{\text{reaction,rail}} = ||\bm{F}_{\text{reaction,rail}}||$.
+
+The reaction force is of form
+\begin{equation}
+    \bm{F}_{\text{reaction,rail}}  = F_{\text{reaction,rail},x}\hat{\bm{x}}_r + F_{\text{reaction,rail},y}\hat{\bm{y}}_r,
+\end{equation}
+where unknown's can be computed from
+\begin{align}
+    0 &= \sum \bm{F} \cdot \hat{y}_r \\
+    0 &= \sum \bm{F} \cdot \hat{z}_r
+\end{align}
+
+The final expanded equation of motion is of form
+\begin{equation}
+    m(t)\ddot{x}_{rx}\hat{\bm{x}}_{r} = \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}} + \bm{F}_{\text{friction,rail}} + \bm{F}_{\text{reaction,rail}}.
+\end{equation}
+\todo{
+    \begin{enumerate}
+        \item check for correctness
+        \item rorder: first full equation of motion, reaction force, frcition force
+        \item is moment equation needed to find reaction force?
+        \item in equation 1.2.1-3, 1.1.3-4 and 1.2.6-7 should I use qquad instead of align? save space
+    \end{enumerate}
+}
+\paragraph{Rail buttons}
+
+\todo{
+    \begin{enumerate}
+        \item Please asses whether this section is necessary or over complification
+        \item (this can be used to asses loads at the buttons) In reality the reaction force doesn't act in one place, but at least in 2 (not at all time); i.e. use moment of inertia equillibrium to compute forces/
+        \item (this is the over complification) When the rocket is left with 1 rail button on the rail it may unlock rotational degrees of freedom (sphere)
+    \end{enumerate}
+}
+\subsubsection{Parachute}
+During descent to prevent from rocket going balistic parachutes are deployed to slow down the descent.
+
+\paragraph{Simplified.} This model assumes that imidiately after parachute opening the equations of motion drop parachutes aerodynamics to get 
+\begin{equation}
+    m\ddot{\bm{x}} = \bm{F}_{\text{weight}} + \bm{F}_{\text{aero,parachute}}.
+\end{equation}
+The attitude is not really important therefore moment equation is dropped.
+
+\todo{probably needs expansion, for atleast aerodynamic force}
+\paragraph{2 bodies.}
+\todo{the idea is that parachute and rocket are simulated as two different bodies attached by a spring damper}
+
+\todo{in general how to get the cone of landing (i.e. possible places the rocket can land)}
+
+\subsubsection{Reaction wheel}
+One reaction wheel
+\begin{equation}
+    I_w(\ddot{\theta}_r + \ddot{\theta}_w) = -\bm{M}_{\text{motor,rw}}\cdot\hat{\bm{x}}_{rw}
+\end{equation}
+
+1DOF
+\begin{equation}
+    I_r\ddot{\theta}_r = {M}_{ext} +  \bm{M}_{\text{motor,rw}}\cdot\hat{\bm{x}}_{rw}
+\end{equation}
+
+6DOF
+\begin{equation}
+    \bm{I}(t)\dot{\bm{\omega}} + \bm{\omega}\times(\bm{I}(t)\bm{\omega}) = (\bm{r}_t - \bm{r}_m(t))\times \bm{F}_{\text{thrust}} + (\bm{r}_p - \bm{r}_m(t))\times \bm{F}_{\text{aero}} + \bm{M}_{\text{aero}} + \bm{M}_{\text{motor,rw}} ,
+\end{equation}
+
+Multiple reaction wheels (not for rocket's cause the yaw and pitch moments are way too big). usually there are 3 + 1 (in case one breaks), each oriented to control 3-axis
+\begin{equation}
+    \bm{M}_{rw} = \sum_i \bm{M}_{rw,i}
+\end{equation}
+
+\subsubsection{Other}
+\begin{itemize}
+    \item thrust actuation
+    \item control surfaces
+\end{itemize}

@@ -49,6 +49,11 @@
 % ---------- Contents depth ----------
 \setcounter{tocdepth}{3}
 
+% ---------- Custom commands ----------
+\newcommand{\todo}[1]{%
+    \textcolor{red}{(#1)}%
+}
+
 % ---------- Nomenclature ----------
 % \nomenclature{symbol}{description} calls go next to each symbol's definition in the files
 % under sections/; \printnomenclature below collects and prints them. Needs the extra makeindex
@@ -68,5 +73,10 @@
 % and the nomenclature list is for the user to fill in.
 %
 % \input{sections/....tex}
+\newpage \input{sections/atm_dynamics.tex}
+\newpage \input{sections/atm_models.tex}
+\newpage \input{sections/atm_analysis.tex}
+
+\newpage \input{sections/spa_dynamics.tex}
 
 \end{document}
