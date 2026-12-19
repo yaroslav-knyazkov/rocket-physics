@@ -136,7 +136,9 @@ def test_the_scenarios_own_drag_slows_the_vehicle_down() -> None:
 
 def test_the_demo_flight_matches_the_numbers_of_the_previous_V_theta_model() -> None:
     """Frozen from the V/theta/psi point mass before it was removed, at 0.01 s: there is no
-    independent reference for this 85 degree rail with the scenario's own atmosphere and aero."""
+    independent reference for this 85 degree rail with the scenario's own atmosphere and aero.
+    The landing was then read by linear interpolation between samples (error ~3e-6 s at 0.01 s);
+    it is now located by bisection, so it differs from the frozen numbers by about that much."""
     result = _run(_load_demo_rocket_data(), 120.0)
     rtol = REGRESSION.rtol
     assert result.metrics["apogee"] == pytest.approx(158.749008511, rel=rtol)
@@ -144,9 +146,10 @@ def test_the_demo_flight_matches_the_numbers_of_the_previous_V_theta_model() -> 
     assert result.metrics["rail_exit_speed"] == pytest.approx(10.008529884, rel=rtol)
     landing = result.landings[0]
     assert landing is not None
-    assert landing.time == pytest.approx(7.924986606867973, rel=rtol)
-    assert landing.speed == pytest.approx(33.44979191447737, rel=rtol)
-    assert landing.ground_range == pytest.approx(28.305055202447228, rel=rtol)
+    interpolation_rtol = 1e-5
+    assert landing.time == pytest.approx(7.924986606867973, rel=interpolation_rtol)
+    assert landing.speed == pytest.approx(33.44979191447737, rel=interpolation_rtol)
+    assert landing.ground_range == pytest.approx(28.305055202447228, rel=interpolation_rtol)
     assert landing.north == pytest.approx(0.0, abs=1e-9)  # the rail points due East
 
 
@@ -173,14 +176,17 @@ def test_vertical_flight_descends_to_terminal_velocity_without_step_failure() ->
     v_terminal = math.sqrt(mass * G / k)
     result = run_along_rail(
         np.linspace(0.0, 80.0, 8001),
-        h0=5000.0,
+        pos0=(0.0, 0.0, -5000.0),  # 5 km above the ground, which is at the pad
         speed0=100.0,
         mass=mass,
         drag=lambda t, h, v: k * np.asarray(v) ** 2,
     )
-    rate = climb_rate(result)[0]
+    landing = result.landings[0]
+    assert landing is not None
+    flying = result.trajectory.t < landing.time  # after touch-down the member rests
+    rate = climb_rate(result)[0, flying]
     assert np.all(np.isfinite(result.trajectory.y))
-    assert rate[-1] == pytest.approx(-v_terminal, rel=1e-3)
+    assert landing.speed == pytest.approx(v_terminal, rel=1e-3)
     assert np.all(rate >= -v_terminal * (1 + 1e-9))  # never faster than terminal
 
 

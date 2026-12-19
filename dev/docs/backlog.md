@@ -52,8 +52,19 @@ item against the code before starting it.
 - [ ] Aerodynamic tables over Mach and incidence: which source.
 - [ ] Parachute opening and drag data; parachute as a second body.
 - [ ] Monte Carlo dispersion: the list of inputs, each with a distribution and a source.
-- [ ] Controller: air brakes for apogee, or steering.
-- [ ] Sensors and actuation: the report has only placeholders.
+
+**Control (user, 2026-12-19).** The two actuators are air brakes and a reaction wheel. Needs a
+design before code. The code has only protocols and config fields, the report only placeholders.
+
+- [ ] Control loop in a run: sensors, then filter, then controller, then actuator, at a fixed
+      sample rate. The controller sees only the estimate, never the true state.
+- [ ] Air brakes: extra drag set by the opening, with a limited opening speed. Works on the point
+      mass. Needs the drag of the brakes against opening and Mach.
+- [ ] Sensors: barometer and accelerometer first (noise, bias, sample rate, delay), then gyro.
+      The gyro needs a model with attitude.
+- [ ] Kalman filter: height and vertical speed first; attitude needs 6DOF (extended filter).
+- [ ] Reaction wheel: torque, speed limit (saturation) and the `omega x h_wheel` term. Roll needs
+      6DOF, pitch needs at least 3DOF. Open question: which axis does the wheel control?
 
 ### E. Not planned
 

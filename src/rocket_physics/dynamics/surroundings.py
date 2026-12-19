@@ -45,6 +45,10 @@ class Surroundings:
         self._gravity = gravity
         self._air_velocity = air_velocity
 
+    def altitude(self, pos: np.ndarray) -> np.ndarray:
+        """Height above sea level of `pos` (N, 3)."""
+        return self._frame.altitude(pos)
+
     def at(self, t: float | np.ndarray, pos: np.ndarray) -> Conditions:
         altitude = self._frame.altitude(pos)
         g = self._gravity.magnitude(altitude)[..., np.newaxis] * self._gravity.direction(pos)

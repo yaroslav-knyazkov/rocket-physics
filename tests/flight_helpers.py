@@ -42,6 +42,7 @@ def run_along_rail(
     elevation: float = 90.0,
     azimuth: float = 0.0,
     n_members: int = 1,
+    pos0: tuple[float, float, float] = (0.0, 0.0, 0.0),
     gravity: FlatGravity | None = None,
     thrust: Callable[[float], Any] = lambda t: 0.0,
     drag: Callable[[float, np.ndarray, np.ndarray], Any] = lambda t, h, v: 0.0,
@@ -52,6 +53,7 @@ def run_along_rail(
     """`speed0` is along the rail direction. With `rail_length` the vehicle starts on the rail."""
     direction = rail_direction_ned(elevation, azimuth)
     y0 = np.zeros((n_members, 7))
+    y0[:, 0:3] = pos0
     y0[:, 3:6] = speed0 * direction
     y0[:, 6] = mass
     return run_flight(
