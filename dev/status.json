@@ -53,6 +53,13 @@
   "decisions": [
     {
       "date": "2026-12-19",
+      "topic": "SESSION STATE 2026-12-19: open approvals, branches, next steps",
+      "choice": "WAITING FOR THE USER: (1) merge wt/rail-phase into main and push (also pushes the local main commits); (2) approve the design dev/docs/architecture-eci-frames.md on wt/eci-frames (410eb63) with the recommended options D1-D7, Earth rotation (EF-7..EF-10) deferred; (3) commit the FX27 example in cles-fx27/simulation-3 (separate repo, all uncommitted, includes the user's rename simulation_3 -> simulation). RAIL FIX: 5fb4ceb, QA PASS, 394 tests, FX27 downrange 539 -> 1129 m, apogee 3420 -> 3388 m AGL; four minor findings in dev/docs/qa-report-rail-phase.md, two to fix in the vector rewrite (airborne y0 with rail_length; rail_length <= 0 in direct calls). KNOWN BUG, not fixed: an exactly vertical launch (90 deg) ends in StepFailure because drag accelerates the descent; the vector form fixes it. PROPOSED ORDER: land rail fix -> EF-1 altitude-dependent density -> finish stage 4 (RP-028, 030..033) -> vector core EF-2..EF-5 -> wind EF-6 -> decide on rotation. USER PREFERENCES: m*a = sum(F) with 3D vectors, one shared core for all models, force code separate from Earth/wind code, v_rel = v - v_air. TO-DOS on wt/eci-frames: LaTeX frames and 3D-to-2D (dev/docs/latex/rewrite-pending.md), console output functions (dev/docs/backlog.md). ENV: uv is not installed on this PC; use each tree's .venv/Scripts/python. A separate remote branch wt/openrocket-aero exists and may conflict with the rail fix in test_flight.py.",
+      "author": "orchestrator",
+      "user_approved": false
+    },
+    {
+      "date": "2026-12-19",
       "topic": "Reference frames: integrate in ECI, report in launch-site NED; flat Earth as the simple case",
       "choice": "User's direction: integrate against a fixed frame (ECI) and derive relative quantities instead of adding Coriolis/centrifugal terms. Two launch-site frames: NED0 (site at ignition, frozen in ECI) and NED(t) (site now, rotating with Earth; rail, altitude, downrange, landing point). Flat Earth = same code with no rotation and constant gravity, must reproduce current results. Design must cover: initial velocity Omega x r0, air-relative velocity (co-rotating atmosphere) for drag and pointing, pure gravitation (not 9.80665, which already includes the centrifugal part), rail moving in ECI, state position/velocity/mass instead of V/theta/psi. APPROVED: architect writes the design AFTER the rail-phase fix (wt/rail-phase) is done. NOT approved yet: the design itself and any code change.",
       "author": "user",
