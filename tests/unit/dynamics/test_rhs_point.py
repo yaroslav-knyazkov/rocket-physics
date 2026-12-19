@@ -192,3 +192,53 @@ def test_batch_evaluation_matches_evaluating_each_member_alone() -> None:
     for i in range(batch.shape[0]):
         single_dy = rhs(1.0, batch[i : i + 1])
         np.testing.assert_allclose(batch_dy[i], single_dy[0])
+
+
+# -- drag opposes the motion on descent (V < 0), not just on ascent ----------------------------
+
+
+@pytest.mark.parametrize("d", [1, 2, 3])
+def test_drag_decelerates_the_fall_when_v_is_negative(d: int) -> None:
+    layout = point_state(d=d)
+    rhs = make_point_mass_rhs(
+        layout,
+        gravity_magnitude=lambda h: np.full_like(np.asarray(h, dtype=float), G),
+        thrust=lambda t: 0.0,
+        drag=lambda t, v: 0.01 * np.asarray(v) ** 2,  # even in V, like `drag_force`
+        mass_flow_rate=lambda t: 0.0,
+    )
+    y = np.zeros((1, layout.n_state))
+    y[0, layout.slices["V"]] = -50.0
+    y[0, layout.slices["mass"]] = 5.0
+    if d >= 2:
+        y[0, layout.slices["theta"]] = math.pi / 2
+    dv = rhs(0.0, y)[0, layout.slices["V"]][0]
+    # weight pulls down (-g), drag (25 N / 5 kg = +5 m/s^2) pushes up: less negative than -g.
+    assert dv == pytest.approx(-G + 5.0)
+
+
+def test_drag_receives_the_speed_magnitude_not_the_signed_velocity() -> None:
+    seen: list[float] = []
+    layout = point_state(d=1)
+
+    def drag(t, v):
+        seen.extend(np.ravel(v))
+        return 0.0
+
+    rhs = make_point_mass_rhs(
+        layout,
+        gravity_magnitude=lambda h: np.full_like(np.asarray(h, dtype=float), G),
+        thrust=lambda t: 0.0,
+        drag=drag,
+        mass_flow_rate=lambda t: 0.0,
+    )
+    rhs(0.0, np.array([[0.0, -30.0, 5.0]]))
+    assert seen == [30.0]
+
+
+def test_drag_at_v_zero_is_passed_through_unchanged() -> None:
+    """V >= 0 keeps the historical expression: a drag model that is nonzero at V = 0 (a constant
+    adapter) is still subtracted there, bit-identically."""
+    layout, rhs = _rhs(d=1, drag=7.0)
+    dv = rhs(0.0, np.array([[0.0, 0.0, 5.0]]))[0, layout.slices["V"]][0]
+    assert dv == -G - 7.0 / 5.0

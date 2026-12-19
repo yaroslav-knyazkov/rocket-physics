@@ -22,6 +22,13 @@ dpsi/dt = 0                            # no side force -> heading constant
 dm/dt = -mdot(t)
 ```
 
+**Sign of `V`.** `V` is the signed coordinate along the `theta` direction. In an exactly vertical
+flight (`d=1`, or `theta = pi/2` exactly) `theta` never flips at apogee, so `V` goes negative on
+descent. Drag always opposes the motion, so `D` enters `dV/dt` as `sign(V)*D(|V|)`: for `V >= 0`
+exactly the historical `D(V)` (even at `V = 0`), for `V < 0` the drag acts upwards. The drag
+callable is always handed the magnitude `|V|`. Near-vertical but not exact flights flip `theta`
+through `-pi/2` at apogee instead and keep `V > 0`; both describe the same physical motion.
+
 **This is NOT a frozen/fixed-attitude model.** A frozen-attitude model would hold `theta`
 constant regardless of the velocity direction, which implies a non-zero angle of attack and a
 lift force this model then ignores -- physically inconsistent, and a different model from this
@@ -112,7 +119,13 @@ def make_point_mass_rhs(
         theta = np.full_like(v, np.pi / 2) if d == 1 else _scalar_field(y, slices, "theta")
 
         g = np.asarray(gravity_magnitude(h))
-        axial = net_axial_force(np.asarray(thrust(t)), np.asarray(drag(t, v)))
+        # Drag opposes the motion: magnitude from |V|, sign from V. `np.where(v < 0, ...)` rather
+        # than `np.sign(v)`: for V >= 0 (incl. +-0) the result is exactly the historical `D(t, V)`
+        # -- a drag model that is nonzero at V = 0 still acts there, bit-identically -- and only
+        # the descent (V < 0, vertical flight or d=1) flips sign.
+        drag_mag = np.asarray(drag(t, np.abs(v)))
+        drag_on_v = np.where(v < 0.0, -drag_mag, drag_mag)
+        axial = net_axial_force(np.asarray(thrust(t)), drag_on_v)
 
         dstate = np.zeros_like(y)
         dstate[..., slices["V"]] = (axial / mass - g * np.sin(theta))[..., np.newaxis]
