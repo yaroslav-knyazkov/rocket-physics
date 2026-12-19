@@ -41,7 +41,7 @@ class Impact:
 
 def apogee_above_ground(trajectory: Trajectory, ground_height: float | None = None) -> np.ndarray:
     """Maximum height above the ground, per member, shape `(N,)`."""
-    return np.max(trajectory.altitude, axis=-1) - _ground(trajectory, ground_height)
+    return np.nanmax(trajectory.altitude, axis=-1) - _ground(trajectory, ground_height)
 
 
 def impact(trajectory: Trajectory, ground_height: float | None = None) -> Impact:
@@ -82,14 +82,20 @@ def _horizontal(trajectory: Trajectory, name: str) -> np.ndarray:
 def _crossing(height_agl: np.ndarray) -> tuple[int, float] | None:
     """Index `k` of the first sample after apogee with `h_AGL[k] > 0 >= h_AGL[k+1]`, and how far
     between `k` and `k+1` the ground is; None if there is none."""
-    apogee_index = int(np.argmax(height_agl))
+    if np.all(np.isnan(height_agl)):
+        return None
+    apogee_index = int(np.nanargmax(height_agl))
     if height_agl[apogee_index] <= 0.0:
         return None  # never above the ground
     after = height_agl[apogee_index:]
+    # NaN compares False, so a NaN pair is never a crossing; a NaN anywhere before the crossing
+    # means the descent was not seen, so the member counts as not landed.
     down = np.flatnonzero((after[:-1] > 0.0) & (after[1:] <= 0.0))
     if down.size == 0:
         return None
     k = apogee_index + int(down[0])
+    if np.any(np.isnan(height_agl[: k + 1])):
+        return None
     return k, height_agl[k] / (height_agl[k] - height_agl[k + 1])
 
 

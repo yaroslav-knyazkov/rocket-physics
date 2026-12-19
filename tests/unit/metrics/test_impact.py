@@ -133,3 +133,28 @@ def test_ground_range_uses_both_horizontal_coordinates_in_a_3d_layout() -> None:
     y[0, :, layout.slices["V"]] = 20.0
     result = impact(Trajectory(t=t, y=y, layout=layout))
     np.testing.assert_allclose(result.ground_range, [75.0])  # halfway: (45, 60)
+
+
+def test_nan_samples_after_the_landing_do_not_hide_it() -> None:
+    t = np.arange(13.0)
+    h = 100.0 * t - 10.0 * t**2
+    h[12] = np.nan
+    run = _planar_run(t=t.tolist(), x=[0.0] * 13, h=h.tolist(), v=[10.0] * 13)
+    np.testing.assert_allclose(impact(run).time, [10.0])
+
+
+def test_nan_samples_before_the_landing_mean_not_landed() -> None:
+    t = np.arange(13.0)
+    h = 100.0 * t - 10.0 * t**2
+    h[7] = np.nan
+    run = _planar_run(t=t.tolist(), x=[0.0] * 13, h=h.tolist(), v=[10.0] * 13)
+    assert impact(run).landed.tolist() == [False]
+
+
+def test_ground_range_is_measured_from_the_launch_point() -> None:
+    run = _planar_run(
+        t=[0.0, 1.0, 2.0], x=[100.0, 130.0, 160.0], h=[0.0, 10.0, -10.0], v=[0.0, 10.0, 10.0]
+    )
+    result = impact(run)
+    np.testing.assert_allclose(result.x, [145.0])
+    np.testing.assert_allclose(result.ground_range, [45.0])

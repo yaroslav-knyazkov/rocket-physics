@@ -122,3 +122,28 @@ def test_mixed_layers_in_one_batch_match_one_by_one_calls() -> None:
     batch = isa.state(h).density
     singles = [isa.state(np.array([x])).density[0] for x in h]
     np.testing.assert_array_equal(batch, singles)
+
+
+def test_a_nan_altitude_gives_nan_in_every_field() -> None:
+    for kind in ("geopotential", "geometric"):
+        state = Isa(IsaConfig(altitude_kind=kind)).state(np.array([np.nan, 1000.0]))
+        for field in (
+            state.density,
+            state.ambient_pressure,
+            state.ambient_temperature,
+            state.speed_of_sound,
+        ):
+            assert np.isnan(field[0]) and np.isfinite(field[1])
+
+
+def test_infinite_geometric_altitude_is_the_limit_of_the_conversion() -> None:
+    state = Isa(IsaConfig(altitude_kind="geometric")).state(np.array([np.inf]))
+    assert state.ambient_temperature[0] == pytest.approx(186.946)
+    assert state.density[0] == 0.0
+    assert geopotential_height(np.array([np.inf]))[0] == 6356766.0
+
+
+def test_a_site_below_sea_level_stays_in_the_first_layer() -> None:
+    state = Isa(IsaConfig()).state(np.array([-500.0]))
+    assert state.ambient_temperature[0] == pytest.approx(288.15 + 0.0065 * 500.0)
+    assert state.ambient_pressure[0] > 101325.0

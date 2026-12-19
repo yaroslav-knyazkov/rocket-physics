@@ -31,6 +31,11 @@ def test_reduced_mass_is_the_product_over_the_sum() -> None:
     assert reduced_mass(8.0, 2.0) == pytest.approx(16.0 / 10.0)
 
 
+def test_reduced_mass_of_nothing_is_zero() -> None:
+    assert reduced_mass(0.0, 0.0) == 0.0
+    np.testing.assert_array_equal(reduced_mass(0.0, np.array([0.0, 1.0])), [0.0, 0.0])
+
+
 def test_reduced_mass_is_zero_without_propellant_and_below_either_mass() -> None:
     assert reduced_mass(8.0, 0.0) == 0.0
     mu = reduced_mass(8.0, 2.5)

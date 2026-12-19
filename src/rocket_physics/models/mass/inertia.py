@@ -18,8 +18,10 @@ import numpy as np
 
 
 def reduced_mass(inert_mass: float, propellant_mass: np.ndarray | float) -> np.ndarray | float:
-    """`mu = m_s m_prop / (m_s + m_prop)`; zero when the propellant is gone."""
-    return inert_mass * propellant_mass / (inert_mass + propellant_mass)
+    """`mu = m_s m_prop / (m_s + m_prop)`; zero when the propellant is gone (or no mass at all)."""
+    total = inert_mass + propellant_mass
+    safe_total = np.where(total > 0.0, total, 1.0)
+    return np.where(total > 0.0, inert_mass * propellant_mass / safe_total, 0.0)
 
 
 def pitch_inertia(

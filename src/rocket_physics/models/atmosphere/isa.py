@@ -9,8 +9,8 @@ Height is **geopotential** height `H`, the standard's own variable. Geometric he
 radius-based one a state vector holds. They are related by `H = r0 h / (r0 + h)` with
 `r0 = 6 356 766 m`. By default the altitude passed in is read as geopotential, as in the report
 (the 16 m difference at 10 km is neglected there); this keeps results below 11 km unchanged. For
-flights above that, set `altitude_kind="geometric"`: at 30 km the two differ by 140 m, which is
-2 % in density.
+flights above that, set `altitude_kind="geometric"`: reading a geometric altitude as geopotential
+makes the density 0.015 % too low at 3 km, 0.19 % at 10 km and 2.2 % at 30 km.
 
 Above 84.852 km the last temperature is kept (isothermal continuation, pressure decays
 exponentially). It is a rough but finite and smooth extension, not a model of the thermosphere.
@@ -92,9 +92,11 @@ _BASE_HEIGHTS = np.array([layer.base_height_m for layer in _LAYERS])
 
 
 def geopotential_height(geometric_height_m: np.ndarray) -> np.ndarray:
-    """`H = r0 h / (r0 + h)`."""
+    """`H = r0 h / (r0 + h)`; `h = +inf` gives the limit `r0`."""
     h = np.asarray(geometric_height_m, dtype=float)
-    return GEOPOTENTIAL_RADIUS_M * h / (GEOPOTENTIAL_RADIUS_M + h)
+    finite = np.where(np.isposinf(h), 0.0, h)
+    height = GEOPOTENTIAL_RADIUS_M * finite / (GEOPOTENTIAL_RADIUS_M + finite)
+    return np.where(np.isposinf(h), GEOPOTENTIAL_RADIUS_M, height)
 
 
 class IsaConfig(pydantic.BaseModel):
@@ -125,6 +127,9 @@ class Isa:
             if in_layer.any():
                 temperature[in_layer], pressure[in_layer] = layer.at(height[in_layer])
 
+        # An unknown altitude gives an unknown state, not the top layer's.
+        temperature[np.isnan(height)] = np.nan
+        pressure[np.isnan(height)] = np.nan
         density = pressure / (_R * temperature)
         speed_of_sound = np.sqrt(ISA_SPECIFIC_HEAT_RATIO * _R * temperature)
         return AtmosphereState(
