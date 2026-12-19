@@ -27,7 +27,7 @@ class ModelSelection(ConfigModel):
 
     family: str
     name: str
-    params: dict[str, float | int | str | bool] = {}
+    params: dict[str, float | int | str | bool | list[float]] = {}
 
     @model_validator(mode="after")
     def _check_known_name(self, info: ValidationInfo) -> ModelSelection:

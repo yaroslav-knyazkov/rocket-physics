@@ -356,6 +356,22 @@ def _aero_drag_from_models(
     return drag
 
 
+def _require_speed_of_sound_if_aero_needs_mach(
+    atmosphere: AtmosphereModel, aero: AeroModel, altitude: float
+) -> None:
+    """Fail before the run, not with NaN drag halfway through it: an aero model that reads Mach
+    needs an atmosphere that supplies a speed of sound. Probed by asking the aero model for its
+    drag at an unknown (NaN) Mach -- a Mach-independent model still answers with a number."""
+    if atmosphere.state(np.array([altitude])).speed_of_sound is not None:
+        return
+    probe = FlowState(mach=np.array([np.nan]), angle_of_attack=np.zeros(1))
+    if not np.all(np.isfinite(aero.coefficients(probe, ControlState(values={})).drag)):
+        raise ModelError(
+            "the selected aerodynamics model depends on Mach number, but the selected "
+            "atmosphere gives no speed of sound; choose an atmosphere that does (e.g. 'isa')."
+        )
+
+
 def run_flight_from_scenario(
     scenario: Scenario,
     registry: ModelRegistry,
@@ -387,6 +403,9 @@ def run_flight_from_scenario(
     )
     aero_entry = registry.get("aerodynamics", scenario.rocket.aero.name)
     aero_adapter = aero_entry.factory(aero_entry.config_model(**scenario.rocket.aero.params))
+    _require_speed_of_sound_if_aero_needs_mach(
+        atmosphere_adapter, aero_adapter, scenario.site.elevation
+    )
     drag_fn = _aero_drag_from_models(
         atmosphere_adapter,
         aero_adapter,

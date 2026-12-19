@@ -11,6 +11,7 @@ section `sec:analysis:metrics:static-margin`); adding it is a LaTeX task.
 
 from __future__ import annotations
 
+import math
 from typing import Protocol
 
 import numpy as np
@@ -27,7 +28,7 @@ def static_margin(
 ) -> np.ndarray:
     """`SM = (x_cp - x_cm) / d_ref`, in calibers. Both stations are measured aft of the nose
     tip, in metres; positive means the vehicle is stable (CP behind CM)."""
-    if reference_diameter <= 0.0:
+    if not (math.isfinite(reference_diameter) and reference_diameter > 0.0):
         raise ConfigError(f"reference_diameter must be > 0, got {reference_diameter!r}")
     return (np.asarray(x_cp, dtype=float) - np.asarray(x_cm, dtype=float)) / reference_diameter
 

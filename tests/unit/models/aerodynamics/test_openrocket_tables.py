@@ -3,6 +3,8 @@ drag/normal-force build-ups into the configs the existing adapters already read.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 from tolerances import ANALYTIC
@@ -165,3 +167,59 @@ def test_stability_diagnostics_pairs_slope_and_cp_with_the_reference_diameter() 
     np.testing.assert_allclose(diagnostics.c_z_alpha, breakdown.c_z_alpha)
     np.testing.assert_allclose(diagnostics.x_cp, breakdown.x_cp)
     assert diagnostics.reference_diameter == geometry.reference_diameter
+
+
+# -- QA defects D-3 and D-5 (RP-028 QA report) ---------------------------------------------------
+
+
+def _shoulder_geometry() -> VehicleGeometry:
+    return VehicleGeometry.model_validate(
+        {
+            "nose": {"length": 0.25, "base_diameter": 0.06, "shape": "conical"},
+            "forward_tube": {"length": 0.6, "diameter": 0.06},
+            "mid_transition": {"length": 0.12, "fore_diameter": 0.06, "aft_diameter": 0.1},
+            "aft_tube": {"length": 0.5, "diameter": 0.1},
+            "fins": {
+                "count": 3,
+                "root_chord": 0.1,
+                "tip_chord": 0.1,
+                "semispan": 0.08,
+                "sweep_length": 0.05,
+                "thickness": 0.0025,
+                "profile": "square",
+                "station": 1.0,
+            },
+        }
+    )
+
+
+def test_table_builder_warns_about_the_supersonic_shoulder() -> None:
+    geometry = _shoulder_geometry()
+
+    with pytest.warns(UserWarning, match="shoulder"):
+        build_tabulated_aero_config(geometry, _flow(geometry), mach=np.array([0.5, 1.5]))
+
+
+def test_table_builder_stays_silent_when_the_shoulder_table_is_subsonic() -> None:
+    geometry = _shoulder_geometry()
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        build_tabulated_aero_config(geometry, _flow(geometry), mach=np.array([0.3, 0.8]))
+
+
+@pytest.mark.parametrize(
+    "mach",
+    [
+        np.array([]),
+        np.array([0.1, np.nan, 0.3]),
+        np.array([0.3, 0.2]),
+        np.array([-0.1, 0.2]),
+        np.array([0.1, np.inf]),
+    ],
+)
+def test_table_builder_rejects_unusable_mach_grids(mach: np.ndarray) -> None:
+    geometry = _geometry()
+
+    with pytest.raises(ModelError):
+        build_tabulated_aero_config(geometry, _flow(geometry), mach=mach)

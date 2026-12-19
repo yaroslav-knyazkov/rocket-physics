@@ -96,3 +96,15 @@ def test_params_default_to_an_empty_dict_and_round_trip() -> None:
     assert selection.params == {}
     round_tripped = ModelSelection.model_validate(selection.model_dump())
     assert round_tripped == selection
+
+
+def test_params_accept_a_list_of_floats_and_round_trip_through_json() -> None:
+    selection = ModelSelection.model_validate(
+        {
+            "family": "aerodynamics",
+            "name": "tabulated",
+            "params": {"mach": [0.1, 0.5], "cx": [0.3, 0.4]},
+        }
+    )
+    assert selection.params["mach"] == [0.1, 0.5]
+    assert ModelSelection.model_validate_json(selection.model_dump_json()) == selection
