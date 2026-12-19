@@ -88,13 +88,13 @@ axis, as in the rocketry literature. Aircraft texts often use the opposite sign 
 $C_Z$. Data from such a source must be negated first.
 
 \paragraph{Reference area and length.}
-\label{model:aerodynamics:reference}
+\label{sec:systems-flight:reference}
 $S_{\text{ref}}$ and $d_{\text{ref}}$ (the body diameter) are fixed numbers for a given rocket.
 They only make the coefficients dimensionless. A coefficient is valid only with the area and length
 it was computed for.
 
 \paragraph{Angles of attack.}
-\label{model:aerodynamics:angles}
+\label{sec:systems-flight:angles}
 Write the relative velocity in rocket axes. Its components give two angles,
 %
 \begin{equation}
@@ -113,17 +113,20 @@ $\alpha_y > 0$. Wind changes both, because it changes $\bm{v}_{\text{rel}}$ and 
 \subsubsection{Moments}
 \label{sec:systems-flight:moments}
 
-Moments are taken about the centre of mass. A force gives its arm times itself:
+Moments are taken about the centre of mass. A force gives its arm times itself. Arms and forces
+are written in rocket axes here:
 %
 \begin{equation}
-    \sum \bm{M} = (\bm{r}_t - \bm{r}_m) \times \bm{F}_{\text{thrust}}
-                + (\bm{r}_p - \bm{r}_m) \times \bm{F}_{\text{aero}}
-                + \bm{M}_{\text{aero}} .
+    \sum \bm{M} = (\bm{r}_t - \bm{r}_m) \times \bm{F}^{\,r}_{\text{thrust}}
+                + (\bm{r}_p - \bm{r}_m) \times \bm{F}^{\,r}_{\text{aero}}
+                + \bm{M}^{\,r}_{\text{aero}} .
 \end{equation}
 %
-$\bm{M}_{\text{aero}}$ is what is left when the aerodynamic force is placed at one fixed point
+$\bm{M}^{\,r}_{\text{aero}}$ is what is left when the aerodynamic force is placed at one fixed point
 $\bm{r}_p$: damping of the rotation, the roll moment of canted fins, and a correction if the true
-centre of pressure moves away from $\bm{r}_p$. It does \emph{not} contain the arm term. A table
+centre of pressure moves away from $\bm{r}_p$. Its equation, with the damping and roll
+coefficients, is a model output and stays in \S\ref{model:aerodynamics:damping}. It does \emph{not}
+contain the arm term. A table
 that gives the full moment about some point already contains it, and the two must not be added
 twice.
 
@@ -178,7 +181,10 @@ $\mathrm{d}(m\bm{v})/\mathrm{d}t = \sum\bm{F}$ instead would add a false term $-
 \paragraph{The rotational equation.} It is written in rocket axes. These axes turn with the
 rocket, and $\bm{\omega} \times (\bm{I}\bm{\omega})$ comes from that. The equation leaves out the
 angular momentum that the gas carries out of the nozzle (jet damping). That effect opposes the
-rotation, so leaving it out underestimates the damping during the burn.
+rotation, so leaving it out underestimates the damping during the burn. The term
+$(\mathrm{d}\bm{I}/\mathrm{d}t)\,\bm{\omega}$, from the change of the inertia as the propellant
+burns, is left out as well. Both
+terms are of the order $\dot{m}\, l^2 \omega$ and are usually dropped together.
 
 \nomenclature[B]{$m$}{Vehicle mass (kg); it falls during the burn}
 \nomenclature[B]{$\dot{m}$}{Propellant mass flow rate (kg/s), non-negative}

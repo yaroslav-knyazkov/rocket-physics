@@ -25,16 +25,20 @@ $m_b = m_s$. Parts that separate in flight (a stage, a parachute) are not includ
 \begin{equation}
     \bm{r}_m(t) = -x_m(t)\,\hat{\bm{e}}_{rx} - y_m\,\hat{\bm{e}}_{ry} - z_m\,\hat{\bm{e}}_{rz} ,
     \qquad
+    \label{eq:mass:cm}
     x_m(t) = \frac{m_s\, x_s + m_{\text{prop}}(t)\, x_{\text{prop}}(t)}
                   {m_s + m_{\text{prop}}(t)} .
 \end{equation}
 %
-\notsim{not coded in this version. The axial part $x_m(t)$ is in progress on another branch
-(\S\ref{sec:backlog:progress}).}
+\notsim{coded on the stage 4 branch (\S\ref{sec:backlog:progress}), for the axial part $x_m(t)$
+only, with $x_{\text{prop}}$ constant. A run does not use it.}
 
 This is the mass-weighted average of two parts: everything that does not burn, at the station
 $x_s$, and the propellant, at $x_{\text{prop}}$. The centre of mass moves for two reasons. The
-propellant gets lighter, and for some grains $x_{\text{prop}}$ itself moves. The offsets $y_m$ and
+propellant gets lighter, and for some grains $x_{\text{prop}}$ itself moves. The code carries
+$x_{\text{prop}}$ as a constant: only the falling mass is coded, and a moving $x_{\text{prop}}(t)$ is
+derived but not coded. The code also takes $m_s$ as one number, with the casing inside it
+(\S\ref{model:mass:total}). The offsets $y_m$ and
 $z_m$ are small building errors and stay constant. Parts that shift inside the airframe are not
 included (\S\ref{sec:backlog:mass-open}).
 

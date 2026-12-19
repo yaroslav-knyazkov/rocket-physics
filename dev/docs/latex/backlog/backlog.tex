@@ -16,12 +16,21 @@ Not part of this version of the code.
 \begin{itemize}
     \item Air density at the rocket's current altitude, not at the launch site
           (\S\ref{model:atmosphere}).
-    \item Selecting the ISA or a measured profile for a run (\S\ref{model:atmosphere:profiles}).
+    \item Selecting the ISA for a run (\S\ref{model:atmosphere:profiles}). A measured profile is not
+          selectable on any branch (\S\ref{sec:backlog:unused}).
     \item Aerodynamics built up from all parts of the rocket: friction, pressure and base drag, normal
-          force, centre of pressure (\S\ref{model:aerodynamics}). The equations must then be added to
-          this report.
+          force, centre of pressure (\S\ref{model:aerodynamics:buildup}). The equations are in this
+          report. Its limits are in \S\ref{sec:backlog:aero-buildup}.
     \item Viscosity and Reynolds number (\S\ref{model:atmosphere:viscosity}).
     \item Centre of mass over time, $x_m(t)$ (\S\ref{model:mass:cm}).
+    \item Putting a computed aerodynamic table into a run: list-valued parameters in the scenario,
+          selecting the ISA, and an end-to-end test (ticket RP-033 of the stage 4 line).
+    \item Static margin as a metric over arrays of $x_{\text{cp}}$ and $x_m$
+          (\S\ref{sec:analysis:metrics:static-margin}). The stability analysis that uses it is not
+          coded (\S\ref{sec:backlog:ready}).
+    \item To connect after these branches are merged: the \texttt{Implements:} lines of the code for
+          the equations of this report that are marked as coded on the stage 4 branch. The list is
+          in \texttt{dev/docs/latex-interim-notes.md}.
 \end{itemize}
 
 \subsubsection{Written as code, but no run can use it}
@@ -31,8 +40,10 @@ Not part of this version of the code.
     \item Thrust corrected for ambient pressure (\S\ref{model:thrust:magnitude}). To fix first: the
           correction must stop at burnout. It also needs a pressure, so an atmosphere with one.
     \item Propellant flow from the thrust curve (\S\ref{model:thrust:depletion}).
-    \item Barrowman's method: call it from a run, and add transitions and the fin station
-          (\S\ref{model:aerodynamics:coefficients}).
+    \item A measured atmosphere profile (\S\ref{model:atmosphere:profiles}).
+    \item Barrowman's method: call it from a run (\S\ref{model:aerodynamics:coefficients}). The
+          transitions and the fin station are in the build-up
+          (\S\ref{model:aerodynamics:buildup}).
     \item Coefficient table over Mach number: needs an atmosphere with a speed of sound. Until then a
           run must refuse it, not return not-a-number (\S\ref{model:aerodynamics:cfd}).
     \item Event search: use it for burnout, apogee and impact (\S\ref{sec:numerical:integration}).
@@ -44,7 +55,7 @@ Not part of this version of the code.
 \begin{itemize}
     \item Moment of inertia over time: pitch value, full tensor, grain
           (\S\ref{model:mass:inertia}, \S\ref{model:thrust:grain}).
-    \item Static margin over time, then the stability analysis: frequency and damping
+    \item Stability analysis: frequency and damping, with the static margin over time
           (\S\ref{sec:analysis:stability}).
     \item Gravity that weakens with height. Then $J_2$, only together with a rotating Earth
           (\S\ref{model:gravity}).
@@ -66,7 +77,7 @@ Not part of this version of the code.
     \item Wind: first constant, then changing with height (\S\ref{model:wind}).
     \item 3DOF: attitude, lift, moment, pitch damping (\S\ref{sec:systems-flight:m2}).
     \item 6DOF: quaternion, full inertia, roll (\S\ref{sec:systems-flight:m3}).
-    \item Angles of attack from attitude and wind (\S\ref{model:aerodynamics:angles}).
+    \item Angles of attack from attitude and wind (\S\ref{sec:systems-flight:angles}).
     \item Thrust misalignment and thrust noise (\S\ref{model:thrust:direction},
           \S\ref{model:thrust:noise}).
     \item Several motors, stages: one thrust, one mass and one nozzle position per motor
@@ -131,8 +142,16 @@ Postponed by the user. Design: \texttt{dev/docs/architecture-eci-frames.md}.
 \begin{itemize}
     \item Readable console output from one place, as a summary and in detail, with the same numbers
           available to scripts.
+    \item The rule for where output goes: the core prints nothing, and a wrapper in the presentation
+          layer does the printing.
     \item Drag, Mach number and coefficients over time in the result. They are not stored today.
     \item Runs with many rockets at once, sweeps and optimisation.
+    \item Thrust after the last sample of the curve keeps the value of that sample (a straight
+          interpolation holds the last value). This is harmless only if the curve ends at zero.
+    \item The apogee metric is above sea level, and there is no impact metric. Impact is half covered
+          by \S\ref{sec:systems-terrain:flat}.
+    \item The docstrings in the code cite line numbers of this report. All of them are stale. They
+          should cite equation labels.
 \end{itemize}
 
 \subsubsection{Missing in the report itself}
@@ -157,8 +176,7 @@ Postponed by the user. Design: \texttt{dev/docs/architecture-eci-frames.md}.
     \item Jet damping (\S\ref{sec:systems-flight:application}).
     \item Centre of mass beside the axis: its effect in 3D (\S\ref{sec:backlog:com-misalignment}).
     \item Roll resonance in numbers (\S\ref{sec:analysis:roll}).
-    \item Barrowman: transitions, fin station, other nose shapes
-          (\S\ref{model:aerodynamics:coefficients}).
+    \item Barrowman: other nose shapes (\S\ref{model:aerodynamics:coefficients}).
     \item Opening of the parachute. Structural loads (\S\ref{sec:analysis:metrics}).
     \item Reaction wheels, from the user's draft.
 \end{itemize}
@@ -266,7 +284,10 @@ the ISA.}
 \subsection{Deferred: aerodynamic tables}
 \label{sec:backlog:aero-tables}
 
-Four decisions for \S\ref{model:aerodynamics:cfd}. The first one decides most of the others.
+A table over Mach number can now be \emph{computed} by the build-up
+(\S\ref{model:aerodynamics:buildup}, on another branch). What is still open is a \emph{measured}
+or CFD table, and how a table depends on the angle of attack. Four decisions for
+\S\ref{model:aerodynamics:cfd}. The first one decides most of the others.
 %
 \begin{enumerate}
     \item \emph{Source.} Wind tunnel, CFD or another program. Each comes with its own reference area,
@@ -283,6 +304,27 @@ Four decisions for \S\ref{model:aerodynamics:cfd}. The first one decides most of
 %
 A table can also contain $x_{\text{cp}}$ over Mach number. It moves near the speed of sound, which a
 fixed $x_{\text{cp}}$ and the subsonic Barrowman method cannot show.
+
+\subsection{Deferred: limits of the component build-up}
+\label{sec:backlog:aero-buildup}
+
+What \S\ref{model:aerodynamics:buildup} does not do yet. Each item is a limit of the method or of
+the code, listed there.
+%
+\begin{itemize}
+    \item The Reynolds number is fixed at one altitude, so the table is a function of Mach number
+          only. A live Reynolds number needs the table to depend on altitude too.
+    \item Lift and centre of pressure above Mach~1: the supersonic fin equations (3.41) to (3.49).
+    \item The move of the fin centre of pressure above Mach~$0.5$ (3.35, 3.36).
+    \item Drag and lift at an angle of attack: the angle-of-attack factor of the drag (the thesis gives
+          it only in words), the factor $\sin\alpha / \alpha$ and the lift of long bodies (3.26,
+          3.27). These need the 3DOF model first.
+    \item The factor $n_f / 2$ of the fin slope holds for three or more fins. Check or refuse two
+          fins.
+    \item Check the $C_3$ tables against the report of Stoney, and the fit of the nose drag below
+          Mach~1 against OpenRocket.
+    \item A source or a measurement for the roughness of a real surface.
+\end{itemize}
 
 \subsection{Deferred: centre of mass beside the axis}
 \label{sec:backlog:com-misalignment}

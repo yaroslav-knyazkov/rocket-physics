@@ -119,6 +119,7 @@ atmosphere has no speed of sound.}
 \label{model:atmosphere:viscosity}
 
 \begin{equation}
+    \label{eq:atmosphere:viscosity}
     \mu(T_{\text{a}}) = \mu_{\text{ref}}
         \left( \frac{T_{\text{a}}}{T_{\text{ref}}} \right)^{\!3/2}
         \frac{T_{\text{ref}} + S}{T_{\text{a}} + S} .
@@ -126,9 +127,12 @@ atmosphere has no speed of sound.}
 %
 Sutherland's law, from the kinetic theory of gases with one fitted constant $S$. The values are in
 \S\ref{sec:appendix:constants:humidity-viscosity}. Viscosity sets the Reynolds number, which skin
-friction needs.
+friction needs (\S\ref{model:aerodynamics:buildup}). Skin friction is the one place where a
+coefficient depends on the Reynolds number. The aerodynamic table is computed with the air at one
+reference altitude, so it uses one value of $\mu$ and does not follow the climb.
 
-\notsim{not coded in this version, in progress on another branch (\S\ref{sec:backlog:progress})}
+\notsim{coded on the stage 4 branch (\S\ref{sec:backlog:progress}). Only the build-up of
+aerodynamics uses it.}
 
 % Wind lives here as a \subsubsection of Atmosphere (user decision 2026-12-02).
 \subsubsection{Wind}
@@ -203,6 +207,14 @@ sounding rocket stays within a few kilometres, so one vertical profile may be en
 \S\ref{sec:systems-flight:aero}}
 \nomenclature[G]{$e_v$}{Partial pressure of water vapour (Pa)}
 \nomenclature[G]{$\mu(T_{\text{a}})$}{Dynamic viscosity of air (Pa\,s)}
+\nomenclature[G]{$\mu_{\text{ref}}$, $T_{\text{ref}}$, $S$}{Sutherland's law: viscosity and
+temperature at the reference point, and the Sutherland constant (K); the reference area is
+$S_{\text{ref}}$, with a subscript}
+\nomenclature[G]{$\rho_0$, $p_0$, $T_0$}{Sea-level standard density, pressure and temperature
+(\S\ref{sec:appendix:constants:atmosphere})}
+\nomenclature[G]{$h_b$, $p_b$}{Base height and base pressure of an ISA layer (m, Pa)}
+\nomenclature[G]{$\eta$}{Interpolation weight between two levels of a balloon sounding
+(dimensionless)}
 \nomenclature[C]{$\bm{v}_{\text{wind}}$}{Wind: velocity of the air over the ground (m/s)}
 \nomenclature[A]{$h_{\text{ref}}$, $z_g$}{Height of the reference wind measurement, and height where
 the effect of the ground on the wind ends, both above ground (m)}

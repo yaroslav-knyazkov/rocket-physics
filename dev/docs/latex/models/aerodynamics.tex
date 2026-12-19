@@ -4,7 +4,11 @@
 This model gives the coefficients $C_X$, $C_Y$, $C_Z$, the centre of pressure $x_{\text{cp}}$ and
 the moment $\bm{M}_{\text{aero}}$. The force and the moment equation that use them, and the angles
 $\alpha_y$ and $\alpha_z$, are in \S\ref{sec:systems-flight:forces}. The 3D coefficients can be
-built from 2D ones, see \S\ref{sec:analysis:projection}.
+built from 2D ones, see \S\ref{sec:analysis:projection}. The static margin is in
+\S\ref{sec:analysis:metrics:static-margin}.
+
+There are four sources of coefficients: a linear model, Barrowman's method, a build-up from all parts
+of the rocket (\S\ref{model:aerodynamics:buildup}), and a table (\S\ref{model:aerodynamics:cfd}).
 
 \subsubsection{What the coefficients depend on}
 \label{model:aerodynamics:coeffs}
@@ -14,13 +18,14 @@ built from 2D ones, see \S\ref{sec:analysis:projection}.
     \qquad
     \mathit{Ma} = \frac{\lVert \bm{v}_{\text{rel}} \rVert}{a} ,
     \qquad
-    \mathit{Re} = \frac{\rho \lVert \bm{v}_{\text{rel}} \rVert\, l}{\mu} .
+    \mathit{Re} = \frac{\rho \lVert \bm{v}_{\text{rel}} \rVert\, L_{\text{body}}}{\mu} .
 \end{equation}
 %
 Dimensional analysis leaves only these numbers for a given shape: Mach number for
-compressibility, Reynolds number for friction, and the two angles. Symmetry helps further. For a
-rocket with three or more identical, evenly spaced fins, the slopes of $C_Y$ and $C_Z$ are equal,
-and both are zero at zero angle.
+compressibility, Reynolds number for friction, and the two angles. $L_{\text{body}}$ is the
+reference length of the Reynolds number: the length of the body without the fins. Symmetry helps
+further. For a rocket with three or more identical, evenly spaced fins, the slopes of $C_Y$ and
+$C_Z$ are equal, and both are zero at zero angle.
 
 \subsubsection{Linear coefficients}
 \label{model:aerodynamics:linearized}
@@ -45,16 +50,24 @@ $C_{X_0}$ has an effect: $C_Z$ is computed and dropped.}
 \label{model:aerodynamics:coefficients}
 
 \begin{equation}
+    \label{eq:aero:cna-sum}
     C_{Z_\alpha} = \sum_i \left( C_{Z_\alpha} \right)_i,
     \qquad
     x_{\text{cp}} = \frac{\sum_i \left( C_{Z_\alpha} \right)_i\, x_{\text{cp},i}}
                          {\sum_i \left( C_{Z_\alpha} \right)_i} .
 \end{equation}
 %
+\notsim{coded on the stage 4 branch, for the parts of the build-up
+(\S\ref{model:aerodynamics:buildup}).}
+
 The slope and the centre of pressure from the shape alone. Each part (nose, transition, fins) adds
 its own force at its own station $x_{\text{cp},i}$. The second equation says that the total moment
-is the sum of the moments of the parts. A cylinder adds nothing. For a cone-shaped nose of length
-$L_n$, with $d_{\text{ref}}$ equal to the diameter at its base,
+is the sum of the moments of the parts. A cylinder adds nothing. The source is Barrowman, \emph{The
+Practical Calculation of the Aerodynamic Characteristics of Slender Finned Vehicles} (The Catholic
+University of America, 1967); the same form is equation (3.29) of Niskanen's thesis, see
+\S\ref{model:aerodynamics:buildup}.
+
+For a cone-shaped nose of length $L_n$, with $d_{\text{ref}}$ equal to the diameter at its base,
 %
 \begin{equation}
     \left( C_{Z_\alpha} \right)_{\text{nose}} = 2 ,
@@ -73,14 +86,477 @@ line of length $\ell_m$, on a body of radius $r_f$,
 \end{equation}
 %
 The first bracket is the extra force from the body next to the fins. The method assumes a slender
-rocket, small angles and subsonic flow. Sources: Barrowman, \emph{The Practical Calculation of the
-Aerodynamic Characteristics of Slender Finned Vehicles} (The Catholic University of America, 1967);
-Niskanen, \emph{OpenRocket Technical Documentation}.
+rocket, small angles and subsonic flow. Source for the fins: Barrowman (1967) and Niskanen,
+\emph{OpenRocket Technical Documentation}.
 
 \notsim{the nose and fin equations are coded as a helper function that the user calls by hand. A
-run does not call it. Transitions are missing, and the station of the fins has to be given.}
+run does not call it. Transitions are missing, and the station of the fins has to be given. The
+build-up of \S\ref{model:aerodynamics:buildup} adds transitions and the fin station, and is on
+another branch.}
 
-\restodo{the equations for a transition, for the station of the fins and for other nose shapes.}
+\restodo{the equations for other nose shapes in Barrowman's method.}
+
+\subsubsection{Component build-up}
+\label{model:aerodynamics:buildup}
+
+Barrowman's method adds up the lift of the parts. The same idea works for drag: add up the drag
+of each part, each against its own area. This subsubsection does it with the equations of
+Niskanen, \emph{Development of an Open Source model rocket simulation software} (M.Sc. thesis,
+Helsinki University of Technology), on which OpenRocket's aerodynamics is built. Equation numbers
+in brackets, such as (3.97), are those of the thesis. Those of its Appendix~B read (B.1) and so on.
+The result is a table of $C_{X_0}$ over Mach number and a slope $C_{Z_\alpha}$ with a
+centre of pressure, which the models above can read.
+
+\notsim{all of this subsubsection is coded on the stage 4 branch (\S\ref{sec:backlog:progress}),
+not in this version. Each equation below says so again, because the checker of the report needs it
+for every label. The labels are listed in \texttt{dev/docs/latex-interim-notes.md}.}
+
+\paragraph{Limits of the method.} Read these before using a number from it.
+%
+\begin{itemize}
+    \item \emph{Zero angle of attack.} The drag is the drag of a rocket that flies straight along its
+          axis. The thesis has a factor for drag at an angle (its \S3.4.7). It is not included. The
+          thesis gives that factor only in words, without coefficients.
+    \item \emph{Drag is defined for every Mach number, lift only below Mach~1.} The slope of the
+          fins (3.40) contains $\beta = \sqrt{1 - \mathit{Ma}^2}$. It is real only for
+          $\mathit{Ma} \le 1$. The code refuses a higher Mach number and does not extrapolate. The
+          supersonic fin equations of the thesis (3.41) to (3.49) are not included.
+    \item \emph{Friction switches at Mach~1.} The thesis changes from the subsonic to the supersonic
+          correction at $\mathit{Ma} = 1$, without a blend. The result has a kink there. That is
+          real and expected.
+    \item \emph{Reynolds number at one altitude.} Skin friction depends on $\mathit{Re}$, and
+          $\mathit{Re}$ depends on air density and viscosity, so on altitude. A table is computed at
+          one reference altitude. It is a function of Mach number only. Real drag changes a little
+          as the rocket climbs.
+    \item \emph{Turbulent boundary layer everywhere.} The thesis tried a partly laminar layer too.
+          The apogee changed by less than $5\%$ for the designs it tested, so only the turbulent
+          case is kept.
+    \item \emph{Left out by the method.} Interference drag between fins and body and the vortex drag
+          of the fin tips. The thesis calls both small. They are not added back.
+    \item \emph{Burning or coasting.} The base drag is smaller while the motor burns. The
+          coefficient is a function of Mach number and of this switch.
+    \item \emph{Transonic drag of the nose.} Above $\mathit{Ma} = 1.3$ the cone has a closed form.
+          Between $\mathit{Ma} = 1$ and $1.3$ and below $\mathit{Ma} = 1$ it is an interpolation fitted
+          to it. The other nose shapes rely on measured tables, and only on those.
+    \item \emph{Shoulders at supersonic speed.} The drag of a shoulder is taken from the nose cone. The
+          thesis calls this doubtful above Mach~1. The code returns a warning flag and still gives a
+          number.
+    \item \emph{Fins.} The factor $n_f / 2$ in the fin slope holds for three or more fins, evenly
+          spaced. The code uses it for any number of fins.
+    \item \emph{Not included in the lift:} the correction of the thesis for the lift of long bodies
+          (Galejs, (3.26) and (3.27)), the factor $\sin\alpha / \alpha$, and the move of the fin
+          centre of pressure above Mach~$0.5$ (3.35, 3.36). The first two vanish at zero angle. The
+          third one moves $x_{\text{cp}}$ aft at high speed, so $x_{\text{cp}}$ and the static margin
+          are less accurate above Mach~$0.5$.
+\end{itemize}
+
+\paragraph{Reference area and the area of each part.}
+%
+\begin{equation}
+    \label{eq:aero:reference-area}
+    d_{\text{ref}} = \max_i d_i ,
+    \qquad
+    S_{\text{ref}} = \tfrac{\pi}{4}\, d_{\text{ref}}^{\,2} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+The reference diameter is the largest diameter of the body: the thesis calls it the caliber
+(\S3.1.3). $d_i$ are all body diameters: the nose base, the tubes and both ends of each transition.
+The code derives both numbers from the geometry and checks the values declared for the rocket against
+them. Every coefficient of this model refers to $S_{\text{ref}}$. A part, however, has its own natural
+area, and its coefficient $C^\bullet$ (marked with a dot) refers to that:
+%
+\begin{equation}
+    \label{eq:aero:area-conversion}
+    C = \frac{A_{\text{part}}}{S_{\text{ref}}}\, C^\bullet ,
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+This is equation (3.75). Forgetting it is the most common source of a hidden factor error. The area
+of each part is:
+%
+\begin{center}
+\small
+\begin{tabular}{ll}
+    \textbf{Part} & \textbf{Own area $A_{\text{part}}$} \\
+    \hline
+    Skin friction & wetted area of body and fins (converted inside (3.85)) \\
+    Nose cone & base area of the cone, $\tfrac{\pi}{4} d_{n}^{\,2}$ \\
+    Shoulder & $\tfrac{\pi}{4} \left( d_2^{\,2} - d_1^{\,2} \right)$, aft minus fore end \\
+    Boattail & the ring lost across it, $\tfrac{\pi}{4} \left( d_1^{\,2} - d_2^{\,2} \right)$ \\
+    Base & the base disk minus the motor exit \\
+    Fins & frontal area of the edges, $n_f\, t_f\, s_f$ \\
+    Launch lugs & $A_{\text{par}}$ of one lug, times their number \\
+\end{tabular}
+\end{center}
+
+\paragraph{Zero-angle drag.}
+%
+\begin{equation}
+    \label{eq:aero:cx0-buildup}
+    C_{X_0} = C_{\text{fric}} + C_{\text{nose}} + C_{\text{trans}} + C_{\text{base}}
+            + C_{\text{step}} + C_{\text{fin}} + C_{\text{par}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equation (3.97), with one more term, $C_{\text{step}}$, which the OpenRocket source has and the
+thesis has not. At zero angle of attack $C_{X_0}$ is the drag coefficient $C_D$. Every term is a
+function of Mach number. Only $C_{\text{fric}}$ also depends on $\mathit{Re}$.
+
+\paragraph{Skin friction.} First the coefficient of a flat plate, against the wetted area. Let
+$R_s$ be the height of the roughness of the surface. Common values are $0.5\ \mu$m for a polished
+surface, $5\ \mu$m for a good spray paint, $20\ \mu$m for mass-production paint and $200\ \mu$m for
+bad paint (Table~3.2 of the thesis).
+%
+\begin{equation}
+    \label{eq:aero:skin-friction}
+    R_{\text{crit}} = 51 \left( \frac{R_s}{L_{\text{body}}} \right)^{\!-1.039} ,
+    \qquad
+    C_f = \begin{cases}
+        1.48 \times 10^{-2} & \mathit{Re} < 10^4 , \\[2pt]
+        \left( 1.50 \ln \mathit{Re} - 5.6 \right)^{-2} & 10^4 \le \mathit{Re} \le R_{\text{crit}} , \\[2pt]
+        0.032 \left( R_s / L_{\text{body}} \right)^{0.2} & \mathit{Re} > R_{\text{crit}} .
+    \end{cases}
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equations (3.78) to (3.81). Below $\mathit{Re} = 10^4$ the value is a fixed floor. Above it the
+friction falls with $\mathit{Re}$, until the roughness takes over at $R_{\text{crit}}$. Then the
+friction no longer depends on $\mathit{Re}$. Compressibility lowers it:
+%
+\begin{equation}
+    \label{eq:aero:skin-friction-mach}
+    C_{fc} = \begin{cases}
+        C_f \left( 1 - 0.1\, \mathit{Ma}^2 \right) & \mathit{Ma} \le 1 , \\[2pt]
+        C_f \Big/ \left( 1 + 0.15\, \mathit{Ma}^2 \right)^{0.58} & \mathit{Ma} > 1 ,
+            \ \text{smooth regime} , \\[2pt]
+        C_f \Big/ \left( 1 + 0.18\, \mathit{Ma}^2 \right) & \mathit{Ma} > 1 ,
+            \ \text{rough regime} .
+    \end{cases}
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equations (3.82) to (3.84). In the rough regime the corrected value is not used if it is lower than
+the smooth one at the same Mach number (the thesis states this rule after (3.84)). The switch at
+$\mathit{Ma} = 1$ is sharp. Last, the conversion to $S_{\text{ref}}$:
+%
+\begin{equation}
+    \label{eq:aero:skin-friction-area}
+    C_{\text{fric}} = C_{fc}\,
+        \frac{\left( 1 + \dfrac{1}{2 f_B} \right) A_{\text{wet,b}}
+              + \left( 1 + \dfrac{2\, t_f}{\bar{c}} \right) A_{\text{wet,f}}}
+             {S_{\text{ref}}} ,
+    \qquad
+    f_B = \frac{L_{\text{body}}}{d_{\text{ref}}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equation (3.85). $A_{\text{wet,b}}$ is the wetted area of the body. $A_{\text{wet,f}}$ is that of
+the fins, with both sides of every fin counted, $n_f (c_r + c_t)\, s_f$. The first bracket allows
+for the curve of the body. The second allows for the thickness $t_f$ of the fins, with
+$\bar{c} = (c_r + c_t)/2$ the mean chord. It is the reason why the thickness of the fins is not a
+separate term below.
+
+\paragraph{Blunt face.} Several terms below start from the drag of a flat face in the flow. Let
+$q_{\text{stag}}$ be the pressure rise at the stagnation point.
+%
+\begin{equation}
+    \label{eq:aero:stagnation-cd}
+    \frac{q_{\text{stag}}}{\bar{q}} = \begin{cases}
+        1 + \mathit{Ma}^2 / 4 + \mathit{Ma}^4 / 40 & \mathit{Ma} \le 1 , \\[2pt]
+        1.84 - 0.76 / \mathit{Ma}^2 + 0.166 / \mathit{Ma}^4 + 0.035 / \mathit{Ma}^6 & \mathit{Ma} > 1 ,
+    \end{cases}
+    \qquad
+    C^\bullet_{\text{stag}} = 0.85\, \frac{q_{\text{stag}}}{\bar{q}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equations (B.1) and (B.2). $C^\bullet_{\text{stag}}$ is the drag coefficient of a blunt cylinder,
+against its frontal area. It is the limit of every nose cone as the nose gets shorter. It is also
+used for the front edge of square fins and for launch lugs. The two parts differ by about $0.5\%$ at
+$\mathit{Ma} = 1$.
+
+\paragraph{Nose cone.} The pressure drag of the nose has three sources. First the joint between cone
+and body, with $\varepsilon_j$ the angle between them (zero if the joint is smooth),
+%
+\begin{equation}
+    \label{eq:aero:nose-joint}
+    C^\bullet_{\text{joint}} = 0.8 \sin^2 \varepsilon_j .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equation (3.86). It comes from the flow that separates at the joint. It does not change with Mach
+number and is valid only at low speed. Then the cone itself. With $f_N = L_n / d_n$ the fineness
+ratio of the nose and $\varepsilon_c$ the half angle of the cone,
+%
+\begin{equation}
+    \label{eq:aero:nose-pressure}
+    \tan\varepsilon_c = \frac{1}{2 f_N} ,
+    \qquad
+    C^\bullet_{\text{nose}} = \begin{cases}
+        a\, \mathit{Ma}^{\,b} + C^\bullet_{\text{joint}} & \mathit{Ma} < 1 , \\[2pt]
+        \sin\varepsilon_c + k_1 (\mathit{Ma} - 1) + k_2 (\mathit{Ma} - 1)^2
+            & 1 \le \mathit{Ma} < 1.3 , \\[2pt]
+        2.1 \sin^2 \varepsilon_c + \dfrac{0.5 \sin\varepsilon_c}{\sqrt{\mathit{Ma}^2 - 1}}
+            & \mathit{Ma} \ge 1.3 .
+    \end{cases}
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+From (3.87) and (B.3) to (B.6). Above $\mathit{Ma} = 1.3$ the closed form (B.4) holds. At
+$\mathit{Ma} = 1$ the value is $\sin\varepsilon_c$ (B.6) and the slope is
+$k_1 = \tfrac{4}{\gamma + 1} \left( 1 - \tfrac{1}{2} \sin\varepsilon_c \right)$ (B.5), with $\gamma$
+the ratio of specific heats of air. In between there is a quadratic, with $k_2$ chosen so that it
+meets (B.4) at $\mathit{Ma} = 1.3$. The thesis says only ``polynomial interpolation''. The quadratic
+is the simplest choice that meets the three conditions given. Below $\mathit{Ma} = 1$ the power law
+(3.87) is used. The thesis says that $a$ and $b$ are chosen so that value and slope meet the
+transonic method at $\mathit{Ma} = 0.8$. The code reads this as the closed form (B.4) with
+$\sqrt{\lvert \mathit{Ma}^2 - 1 \rvert}$ in place of the root. With $g(\mathit{Ma})$ this expression
+and $\mathit{Ma}_0 = 0.8$,
+%
+\begin{equation}
+    b = \frac{\mathit{Ma}_0\, g'(\mathit{Ma}_0)}{g(\mathit{Ma}_0) - C^\bullet_{\text{joint}}} ,
+    \qquad
+    a = \frac{g(\mathit{Ma}_0) - C^\bullet_{\text{joint}}}{\mathit{Ma}_0^{\,b}} .
+\end{equation}
+%
+The thesis does not give $a$ and $b$. This reading is a choice of the code, not of the thesis.
+\restodo{compare this fit with the source code of OpenRocket.}
+
+An ogive is the cone result times a shape factor, with $\kappa$ the shape parameter of the ogive
+(the factor is $1$ at $\kappa = 0$ and $\kappa = 1$):
+%
+\begin{equation}
+    \label{eq:aero:nose-ogive}
+    C^\bullet_{\text{ogive}} = \left[ 0.72 \left( \kappa - 0.5 \right)^2 + 0.82 \right]
+        C^\bullet_{\text{nose}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equation (B.8). The thesis has no data for ogives, so the cone is taken and scaled. The factor $0.82$
+belongs to ogives only. For the other shapes (ellipsoid, power series, parabolic, Haack and Von
+K\'arm\'an) there are measurements of the pressure drag of a nose with $f_N = 3$. Fineness ratio and
+Mach number are treated as separable:
+%
+\begin{equation}
+    \label{eq:aero:nose-stoney}
+    C^\bullet_{\text{nose}} = C^\bullet_{\text{stag}}
+        \left( \frac{C_3}{C^\bullet_{\text{stag}}} \right)^{\!\log_4 (f_N + 1)} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equation (B.9). At $f_N = 3$ the exponent is $1$ and the result is the measured $C_3(\mathit{Ma})$.
+At $f_N \to 0$ it is the blunt face. The measured values are from Stoney, \emph{Collection of
+Zero-Lift Drag Data on Bodies of Revolution from Free-Flight Investigations} (NASA TR R-100). The
+thesis does not print them. The code takes them from the source code of OpenRocket. Below the first
+Mach number of a table $C_3$ is set to zero, above the last one it is held. For the shapes with a
+parameter the code blends the curves of the neighbouring tabulated shapes linearly, as OpenRocket
+does.
+\restodo{check the $C_3$ tables against Stoney's report. They were copied from the OpenRocket
+source and were not compared with the report.}
+
+\paragraph{Transitions.} A transition changes the diameter. The thesis treats the two directions
+differently. A \emph{shoulder} ($d_2 > d_1$, fore end $d_1$, aft end $d_2$) is taken as a nose cone,
+with the fineness ratio $f_s = L_t / (d_2 - d_1)$, a smooth joint, and its own area:
+%
+\begin{equation}
+    \label{eq:aero:transition-shoulder}
+    C_{\text{trans}} = C^\bullet_{\text{nose}}(f_s) \,
+        \frac{\tfrac{\pi}{4} \left( d_2^{\,2} - d_1^{\,2} \right)}{S_{\text{ref}}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+The rule is in the text of \S3.4.3 of the thesis. It is doubtful above $\mathit{Ma} = 1$ and the thesis
+says so. The code gives a warning flag there. A \emph{boattail} ($d_2 < d_1$) is a short base. With
+$f_{\text{bt}} = L_t / (d_1 - d_2)$,
+%
+\begin{equation}
+    \label{eq:aero:transition-boattail}
+    C_{\text{trans}} = \xi(f_{\text{bt}})\, C^\bullet_{\text{base}}
+        \frac{\tfrac{\pi}{4} \left( d_1^{\,2} - d_2^{\,2} \right)}{S_{\text{ref}}} ,
+    \qquad
+    \xi = \begin{cases}
+        1 & f_{\text{bt}} < 1 , \\
+        (3 - f_{\text{bt}})/2 & 1 \le f_{\text{bt}} < 3 , \\
+        0 & f_{\text{bt}} \ge 3 .
+    \end{cases}
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equation (3.88). A boattail of zero length is just a base, so it has the full base drag. A long
+and gentle one lets the pressure recover, so it has none. The values $f_{\text{bt}} = 1$ and $3$ are
+reduction angles of $27^\circ$ and $9^\circ$. The ratio of areas of (3.88) cancels against the area
+of the part. The area that stays is the ring lost across the transition (the code follows the
+OpenRocket source here). The symbol $f_{\text{bt}}$ is the $\gamma$ of the thesis. It is renamed
+because $\gamma$ is the ratio of specific heats.
+
+\paragraph{Base.}
+%
+\begin{equation}
+    \label{eq:aero:base-drag}
+    C^\bullet_{\text{base}} = \begin{cases}
+        0.12 + 0.13\, \mathit{Ma}^2 & \mathit{Ma} \le 1 , \\[2pt]
+        0.25 / \mathit{Ma} & \mathit{Ma} > 1 ,
+    \end{cases}
+    \qquad
+    C_{\text{base}} = C^\bullet_{\text{base}}\,
+        \frac{\tfrac{\pi}{4}\, d_{\text{base}}^{\,2} - A_e}{S_{\text{ref}}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equation (3.94). Behind the body the pressure is lower than in the free flow, and this pushes the
+rocket back. $d_{\text{base}}$ is the diameter at the aft end. $A_e$ is the exit area of the motor
+while it burns, and zero while the rocket coasts. The exhaust fills that part of the base. If the
+base has the size of the exit, there is no base drag. The two parts agree at $\mathit{Ma} = 1$. The
+thesis does not model the effect of a sloped rear body on the base pressure.
+
+If the diameter steps down along the body, each step is a small base of its own (the ring between
+the two radii $r_u$ before and $r_d$ after the step):
+%
+\begin{equation}
+    \label{eq:aero:base-step}
+    C_{\text{step}} = C^\bullet_{\text{base}}
+        \sum_{\text{steps}} \frac{\pi \left( r_u^{\,2} - r_d^{\,2} \right)}{S_{\text{ref}}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+This is not in the thesis. It follows the loop in \texttt{BarrowmanCalculator.calculateBaseDrag}
+of OpenRocket. It is zero for a body without steps. The geometry allows a step only in front of the
+tail transition.
+
+\paragraph{Fins.} Thickness is in the friction term. What is left is the pressure drag of the
+leading and the trailing edge. For a rounded or an airfoil leading edge the thesis uses a circular
+cylinder across the flow. The square edge uses the blunt face, $C^\bullet_{\text{stag}}$ (3.90).
+%
+\begin{equation}
+    \label{eq:aero:fin-leading}
+    C^\bullet_{\text{LE}\perp} = \begin{cases}
+        \left( 1 - \mathit{Ma}^2 \right)^{-0.417} - 1 & \mathit{Ma} < 0.9 , \\[2pt]
+        1 - 1.785 \left( \mathit{Ma} - 0.9 \right) & 0.9 \le \mathit{Ma} < 1 , \\[2pt]
+        1.214 - 0.502 / \mathit{Ma}^2 + 0.1095 / \mathit{Ma}^4 & \mathit{Ma} \ge 1 .
+    \end{cases}
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equation (3.89). Then the edge of a swept fin sees only the part of the flow across it, so the
+coefficient is scaled by $\cos^2 \Gamma_L$ (3.91). $\Gamma_L$ is the sweep angle of the leading edge,
+$\Gamma_L = \arctan (x_{\text{sw}} / s_f)$, with $x_{\text{sw}}$ the distance by which the tip of
+the leading edge lies behind its root. The trailing edge has the base drag if it is square, half of
+it if it is rounded, and none if it tapers (3.92). The total is referenced to the frontal area
+$n_f\, t_f\, s_f$ (3.93):
+%
+\begin{equation}
+    \label{eq:aero:fin-pressure}
+    C_{\text{fin}} = \left[ C^\bullet_{\text{LE}\perp} \cos^2\Gamma_L + C^\bullet_{\text{TE}} \right]
+        \frac{n_f\, t_f\, s_f}{S_{\text{ref}}} ,
+    \qquad
+    C^\bullet_{\text{TE}} = \begin{cases}
+        C^\bullet_{\text{base}} & \text{square} , \\
+        \tfrac{1}{2} C^\bullet_{\text{base}} & \text{rounded} , \\
+        0 & \text{airfoil} .
+    \end{cases}
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+For a square edge $C^\bullet_{\text{LE}\perp}$ is replaced by $C^\bullet_{\text{stag}}$. The two
+first branches of (3.89) differ slightly at $\mathit{Ma} = 0.9$. This is inherent to the formula.
+
+\paragraph{Launch lugs and rail buttons.} With $l_l$ the length and $d_l$ the outer diameter of a lug
+(a rail button is a lug of the same area, with a length equal to its diameter) and $d_{l,i}$ its inner
+diameter,
+%
+\begin{equation}
+    \label{eq:aero:parasitic}
+    C^\bullet_{\text{par}} = \max\!\left\{ 1.3 - 0.3\, \frac{l_l}{d_l},\ 1 \right\}
+        C^\bullet_{\text{stag}} ,
+    \qquad
+    A_{\text{par}} = \frac{\pi}{4} \left[ d_l^{\,2}
+        - d_{l,i}^{\,2} \max\!\left\{ 1 - \frac{l_l}{d_l},\ 0 \right\} \right] ,
+    \qquad
+    C_{\text{par}} = n_l\, C^\bullet_{\text{par}}\, \frac{A_{\text{par}}}{S_{\text{ref}}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equations (3.95) and (3.96), times the number of lugs $n_l$. A short lug is a loop of wire, and the
+hole is not frontal area. A long one is a solid cylinder. The thesis says that launch guides are
+usually between $0$ and $10\%$ of the total drag.
+
+\paragraph{Lift and centre of pressure from the parts.} The slope of a body part follows from the
+change of its cross-section area $A(x)$ along its length $l_i$. At small angles
+%
+\begin{equation}
+    \label{eq:aero:cna-component}
+    \left( C_{Z_\alpha} \right)_i = \frac{2 \left[ A(l_i) - A(0) \right]}{S_{\text{ref}}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+This is (3.19) with $\sin\alpha / \alpha = 1$. For a nose, $A(0) = 0$ and the slope is
+$2 (d_n / d_{\text{ref}})^2$, which is $2$ only if the base of the nose is as wide as the reference
+diameter. For a transition it has a sign, $2 \left[ (d_2/d_{\text{ref}})^2 - (d_1/d_{\text{ref}})^2
+\right]$. A shoulder has a positive slope. A boattail has a negative one and moves the centre of
+pressure forward. A tube has no slope. The point where the force acts, from the front of the part, is
+%
+\begin{equation}
+    \label{eq:aero:cp-component}
+    x_{\text{cp},i} = x_i + \frac{l_i\, A(l_i) - V_i}{A(l_i) - A(0)} ,
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+Equation (3.28), with $x_i$ the station of the front of the part and $V_i$ the volume it encloses. It
+is exact for any smooth body of revolution. For a cone it gives $\tfrac{2}{3} L_n$ of
+Barrowman's method. The fins follow a semi-empirical method of Diederich, as given in the thesis. It
+contains $\beta = \sqrt{1 - \mathit{Ma}^2}$. Two factors correct it: $K_T$ for the extra force from
+the body next to the fins (3.56), and $k_{ff}$ for fins that disturb each other (3.54),
+%
+\begin{equation}
+    \label{eq:aero:fin-cna}
+    \left( C_{Z_\alpha} \right)_{\text{fins}}
+      = k_{ff}\, K_T\,
+        \frac{4\, n_f \left( s_f / d_{\text{ref}} \right)^2}
+             {1 + \sqrt{1 + \left( \dfrac{2 \beta\, \ell_m}{c_r + c_t} \right)^{\!2}}} ,
+    \qquad
+    K_T = 1 + \frac{r_f}{s_f + r_f} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+This is (3.40) for one fin, times $n_f/2$ for the sum over the fins (3.53), times $k_{ff}$ and $K_T$. The
+factor $k_{ff}$ is $1.000$ for four fins or fewer, then $0.948$, $0.913$, $0.854$, $0.810$ for five
+to eight, and $0.750$ above eight. With $\beta = 1$ and $k_{ff} = 1$ this is the equation of Barrowman
+above. It is the compressibility $\beta$ that makes the slope, and with it $x_{\text{cp}}$, depend on
+Mach number. The fin sets the point of its force with (3.34), measured from the leading edge of the
+root, with $x_{\text{sw}}$ the sweep distance of \eqref{eq:aero:fin-pressure}:
+%
+\begin{equation}
+    \label{eq:aero:fin-cp}
+    x_{\text{cp,f}} = \frac{x_{\text{sw}}}{3}\, \frac{c_r + 2 c_t}{c_r + c_t}
+        + \frac{1}{6}\, \frac{c_r^{\,2} + c_t^{\,2} + c_r c_t}{c_r + c_t} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch}
+
+For a trapezoidal fin this is Barrowman's formula. The thesis writes it as an integral so that it also
+holds for other fin shapes. The slopes and stations of all parts go into \eqref{eq:aero:cna-sum}.
 
 \subsubsection{Coefficient tables}
 \label{model:aerodynamics:cfd}
@@ -92,13 +568,15 @@ run does not call it. Transitions are missing, and the station of the fins has t
     \qquad \text{interpolated between table values.}
 \end{equation}
 %
-The table comes from CFD, a wind tunnel or another program. It can contain the drag rise near
-$\mathit{Ma} = 1$, which no linear model has.
+The table comes from CFD, a wind tunnel, another program or the build-up of
+\S\ref{model:aerodynamics:buildup}. It can contain the drag rise near $\mathit{Ma} = 1$, which no
+linear model has.
 
 \notsim{coded in part: a table over Mach number only, linear between the nodes, constant outside
 them. It can be selected but gives no valid result yet. It needs a Mach number, and the only
-atmosphere a run can select has no speed of sound, so the drag becomes not-a-number. Real data is
-also missing (\S\ref{sec:backlog:aero-tables}).}
+atmosphere a run can select has no speed of sound, so the drag becomes not-a-number. The table the
+build-up computes is the first real data for it, but not on this branch. A table from a wind tunnel
+or CFD is still missing (\S\ref{sec:backlog:aero-tables}).}
 
 \subsubsection{Remaining moment}
 \label{model:aerodynamics:damping}
@@ -125,20 +603,58 @@ been placed at the centre of pressure (\S\ref{sec:systems-flight:moments}). It h
     \item \emph{Roll drive.} Fins mounted at a small cant angle $\delta_c$ act like a propeller.
 \end{itemize}
 %
+This equation is a model output and not a force, so it stays here and not in
+\S\ref{sec:systems-flight:moments}.
+
 \notsim{not coded: there is no moment equation to use it}
 
 \restodo{equations for $C_{m_q}$, $C_{l_p}$ and $C_{l_\delta}$ from the rocket's shape, with a
-source.}
+source. The thesis has a pitch damping formula, (3.59).}
 
 \nomenclature[F]{$C_{X_0}$}{Axial force coefficient at zero angle of attack (dimensionless)}
 \nomenclature[F]{$C_{Z_\alpha}$}{Slope of the transverse force coefficient (per rad), the same for
 $C_Y$ and $C_Z$}
 \nomenclature[F]{$\mathit{Ma}$, $\mathit{Re}$}{Mach number and Reynolds number (dimensionless)}
+\nomenclature[A]{$L_{\text{body}}$}{Length of the body without the fins; the reference length of
+the Reynolds number (m)}
 \nomenclature[F]{$C_{m_q}$, $C_{l_p}$}{Pitch (and yaw) damping and roll damping coefficients, both
 negative}
 \nomenclature[F]{$C_{l_\delta}$}{Roll moment coefficient per fin cant angle (per rad)}
 \nomenclature[D]{$\delta_c$}{Fin cant angle (rad)}
+\nomenclature[D]{$r$}{Yaw rate (rad/s), the third component of $\bm{\omega}$. Bare $r$ is also the
+distance from Earth's centre in \S\ref{model:gravity}}
 \nomenclature[A]{$L_n$}{Nose length (m)}
 \nomenclature[A]{$s_f$, $c_r$, $c_t$, $\ell_m$, $r_f$}{Fin span from the body surface, root chord,
 tip chord, length of the mid-chord line, and body radius at the fins (m); $n_f$ is the number of
 fins}
+\nomenclature[A]{$t_f$, $\bar{c}$, $x_{\text{sw}}$}{Fin thickness, mean chord $(c_r + c_t)/2$ and
+sweep distance of the leading edge, tip behind root (m)}
+\nomenclature[F]{$C^\bullet$}{A coefficient referred to the own area of a part, not to $S_{\text{ref}}$
+(dimensionless)}
+\nomenclature[F]{$C_{\text{fric}}$, $C_{\text{nose}}$, $C_{\text{trans}}$, $C_{\text{base}}$,
+$C_{\text{step}}$, $C_{\text{fin}}$, $C_{\text{par}}$}{Parts of $C_{X_0}$: skin friction, nose,
+transitions, base, steps in the diameter, fins, launch lugs (dimensionless)}
+\nomenclature[F]{$C_f$, $C_{fc}$}{Flat-plate friction coefficient, and its value corrected for
+compressibility (dimensionless)}
+\nomenclature[A]{$R_s$, $R_{\text{crit}}$}{Height of the surface roughness (m); Reynolds number above
+which roughness decides (dimensionless)}
+\nomenclature[A]{$A_{\text{wet,b}}$, $A_{\text{wet,f}}$}{Wetted area of the body and of the fins, both
+sides (m\textsuperscript{2})}
+\nomenclature[A]{$f_B$, $f_N$}{Fineness ratio of the body, $L_{\text{body}}/d_{\text{ref}}$, and of the
+nose, $L_n/d_n$ (dimensionless)}
+\nomenclature[A]{$d_n$, $d_1$, $d_2$}{Base diameter of the nose; fore and aft diameter of a
+transition (m)}
+\nomenclature[A]{$L_t$, $f_{\text{bt}}$}{Length of a transition (m), and the length-to-height ratio of a
+boattail, $L_t/(d_1 - d_2)$ (the $\gamma$ of the thesis)}
+\nomenclature[D]{$\varepsilon_c$, $\varepsilon_j$}{Half angle of the nose cone, and angle at the joint
+between cone and body (rad)}
+\nomenclature[F]{$\beta$}{Compressibility factor $\sqrt{1 - \mathit{Ma}^2}$ in the lift of the fins
+(dimensionless)}
+\nomenclature[F]{$k_{ff}$, $K_T$}{Interference between fins, and extra force from the body next to the
+fins (dimensionless)}
+\nomenclature[A]{$d_{\text{base}}$}{Diameter at the aft end of the body (m). $A_e$ in
+\eqref{eq:aero:base-drag} is the nozzle exit area while the motor burns and zero while it coasts}
+\nomenclature[A]{$\Gamma_L$}{Sweep angle of the leading edge of the fins (rad)}
+\nomenclature[A]{$l_l$, $d_l$, $d_{l,i}$, $n_l$}{Length, outer and inner diameter, and number of launch
+lugs (m)}
+\nomenclature[A]{$A(x)$, $V_i$}{Cross-section area along a body part, and the volume it encloses}

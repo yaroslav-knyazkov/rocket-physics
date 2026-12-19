@@ -89,8 +89,15 @@ $-g\sin\theta$, $-g\cos\theta$ and $0$ along the three directions. Comparing bot
 \end{equation}
 %
 The second equation is the gravity turn: only gravity bends the path, and it bends it less the
-faster the rocket flies. The heading stays at the rail azimuth. Position follows from the
-components of $\bm{v}$,
+faster the rocket flies. The heading stays at the rail azimuth.
+
+This form has no wind. With wind, thrust and drag act along $\hat{\bm{v}}_{\text{rel}}$, not along
+$\hat{\bm{e}}_V$. Then $(T - D)$ is multiplied by the component of $\hat{\bm{v}}_{\text{rel}}$ along
+$\hat{\bm{e}}_V$, $\hat{\bm{e}}_\theta$ and $\hat{\bm{e}}_\psi$ in the three equations (the
+projections of \S\ref{sec:analysis:projection:states}). For $V < 0$ with $T > 0$ the vector form and
+this scalar form differ. The code follows the scalar form.
+
+Position follows from the components of $\bm{v}$,
 %
 \begin{equation}
     \frac{\mathrm{d}x}{\mathrm{d}t} = V\cos\theta\cos\psi ,
@@ -139,7 +146,7 @@ rate $q$. Motion stays in one vertical plane:
 \end{align}
 \notsim{not coded}
 
-\paragraph{Written out.} Let $v_x$ and $v_h$ be the horizontal and upward speed in that plane, and
+\paragraph{Written out.} Let $v_x$ and $v_{\text{up}}$ be the horizontal and upward speed in that plane, and
 let thrust act along the axis. The rocket axis is $(\cos\vartheta, \sin\vartheta)$ in (horizontal,
 up), and the upper side of the rocket points along $(-\sin\vartheta, \cos\vartheta)$. Then
 %
@@ -147,7 +154,7 @@ up), and the upper side of the rocket points along $(-\sin\vartheta, \cos\varthe
     m \frac{\mathrm{d}v_x}{\mathrm{d}t}
       &= (T - \bar{q} S_{\text{ref}} C_X) \cos\vartheta
          - \bar{q} S_{\text{ref}} C_Z \sin\vartheta , \\
-    m \frac{\mathrm{d}v_h}{\mathrm{d}t}
+    m \frac{\mathrm{d}v_{\text{up}}}{\mathrm{d}t}
       &= (T - \bar{q} S_{\text{ref}} C_X) \sin\vartheta
          + \bar{q} S_{\text{ref}} C_Z \cos\vartheta - m g , \\
     I_{yy} \frac{\mathrm{d}q}{\mathrm{d}t}
@@ -162,7 +169,7 @@ horizon,
 \begin{equation}
     \alpha = \vartheta - \chi ,
     \qquad
-    \chi = \operatorname{atan2}\!\left( v_{\text{rel},h},\; v_{\text{rel},x} \right) .
+    \chi = \operatorname{atan2}\!\left( v_{\text{rel},\text{up}},\; v_{\text{rel},x} \right) .
 \end{equation}
 %
 Without wind $\chi$ is the flight-path angle $\theta$. The three angles are different things:
@@ -177,7 +184,8 @@ plane can be described.
 rate (rad/s), nose up positive}
 \nomenclature[D]{$\chi$}{Direction of $\bm{v}_{\text{rel}}$ above the horizon, in the pitch plane
 (rad)}
-\nomenclature[C]{$v_x$, $v_h$}{Horizontal and upward speed in the vertical plane (m/s)}
+\nomenclature[C]{$v_x$}{Horizontal speed in the vertical plane (m/s); the upward speed $v_{\text{up}}$
+is in \S\ref{sec:analysis:projection:states}}
 
 \subsubsection{6DOF: free rigid body}
 \label{sec:systems-flight:m3}

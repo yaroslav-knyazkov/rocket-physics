@@ -4,8 +4,9 @@
 \subsection{Static stability}
 \label{sec:analysis:stability}
 
-\notsim{nothing here is coded: it needs $x_m(t)$, $I_{yy}(t)$ and the slope $C_{Z_\alpha}$ in one
-place.}
+\notsim{the stability analysis (frequency and damping) is not coded: it needs $x_m(t)$, $I_{yy}(t)$
+and the slope $C_{Z_\alpha}$ in one place. The static margin itself is coded on another branch
+(\S\ref{sec:backlog:progress}).}
 
 A rocket is statically stable if the air turns the nose back into the flow after a disturbance. The
 moment equation answers this without a simulation.
@@ -14,29 +15,35 @@ moment equation answers this without a simulation.
 \label{sec:analysis:metrics:static-margin}
 
 \begin{equation}
+    \label{eq:aero:static-margin}
     \mathit{SM}(t) = \frac{x_{\text{cp}} - x_m(t)}{d_{\text{ref}}} .
 \end{equation}
 %
-The distance from the centre of mass back to the centre of pressure, in body diameters. Divide the
+\notsim{coded on the stage 4 branch (a metric over arrays of $x_{\text{cp}}$ and $x_m$). It is not
+yet used by a run.}
+
+The distance from the centre of mass back to the centre of pressure, in body diameters. It comes
+from the definition of the centre of pressure
+(\S\ref{model:aerodynamics:coefficients}). Divide the
 arm term of \S\ref{sec:systems-flight:moments} by $\bar{q} S_{\text{ref}} d_{\text{ref}}$ to get the
 moment coefficients
 %
 \begin{equation}
     C_m = -\,\mathit{SM}\, C_Z = -\,\mathit{SM}\, C_{Z_\alpha}\, \alpha_z ,
     \qquad
-    C_n = +\,\mathit{SM}\, C_Y = +\,\mathit{SM}\, C_{Z_\alpha}\, \alpha_y .
+    C_{\text{yaw}} = +\,\mathit{SM}\, C_Y = +\,\mathit{SM}\, C_{Z_\alpha}\, \alpha_y .
 \end{equation}
 %
 Take $\mathit{SM} > 0$.
 %
 \begin{itemize}
     \item Nose above the flow, $\alpha_z > 0$: $C_m < 0$, the nose goes down, back to the flow.
-    \item Nose to port of the flow, $\alpha_y > 0$: $C_n > 0$, the nose goes to starboard, back to the
+    \item Nose to port of the flow, $\alpha_y > 0$: $C_{\text{yaw}} > 0$, the nose goes to starboard, back to the
           flow.
 \end{itemize}
 %
 So $\mathit{SM} > 0$ is stable in both planes, and $\mathit{SM} < 0$ is unstable in both. The signs
-of $C_m$ and $C_n$ differ only because of the direction of the axes.
+of $C_m$ and $C_{\text{yaw}}$ differ only because of the direction of the axes.
 
 \subsubsection{Change during the burn}
 \label{sec:analysis:stability:burn}
@@ -120,8 +127,9 @@ rocket (\S\ref{sec:backlog:mass-open}).}
 
 \nomenclature[F]{$\mathit{SM}$}{Static margin, $(x_{\text{cp}} - x_m)/d_{\text{ref}}$, in body
 diameters}
-\nomenclature[F]{$C_m$, $C_n$}{Pitch and yaw moment coefficients about the centre of mass
-(dimensionless)}
+\nomenclature[F]{$C_m$, $C_{\text{yaw}}$}{Pitch and yaw moment coefficients about the centre of mass
+(dimensionless). The yaw one is not called $C_n$, to keep it apart from the normal force coefficient
+$C_N$}
 \nomenclature[D]{$\omega_n$}{Natural frequency of the pitch oscillation (rad/s)}
 \nomenclature[D]{$Z$, $K$}{Damping rates of the pitch oscillation from the turning of the path and
 from the damping moment (1/s)}

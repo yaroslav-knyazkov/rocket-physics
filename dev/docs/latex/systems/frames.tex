@@ -25,16 +25,20 @@ All frames are right-handed. Time $t = 0$ is ignition.
     ECI & Earth's centre & do not rotate; one axis along Earth's spin axis & definition \\
     NED$_0$ & launch pad at ignition & North, East, Down at ignition, then frozen & motion \\
     NED$(t)$ & launch pad now & North, East, Down now; turn with the Earth & rail, wind, results \\
-    Rocket & centre of mass & forward, starboard, underside
+    Rocket & turns with the rocket & forward, starboard, underside
         (\S\ref{sec:appendix:conventions}) & aerodynamics, thrust \\
 \end{tabular}
 \end{center}
 
+The rocket axes are parallel to the body axes. Position vectors in them are measured from the nose
+tip, and moments are taken about the centre of mass.
+
 ECI means Earth-centred inertial. NED$_0$ is ECI with a constant shift and a constant turn, so it
 is inertial too. It gives smaller and more readable numbers.
 
-Down is the direction of a plumb line at the pad. The launch latitude $\varphi_0$ is the geodetic
-one, as given by GPS and maps.
+Down is the direction of a plumb line at the pad. The launch latitude $\varphi_{\text{gd},0}$ is
+the geodetic one, as given by GPS and maps. It is not the geocentric latitude $\varphi$ of
+\S\ref{model:gravity}.
 
 \subsubsection{Transforms}
 \label{sec:systems-frames:transforms}
@@ -42,7 +46,7 @@ one, as given by GPS and maps.
 Earth turns about the fixed unit vector $\hat{\bm{p}}$. In North, East, Down components,
 %
 \begin{equation}
-    \hat{\bm{p}} = \big( \cos\varphi_0,\; 0,\; -\sin\varphi_0 \big)^{\!\top},
+    \hat{\bm{p}} = \big( \cos\varphi_{\text{gd},0},\; 0,\; -\sin\varphi_{\text{gd},0} \big)^{\!\top},
     \qquad
     \bm{\Omega} = \Omega\, \hat{\bm{p}},
     \qquad
@@ -52,10 +56,10 @@ Earth turns about the fixed unit vector $\hat{\bm{p}}$. In North, East, Down com
 The vector from Earth's centre to the pad, on the WGS84 ellipsoid at height $h_0$, is
 %
 \begin{equation}
-    \bm{r}_0 = \Big( -N_\varphi\, e^2 \sin\varphi_0 \cos\varphi_0,\; 0,\;
-        -\big[ N_\varphi (1 - e^2 \sin^2\varphi_0) + h_0 \big] \Big)^{\!\top},
+    \bm{r}_0 = \Big( -N_\varphi\, e^2 \sin\varphi_{\text{gd},0} \cos\varphi_{\text{gd},0},\; 0,\;
+        -\big[ N_\varphi (1 - e^2 \sin^2\varphi_{\text{gd},0}) + h_0 \big] \Big)^{\!\top},
     \qquad
-    N_\varphi = \frac{R_E}{\sqrt{1 - e^2 \sin^2\varphi_0}} .
+    N_\varphi = \frac{R_E}{\sqrt{1 - e^2 \sin^2\varphi_{\text{gd},0}}} .
 \end{equation}
 %
 Let $\bm{R}_\Omega(t)$ be the rotation by the angle $\Omega t$ about $\hat{\bm{p}}$. It takes
@@ -134,11 +138,12 @@ constant direction in NED$(t)$ and $s$ the travel along it, the rocket on the ra
 Differentiate once more and project on the rail. The term
 $2\, \bm{\Omega} \times \bm{R}_\Omega \hat{\bm{e}}_{\text{rail}}\, (\mathrm{d}s/\mathrm{d}t)$ is
 perpendicular to the rail and drops out. What is left, with
-$\hat{\bm{e}}_{rx} = \bm{R}_\Omega \hat{\bm{e}}_{\text{rail}}$, is
+$\hat{\bm{e}}_{\text{rail}}(t) = \bm{R}_\Omega \hat{\bm{e}}_{\text{rail}}$ the rail direction in
+NED$_0$ (it equals the rocket axis $\hat{\bm{e}}_{rx}$ only while the rocket is on the rail), is
 %
 \begin{equation}
     \frac{\mathrm{d}^2 s}{\mathrm{d}t^2}
-        = \hat{\bm{e}}_{rx} \cdot \left[ \frac{\sum \bm{F}}{m}
+        = \hat{\bm{e}}_{\text{rail}}(t) \cdot \left[ \frac{\sum \bm{F}}{m}
           - \bm{\Omega} \times ( \bm{\Omega} \times \bm{r} ) \right] .
 \end{equation}
 %
@@ -158,12 +163,14 @@ gravity $g_0$ along Down, and altitude above sea level is
 \end{equation}
 %
 with $z$ the Down component of $\bm{s}$. This is the frame of every simulation in the current
-code. All equations in the rest of this section hold in both cases, and ``the NED frame'' without
+code. Ignoring the rotation costs little. In a prototype of one sounding-rocket case (3388 m apogee,
+latitude $39.39^\circ$, constant drag coefficient and density) it moved the apogee by about $1.8$ m
+and the landing point by about $10$ m (\S\ref{sec:backlog:frames}). All equations in the rest of this section hold in both cases, and ``the NED frame'' without
 further comment means NED$_0$.
 
 \nomenclature[D]{$\bm{\Omega}$, $\Omega$, $\hat{\bm{p}}$}{Earth's rotation vector, its rate (rad/s)
 and the unit vector along the spin axis}
-\nomenclature[D]{$\varphi_0$}{Geodetic latitude of the launch site (rad)}
+\nomenclature[D]{$\varphi_{\text{gd},0}$}{Geodetic latitude of the launch site (rad)}
 \nomenclature[D]{$\bm{R}_\Omega$}{Rotation by $\Omega t$ about $\hat{\bm{p}}$, from NED$(t)$ to
 NED$_0$ components}
 \nomenclature[A]{$\bm{r}$, $\bm{r}_0$, $\bm{s}$}{Position from Earth's centre, the pad's position

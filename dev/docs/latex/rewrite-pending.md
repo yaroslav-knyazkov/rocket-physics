@@ -21,6 +21,13 @@ Ticked = done in that pass, not yet reviewed by the user.
 - [x] Equations must serve two uses: written so they can be coded and integrated numerically, and
   in a form that analysis (static stability and similar) can be run on. (3DOF written out in
   components, then linearised in `stability.tex`)
+- [x] **Pass 2 (2026-12-19):** QA minors M-1 to M-17 fixed; aerodynamics component build-up written
+  into `models/aerodynamics.tex` (ticket RP-032, LaTeX part), with `eq:mass:cm`,
+  `eq:atmosphere:viscosity`, `eq:aero:static-margin`. All new `eq:aero:*` labels are `\notsim{coded
+  on the stage 4 branch}` until that branch merges. **To do after the merge:** add the `Implements:`
+  lines and remove those markers; list in `latex-interim-notes.md`, "Labels to connect after merge".
+  Open in the text: `\restodo` for the Mach 0.8 fit, the `C_3` tables against Stoney, the damping
+  coefficients.
 - [ ] Wording: simpler and more human. First pass done; the user will give details in a later prompt.
   Not touched: `appendix/constants.tex` prose, `numerical/` to-do texts, two-body parachute.
 - [x] **To-do section**: `backlog/backlog.tex` is now the one grouped list of everything missing.
