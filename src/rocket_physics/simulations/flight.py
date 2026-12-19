@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 
 import numpy as np
 
@@ -68,7 +69,7 @@ def run_flight_from_scenario(
         max_step=scenario.integration.max_step,
         control_sample_rate_hz=scenario.integration.control_sample_rate_hz,
     )
-    return run_flight(
+    result = run_flight(
         LaunchFrame(earth="flat", latitude=site.latitude, elevation=site.elevation),
         y0,
         t_grid,
@@ -87,6 +88,8 @@ def run_flight_from_scenario(
         schema_version=scenario.schema_version,
         progress=progress,
     )
+    # The echo lets a result be read (and its aero history computed) without the scenario at hand.
+    return replace(result, config_echo=scenario.model_dump(mode="json"))
 
 
 def run_flight(
@@ -136,7 +139,10 @@ def run_flight(
         y=flown.y,
         layout=point_state(),
         frame=frame,
-        aux=_axis_angles(surroundings, flown.t, flown.y, rail_direction, flown.on_rail),
+        aux={
+            **_axis_angles(surroundings, flown.t, flown.y, rail_direction, flown.on_rail),
+            "chute_cd_area": flown.chute_cd_area,
+        },
     )
     (progress or NullSink()).on_step(1.0, "flight complete")
 

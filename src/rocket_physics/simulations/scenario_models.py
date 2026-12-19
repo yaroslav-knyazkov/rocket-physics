@@ -44,7 +44,8 @@ _PROBE_MACH_NUMBERS = np.concatenate([np.linspace(0.0, 6.0, 1201), [10.0, 20.0]]
 @dataclass(frozen=True)
 class ScenarioModels:
     gravity: CompositeGravity
-    thrust: Callable[[float], np.ndarray]
+    thrust: Callable[[float | np.ndarray], np.ndarray]
+    body: BodyAero
     drag: DragFn
     mass_flow_rate: Callable[[Any], ModelOutput]
     air_velocity: AirVelocity
@@ -61,10 +62,12 @@ def resolve_scenario_models(scenario: Scenario, registry: ModelRegistry) -> Scen
     ]
     magnitude, direction, atmosphere, aero, wind = built
     _require_speed_of_sound_if_aero_needs_mach(atmosphere, aero, scenario.site.elevation)
+    body = BodyAero(atmosphere, aero, reference_area=scenario.rocket.reference_area)
     return ScenarioModels(
         gravity=CompositeGravity(magnitude, direction),
         thrust=thrust_from_curve(scenario.motor.thrust_curve),
-        drag=drag_from_models(atmosphere, aero, reference_area=scenario.rocket.reference_area),
+        body=body,
+        drag=body.drag,
         mass_flow_rate=LinearBurnMass(
             LinearBurnMassConfig(
                 propellant_mass_kg=scenario.motor.propellant_mass,
@@ -138,7 +141,9 @@ def air_velocity_from_wind(wind: WindModel) -> AirVelocity:
     return lambda t, pos: wind.velocity(-pos[..., 2], np.asarray(t))
 
 
-def thrust_from_curve(thrust_curve: ThrustCurveSpec) -> Callable[[float], np.ndarray]:
+def thrust_from_curve(
+    thrust_curve: ThrustCurveSpec,
+) -> Callable[[float | np.ndarray], np.ndarray]:
     if thrust_curve.kind != "samples":
         raise ModelError(
             "motor.thrust_curve.kind must be 'samples' here -- 'named' curves are meant to be "
@@ -149,33 +154,66 @@ def thrust_from_curve(thrust_curve: ThrustCurveSpec) -> Callable[[float], np.nda
     return lambda t: np.asarray(np.interp(t, t_samples, f_samples))
 
 
+@dataclass(frozen=True)
+class BodyFlow:
+    """What the air does to the body at an altitude and a speed through the air. `mach` is NaN
+    where the atmosphere gives no speed of sound."""
+
+    mach: np.ndarray
+    dynamic_pressure: np.ndarray
+    drag_coefficient: np.ndarray
+    drag: np.ndarray
+
+
+class BodyAero:
+    """The drag of the bare body from the resolved atmosphere and aerodynamics models, at zero
+    angle of attack. The flight uses `drag`; `flow` gives the details behind it for the history of
+    a finished run, so there is one drag formula."""
+
+    def __init__(
+        self, atmosphere: AtmosphereModel, aero: AeroModel, *, reference_area: float
+    ) -> None:
+        self._atmosphere = atmosphere
+        self._aero = aero
+        self._reference_area = reference_area
+
+    def flow(self, altitude: np.ndarray, speed: np.ndarray) -> BodyFlow:
+        """Density and speed of sound are read at the altitude. Mach is taken as 0 for the drag
+        when the atmosphere gives no speed of sound, which is safe only because
+        `_require_speed_of_sound_if_aero_needs_mach` has shown before the run that the drag does
+        not change with Mach."""
+        speed = np.asarray(speed, dtype=float)
+        state = self._atmosphere.state(np.asarray(altitude, dtype=float))
+        has_sound = state.speed_of_sound is not None
+        mach = speed / state.speed_of_sound if has_sound else 0.0 * speed
+        coefficients = self._aero.coefficients(
+            FlowState(mach=mach, angle_of_attack=np.zeros_like(speed)), ControlState(values={})
+        )
+        return BodyFlow(
+            mach=mach if has_sound else np.full_like(speed, np.nan),
+            dynamic_pressure=0.5 * np.asarray(state.density) * speed**2,
+            drag_coefficient=np.asarray(coefficients.drag),
+            drag=drag_force(
+                density=state.density,
+                speed=speed,
+                reference_area=self._reference_area,
+                drag_coefficient=coefficients.drag,
+            ),
+        )
+
+    def drag(self, t: float, altitude: np.ndarray, speed: np.ndarray) -> ModelOutput:
+        """`DragFn`: no aero model here is time-dependent."""
+        del t
+        return self.flow(altitude, speed).drag
+
+
 def drag_from_models(
     atmosphere: AtmosphereModel,
     aero: AeroModel,
     *,
     reference_area: float,
 ) -> DragFn:
-    """`drag(t, altitude, speed)`: density and speed of sound are read at the current altitude.
-    Mach is taken as 0 when the atmosphere gives no speed of sound, which is safe only because
-    `_require_speed_of_sound_if_aero_needs_mach` has shown before the run that the drag does not
-    change with Mach."""
-
-    def drag(t: float, altitude: np.ndarray, speed: np.ndarray) -> ModelOutput:
-        del t  # no aero model here is time-dependent
-        speed = np.asarray(speed, dtype=float)
-        state = atmosphere.state(np.asarray(altitude, dtype=float))
-        mach = speed / state.speed_of_sound if state.speed_of_sound is not None else 0.0 * speed
-        coefficients = aero.coefficients(
-            FlowState(mach=mach, angle_of_attack=np.zeros_like(speed)), ControlState(values={})
-        )
-        return drag_force(
-            density=state.density,
-            speed=speed,
-            reference_area=reference_area,
-            drag_coefficient=coefficients.drag,
-        )
-
-    return drag
+    return BodyAero(atmosphere, aero, reference_area=reference_area).drag
 
 
 def _require_speed_of_sound_if_aero_needs_mach(

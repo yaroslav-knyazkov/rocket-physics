@@ -30,12 +30,17 @@ import pydantic
 from rocket_physics.config.scenario import Scenario
 from rocket_physics.models.registry import ModelInfo, ModelRegistry, register_builtin_adapters
 from rocket_physics.progress import ProgressSink
+from rocket_physics.simulations.flight_history import FlightHistory
+from rocket_physics.simulations.flight_history import flight_history as _flight_history
+from rocket_physics.simulations.monte_carlo import run_monte_carlo as _run_monte_carlo
+from rocket_physics.simulations.monte_carlo import sample_scenario as _sample_scenario
 from rocket_physics.simulations.registry import (
     SimulationInfo,
     SimulationRegistry,
     register_builtin_simulations,
 )
 from rocket_physics.simulations.scenario_models import check_model_parameters
+from rocket_physics.types.monte_carlo import MonteCarloResult
 from rocket_physics.types.results import SimulationResult
 
 _model_registry: ModelRegistry | None = None
@@ -97,6 +102,34 @@ def run_simulation(
     scenario = validate(config)
     entry = _get_simulation_registry().get(name)
     return entry.run(scenario, _get_model_registry(), progress)
+
+
+def flight_history(config: Mapping[str, Any] | Scenario, result: SimulationResult) -> FlightHistory:
+    """Mach, dynamic pressure, drag, thrust, mass and acceleration along a finished flight of
+    `config`, from the models the flight used."""
+    return _flight_history(validate(config), _get_model_registry(), result)
+
+
+def run_monte_carlo(
+    config: Mapping[str, Any] | Scenario,
+    *,
+    samples: int,
+    workers: int = 1,
+    progress: ProgressSink | None = None,
+) -> MonteCarloResult:
+    """Fly `samples` variants of `config`, each with the fields of its `dispersion` drawn anew,
+    in `workers` processes (on Windows, call it under `if __name__ == "__main__":`). Samples
+    that fail are listed in the result, not raised. Models added with `register_model` need
+    `workers=1`. The result is reproducible for the scenario `seed`."""
+    return _run_monte_carlo(
+        validate(config), _get_model_registry(), samples=samples, workers=workers, progress=progress
+    )
+
+
+def monte_carlo_sample(config: Mapping[str, Any] | Scenario, index: int) -> Scenario:
+    """The scenario of sample `index` of a study of `config`, to fly in full with
+    `run_simulation("flight", ...)`."""
+    return validate(_sample_scenario(validate(config), index))
 
 
 def register_model(

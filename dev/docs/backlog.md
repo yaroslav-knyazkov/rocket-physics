@@ -59,7 +59,11 @@ item against the code before starting it.
 - [ ] Measured or forecast wind and atmosphere: which data source.
 - [ ] Aerodynamic tables over Mach and incidence: which source.
 - [ ] Parachute opening and drag data; parachute as a second body.
-- [ ] Monte Carlo dispersion: the list of inputs, each with a distribution and a source.
+- [x] Monte Carlo machinery (2026-12-20): `api.run_monte_carlo`, normal / uniform / scale_normal
+      dispersion, landing ellipse, failures listed. Still open: the real list of inputs, each with a
+      distribution and a source (the demo spreads are placeholders). Also open: an additive spread
+      for a list (wind directions now take a factor), a correlated draw (e.g. wind speed and
+      direction), and the sensor noise seed per sample is ready but nothing reads it yet.
 
 **Control (user, 2026-12-19).** The two actuators are air brakes and a reaction wheel. Needs a
 design before code. The code has only protocols and config fields, the report only placeholders.
@@ -85,6 +89,11 @@ The audit found several `\notsim` markers that are out of date (linearized aerod
 speed of sound, humidity).
 
 ## Consistent, readable console output (added 2026-12-19, user request)
+
+**Done 2026-12-20.** `presentation/layout.py` defines every section; `FlightInfo(result)` and
+`MonteCarloInfo(study)` give `info_*` (print) and `data_*` (dict). Aero history comes from
+`api.flight_history`. Demo: `examples/demo_flight.py`. Left: only the old hand-written reports in
+the other project, which are not replaced yet.
 
 **Goal.** One place defines what simulation output looks like and what it contains, so every run
 looks good and also gives the data out.
