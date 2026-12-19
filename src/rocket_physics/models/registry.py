@@ -58,7 +58,7 @@ class ModelRegistry:
 
 
 def register_builtin_adapters(registry: ModelRegistry) -> None:
-    """Explicitly imports and registers this package's seven trivial/real test adapters (RP-006,
+    """Explicitly imports and registers this package's built-in adapters (RP-006,
     extended by §17/D2 which splits "constant gravity" into separate magnitude/direction
     families, and by RP-016/§22 D3 which adds the two real `AeroModel` adapters -- `barrowman` is
     a pure helper, not an adapter, and is deliberately not registered here): no filesystem
@@ -70,6 +70,7 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
         ConstantAtmosphere,
         ConstantAtmosphereConfig,
     )
+    from rocket_physics.models.atmosphere.isa import IsaTroposphere, IsaTroposphereConfig
     from rocket_physics.models.gravity.constant import (
         ConstantGravityMagnitude,
         ConstantGravityMagnitudeConfig,
@@ -89,6 +90,16 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
             docs_label="model:atmosphere",
             config_model=ConstantAtmosphereConfig,
             factory=ConstantAtmosphere,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="atmosphere",
+            name="isa",
+            title="ISA troposphere",
+            docs_label="model:atmosphere",
+            config_model=IsaTroposphereConfig,
+            factory=IsaTroposphere,
         )
     )
     registry.register(

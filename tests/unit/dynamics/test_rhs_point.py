@@ -27,7 +27,7 @@ def _rhs(*, d, thrust=0.0, drag=0.0, mass_flow_rate=0.0, g=G, v_eps=DEFAULT_V_EP
         layout,
         gravity_magnitude=lambda h: np.full_like(np.asarray(h, dtype=float), g),
         thrust=lambda t: thrust,
-        drag=lambda t, v: drag,
+        drag=lambda t, h, v: drag,
         mass_flow_rate=lambda t: mass_flow_rate,
         v_eps=v_eps,
     )
@@ -41,7 +41,7 @@ def test_rejects_a_non_point_layout() -> None:
             planar_state(),
             gravity_magnitude=lambda h: h,
             thrust=lambda t: 0.0,
-            drag=lambda t, v: 0.0,
+            drag=lambda t, h, v: 0.0,
             mass_flow_rate=lambda t: 0.0,
         )
 
@@ -204,7 +204,7 @@ def test_drag_decelerates_the_fall_when_v_is_negative(d: int) -> None:
         layout,
         gravity_magnitude=lambda h: np.full_like(np.asarray(h, dtype=float), G),
         thrust=lambda t: 0.0,
-        drag=lambda t, v: 0.01 * np.asarray(v) ** 2,  # even in V, like `drag_force`
+        drag=lambda t, h, v: 0.01 * np.asarray(v) ** 2,  # even in V, like `drag_force`
         mass_flow_rate=lambda t: 0.0,
     )
     y = np.zeros((1, layout.n_state))
@@ -221,7 +221,7 @@ def test_drag_receives_the_speed_magnitude_not_the_signed_velocity() -> None:
     seen: list[float] = []
     layout = point_state(d=1)
 
-    def drag(t, v):
+    def drag(t, h, v):
         seen.extend(np.ravel(v))
         return 0.0
 

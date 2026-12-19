@@ -40,7 +40,7 @@ def _zero_thrust_drag_vacuum_kwargs(**overrides):
     kwargs = dict(
         gravity_magnitude=lambda h: np.full_like(np.asarray(h, dtype=float), G),
         thrust=lambda t: 0.0,
-        drag=lambda t, v: 0.0,
+        drag=lambda t, h, v: 0.0,
         mass_flow_rate=lambda t: 0.0,
     )
     kwargs.update(overrides)
@@ -260,9 +260,9 @@ def test_aero_drag_from_models_matches_the_hand_computed_dynamic_pressure_formul
     #   = 0.5 * 1.225 * 50.0**2 * 0.02 * 0.3 = 9.1875 N
     atmosphere = ConstantAtmosphere(ConstantAtmosphereConfig(density_kg_m3=1.225))
     aero = LinearizedAero(LinearizedAeroConfig(c_x0=0.3, c_z_alpha=2.0))
-    drag = _aero_drag_from_models(atmosphere, aero, reference_area=0.02, reference_altitude=100.0)
+    drag = _aero_drag_from_models(atmosphere, aero, reference_area=0.02)
 
-    result = drag(0.0, np.array([50.0]))
+    result = drag(0.0, np.array([100.0]), np.array([50.0]))
 
     np.testing.assert_allclose(result, [9.1875])
 
@@ -270,9 +270,9 @@ def test_aero_drag_from_models_matches_the_hand_computed_dynamic_pressure_formul
 def test_aero_drag_from_models_is_zero_at_zero_speed() -> None:
     atmosphere = ConstantAtmosphere(ConstantAtmosphereConfig(density_kg_m3=1.225))
     aero = LinearizedAero(LinearizedAeroConfig(c_x0=0.3, c_z_alpha=2.0))
-    drag = _aero_drag_from_models(atmosphere, aero, reference_area=0.02, reference_altitude=100.0)
+    drag = _aero_drag_from_models(atmosphere, aero, reference_area=0.02)
 
-    result = drag(0.0, np.array([0.0]))
+    result = drag(0.0, np.array([100.0]), np.array([0.0]))
 
     np.testing.assert_allclose(result, [0.0])
 
@@ -280,10 +280,10 @@ def test_aero_drag_from_models_is_zero_at_zero_speed() -> None:
 def test_aero_drag_from_models_broadcasts_over_an_ensemble_array() -> None:
     atmosphere = ConstantAtmosphere(ConstantAtmosphereConfig(density_kg_m3=1.225))
     aero = LinearizedAero(LinearizedAeroConfig(c_x0=0.3, c_z_alpha=2.0))
-    drag = _aero_drag_from_models(atmosphere, aero, reference_area=0.02, reference_altitude=100.0)
+    drag = _aero_drag_from_models(atmosphere, aero, reference_area=0.02)
 
     speed = np.array([0.0, 50.0, 100.0])
-    result = drag(0.0, speed)
+    result = drag(0.0, np.full(3, 100.0), speed)
 
     expected = 0.5 * 1.225 * speed**2 * 0.02 * 0.3
     np.testing.assert_allclose(result, expected)
@@ -328,7 +328,7 @@ def test_vertical_flight_descends_to_terminal_velocity_without_step_failure(d: i
         layout,
         y0,
         t_grid,
-        **_zero_thrust_drag_vacuum_kwargs(drag=lambda t, v: k * np.asarray(v) ** 2),
+        **_zero_thrust_drag_vacuum_kwargs(drag=lambda t, h, v: k * np.asarray(v) ** 2),
     )
     speed = result.trajectory.speed[0]
     assert np.all(np.isfinite(result.trajectory.y))
@@ -353,7 +353,7 @@ def test_exactly_vertical_and_nearly_vertical_flights_agree_on_apogee_and_impact
             layout,
             y0,
             t_grid,
-            **_zero_thrust_drag_vacuum_kwargs(drag=lambda t, v: k * np.asarray(v) ** 2),
+            **_zero_thrust_drag_vacuum_kwargs(drag=lambda t, h, v: k * np.asarray(v) ** 2),
         )
         h = r.trajectory.altitude[0]
         impact = int(np.argmax((h < 0.0) & (np.arange(h.size) > np.argmax(h))))

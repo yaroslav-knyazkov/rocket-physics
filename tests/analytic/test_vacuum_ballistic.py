@@ -31,7 +31,7 @@ def _vacuum_kwargs() -> dict:
     return dict(
         gravity_magnitude=lambda h: np.full_like(np.asarray(h, dtype=float), G),
         thrust=lambda t: 0.0,
-        drag=lambda t, v: 0.0,
+        drag=lambda t, h, v: 0.0,
         mass_flow_rate=lambda t: 0.0,
     )
 

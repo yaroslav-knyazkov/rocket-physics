@@ -65,17 +65,14 @@ def test_an_empty_registry_has_no_entries_for_an_unregistered_family() -> None:
     assert ModelRegistry().list("atmosphere") == []
 
 
-def test_register_builtin_adapters_populates_exactly_the_seven_builtin_ones() -> None:
-    # RP-006's own text: "Implement only the trivial test adapters here — constant density,
-    # zero wind, constant thrust, constant gravity" -- extended by §17 (D2) to split "constant
-    # gravity" into its magnitude and direction halves, and by RP-016 (§21/§22 D3) to add the two
-    # real `AeroModel` adapters (`linearized`, `tabulated`) -- `barrowman` is a pure helper, not
-    # an adapter, and is deliberately not registered here.
+def test_register_builtin_adapters_populates_exactly_the_builtin_set() -> None:
+    # `barrowman` is a pure helper, not an adapter, and is deliberately not registered here.
     registry = ModelRegistry()
     register_builtin_adapters(registry)
     by_family_and_name = {(entry.family, entry.name) for entry in registry.list()}
     assert by_family_and_name == {
         ("atmosphere", "constant"),
+        ("atmosphere", "isa"),
         ("wind", "zero"),
         ("thrust", "constant"),
         ("gravity_magnitude", "constant"),
