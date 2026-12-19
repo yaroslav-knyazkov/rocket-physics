@@ -53,6 +53,13 @@
   "decisions": [
     {
       "date": "2026-12-19",
+      "topic": "wt/vector-core merged into main; next: descent; control scope named by the user",
+      "choice": "User said yes to the merge: landed as 209e653 and pushed (52 commits). Next step, announced before the yes: stop at the ground + simplified parachute (wt/descent). User named the future control scope: Monte Carlo, sensor readings, Kalman filter, two actuators: reaction wheel and air brakes. Not designed yet; recorded in dev/docs/backlog.md on wt/descent. Open: reaction wheel axis (roll or pitch/yaw).",
+      "author": "user",
+      "user_approved": true
+    },
+    {
+      "date": "2026-12-19",
       "topic": "Final QA of wt/vector-core passed, 7 minors fixed; merge to main waits for the user",
       "choice": "Final QA: PASS, 0 blocker/major, 7 minor (dev/docs/qa-report-final-integration.md on the branch). All 7 fixed in 0b56be9; developer full run 977 passed, 6 skipped (no OpenRocket MATLAB numbers); orchestrator diff review and 128 affected tests pass; fix round has no separate QA. Independent scipy with wind: apogee within 0.06 m, landing within 0.08 m at dt 0.01. Timing, demo flight 120 s, quiet machine: main 4.4 s, branch 5.5 s, first run in a process 9.3-9.8 s (cause not investigated). merge-tree main + wt/vector-core: no conflicts. Merge breaks fx27_pro54_flight.toml (schema v2, needs real nose/tube/fin geometry).",
       "author": "orchestrator",
