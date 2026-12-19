@@ -88,3 +88,9 @@ def test_history_accepts_a_cp_that_varies_along_the_trajectory() -> None:
     history = static_margin_history(t, x_cp=x_cp, centre_of_mass=com, reference_diameter=0.08)
 
     np.testing.assert_allclose(history, (x_cp - com.station(t)) / 0.08, rtol=ANALYTIC.rtol)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), 0.0, -0.1])
+def test_static_margin_rejects_a_non_finite_or_non_positive_caliber(bad: float) -> None:
+    with pytest.raises(ConfigError):
+        static_margin(1.2, 1.0, bad)

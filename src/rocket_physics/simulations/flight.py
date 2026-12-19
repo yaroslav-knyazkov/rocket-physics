@@ -39,8 +39,8 @@ Scenario-translation judgment calls below belong to RP-008, not to `config/`'s e
   exact, not a simplification, since M1 is zero-AoA by construction (§5.4.1). The drag callable is
   `drag(t, altitude, V)`: density and `speed_of_sound` (for Mach) are read at the vehicle's
   current altitude above sea level, in every RK4 stage. `ConstantAtmosphere` returns the same
-  density at any altitude and leaves `speed_of_sound` `None` (handled as `NaN`, inert for
-  `LinearizedAero`'s `C_X0` branch, which never reads `mach`).
+  density at any altitude and leaves `speed_of_sound` `None`; Mach is then
+  taken as `0.0`, which is safe because a pre-run probe has shown the drag does not depend on it.
 - **`Environment.gravity` is the only family actually resolved against `models.registry`** --
   as two separate lookups, `gravity_magnitude` and `gravity_direction` (§17, D2 option A),
   composed into one `CompositeGravity` so the rest of this function (and `run_flight` itself)
@@ -331,18 +331,16 @@ def _aero_drag_from_models(
     `angle_of_attack=0.0` is exact for M1 (§5.4.1, zero-AoA by construction), not a
     simplification.
 
-    **Mach falls back to `NaN` when `speed_of_sound` is `None`** (`ConstantAtmosphere` never
-    sets it) rather than to some finite placeholder like `0.0` -- `LinearizedAero`'s `C_X0`
-    branch never reads `mach` at all, so this is inert today, but a `NaN` fails loudly the day an
-    adapter that *does* read `mach` is wired in here, instead of silently computing a wrong
-    drag coefficient."""
+    **Mach is `0.0` when `speed_of_sound` is `None`** (`ConstantAtmosphere` never sets it). That
+    is only safe because `_require_speed_of_sound_if_aero_needs_mach` has already shown, before
+    the run, that this aero model's drag does not change with Mach."""
 
     def drag(t: float, altitude: np.ndarray, v: np.ndarray) -> ModelOutput:
         del t  # unused: no aero adapter in this family is time-dependent (no actuation in M1)
         speed = np.asarray(v, dtype=float)
         atmo_state = atmosphere.state(np.asarray(altitude, dtype=float))
         speed_of_sound = atmo_state.speed_of_sound
-        mach = speed / speed_of_sound if speed_of_sound is not None else np.full_like(speed, np.nan)
+        mach = speed / speed_of_sound if speed_of_sound is not None else np.zeros_like(speed)
         coefficients = aero.coefficients(
             FlowState(mach=mach, angle_of_attack=np.zeros_like(speed)),
             ControlState(values={}),
@@ -355,6 +353,38 @@ def _aero_drag_from_models(
         )
 
     return drag
+
+
+_PROBE_MACH_NUMBERS = (0.3, 0.9, 1.1, 2.0)
+
+
+def _require_speed_of_sound_if_aero_needs_mach(
+    atmosphere: AtmosphereModel, aero: AeroModel, altitude: float
+) -> None:
+    """Fail before the run, not with a wrong drag halfway through it: an aero model whose drag
+    depends on Mach needs an atmosphere that supplies a speed of sound. Probed by asking for the
+    drag at zero angle of attack at a few finite Mach numbers (subsonic, transonic, supersonic):
+    if the answers differ, the model needs Mach. A flat table does not, and is fine."""
+    if atmosphere.state(np.array([altitude])).speed_of_sound is not None:
+        return
+    probe = FlowState(mach=np.array(_PROBE_MACH_NUMBERS), angle_of_attack=np.zeros(4))
+    try:
+        drag = np.asarray(aero.coefficients(probe, ControlState(values={})).drag, dtype=float)
+    except Exception as exc:  # a custom model may raise anything
+        raise ModelError(
+            f"could not evaluate the aerodynamics model to check whether it needs Mach number "
+            f"({type(exc).__name__}: {exc})"
+        ) from exc
+    if drag.shape != (4,) or not np.all(np.isfinite(drag)):
+        raise ModelError(
+            "the aerodynamics model's drag is not finite (or not one value per Mach number) "
+            f"at Mach numbers {_PROBE_MACH_NUMBERS}"
+        )
+    if not np.allclose(drag, drag[0], rtol=1e-12, atol=0.0):
+        raise ModelError(
+            "the selected aerodynamics model depends on Mach number, but the selected "
+            "atmosphere gives no speed of sound; choose an atmosphere that does (e.g. 'isa')."
+        )
 
 
 @dataclass(frozen=True)
@@ -385,6 +415,9 @@ def resolve_scenario_models(scenario: Scenario, registry: ModelRegistry) -> Scen
     )
     aero_entry = registry.get("aerodynamics", scenario.rocket.aero.name)
     aero_adapter = aero_entry.factory(aero_entry.config_model(**scenario.rocket.aero.params))
+    _require_speed_of_sound_if_aero_needs_mach(
+        atmosphere_adapter, aero_adapter, scenario.site.elevation
+    )
     return ScenarioModels(
         gravity=CompositeGravity(magnitude_adapter, direction_adapter),
         thrust=_thrust_from_curve(scenario.motor.thrust_curve),

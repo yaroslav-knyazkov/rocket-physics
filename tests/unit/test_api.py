@@ -42,6 +42,7 @@ def test_list_models_returns_the_builtin_adapters() -> None:
         ("wind", "zero"),
         ("thrust", "constant"),
         ("gravity_magnitude", "constant"),
+        ("gravity_magnitude", "inverse-square"),
         ("gravity_direction", "flat-earth"),
         ("aerodynamics", "linearized"),
         ("aerodynamics", "tabulated"),
@@ -50,7 +51,7 @@ def test_list_models_returns_the_builtin_adapters() -> None:
 
 def test_list_models_can_be_scoped_to_one_family() -> None:
     names = {entry.name for entry in api.list_models("gravity_magnitude")}
-    assert names == {"constant"}
+    assert names == {"constant", "inverse-square"}
 
 
 def test_list_simulations_returns_flight() -> None:

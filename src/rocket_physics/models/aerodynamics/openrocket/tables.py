@@ -12,6 +12,7 @@ All coefficients are referenced to `S_ref` (see `buildup.py`).
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -36,10 +37,19 @@ class StabilityDiagnostics:
     reference_diameter: float  # the caliber, m
 
 
-def _require_strictly_ascending(mach: np.ndarray) -> None:
-    # np.interp does not check its table; a wrong order would give silently wrong drag.
-    if mach.ndim != 1 or np.any(np.diff(mach) <= 0.0):
-        raise ModelError("tabulated aero table: mach must be a strictly ascending 1-D array.")
+def _require_valid_grid(mach: np.ndarray) -> None:
+    # np.interp does not check its table; a bad grid would give silently wrong drag.
+    if (
+        mach.ndim != 1
+        or mach.size == 0
+        or not np.all(np.isfinite(mach))
+        or np.any(mach < 0.0)
+        or np.any(np.diff(mach) <= 0.0)
+    ):
+        raise ModelError(
+            "tabulated aero table: mach must be a non-empty, finite, non-negative, "
+            "strictly ascending 1-D array."
+        )
 
 
 def build_tabulated_aero_config(
@@ -53,10 +63,17 @@ def build_tabulated_aero_config(
     """`C_X0(Ma)` from the build-up. Use `burning=True` (with the motor's `motor_exit_area`)
     for the thrusting table; a caller wanting both builds two tables."""
     mach_a = np.asarray(mach, dtype=float)
-    _require_strictly_ascending(mach_a)
-    total = drag_buildup(
+    _require_valid_grid(mach_a)
+    breakdown = drag_buildup(
         geometry, flow, mach_a, burning=burning, motor_exit_area=motor_exit_area
-    ).total
+    )
+    if breakdown.supersonic_shoulder_warning:
+        warnings.warn(
+            "drag table above Mach 1 includes a shoulder transition; its model is "
+            "subsonic-only, so the supersonic part of the table is an extrapolation.",
+            stacklevel=2,
+        )
+    total = breakdown.total
     return TabulatedAeroConfig(mach=mach_a.tolist(), cx=total.tolist(), cz=None)
 
 

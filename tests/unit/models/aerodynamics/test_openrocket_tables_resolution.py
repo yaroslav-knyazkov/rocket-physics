@@ -8,6 +8,8 @@ it is steep through the transonic region, so the table must be fine there.
 
 from __future__ import annotations
 
+import contextlib
+
 import numpy as np
 import pytest
 from tolerances import OPENROCKET_TABLE_INTERPOLATION
@@ -67,7 +69,14 @@ def test_table_interpolation_tracks_the_exact_build_up_away_from_the_steps(name:
     flow = FlowReference.explicit(
         density=RHO, speed_of_sound=SOUND, dynamic_viscosity=MU, reference_length=length
     )
-    table = build_tabulated_aero_config(geometry, flow, mach=DEFAULT_MACH_GRID)
+    # The shoulder model is subsonic-only, so the builder warns for a vehicle that has one.
+    expected_warning = (
+        pytest.warns(UserWarning, match="shoulder")
+        if ("mid_transition" in _VEHICLES[name])
+        else contextlib.nullcontext()
+    )
+    with expected_warning:
+        table = build_tabulated_aero_config(geometry, flow, mach=DEFAULT_MACH_GRID)
     fine = np.arange(0.05, 3.0, 0.0007)
     exact = drag_buildup(geometry, flow, fine).total
     interpolated = np.interp(fine, table.mach, table.cx)

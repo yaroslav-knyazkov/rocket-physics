@@ -12,17 +12,26 @@ from __future__ import annotations
 import json
 import math
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 
 from rocket_physics.config.scenario import Scenario
 from rocket_physics.dynamics.rhs_planar import make_planar_rhs
 from rocket_physics.errors import ModelError
 from rocket_physics.models.aerodynamics.linearized import LinearizedAero, LinearizedAeroConfig
+from rocket_physics.models.aerodynamics.openrocket.flow import FlowReference
+from rocket_physics.models.aerodynamics.openrocket.tables import (
+    DEFAULT_MACH_GRID,
+    build_tabulated_aero_config,
+)
+from rocket_physics.models.aerodynamics.tabulated import TabulatedAeroConfig
 from rocket_physics.models.atmosphere.constant import ConstantAtmosphere, ConstantAtmosphereConfig
+from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.models.registry import ModelRegistry, register_builtin_adapters
 from rocket_physics.simulations.flight import (
     _aero_drag_from_models,
@@ -361,3 +370,150 @@ def test_exactly_vertical_and_nearly_vertical_flights_agree_on_apogee_and_impact
     # The near-vertical theta flip at apogee happens within ~1e-4 s, far below the 0.01 s step, so
     # impact time agrees only to a few steps (reported as a known limitation), not to 1e-4.
     np.testing.assert_allclose(outcome["exact"], outcome["near"], rtol=2e-3)
+
+
+# -- altitude-dependent atmosphere + a drag table built from the rocket's own geometry ----------
+
+STRONG_THRUST_N = [3000.0, 4000.0, 4000.0, 3200.0, 0.0]  # takes the demo rocket past Mach 1.5
+
+
+def _strong_motor_scenario_data(atmosphere: dict[str, Any], aero: dict[str, Any]) -> dict[str, Any]:
+    data = _load_demo_rocket_data()
+    data["motor"]["thrust_curve"]["F"] = STRONG_THRUST_N
+    data["environment"]["atmosphere"] = atmosphere
+    data["rocket"]["aero"] = aero
+    return data
+
+
+def _apogee(data: dict[str, Any]) -> float:
+    result = run_flight_from_scenario(
+        _demo_scenario_from(data), _builtin_registry(), d=1, flight_duration_s=60.0
+    )
+    return float(result.trajectory.altitude[0].max())
+
+
+def _drag_table_for(data: dict[str, Any]) -> TabulatedAeroConfig:
+    scenario = _demo_scenario_from(data)
+    flow = FlowReference.from_atmosphere(
+        Isa(IsaConfig()),
+        scenario.site.elevation,
+        scenario.rocket.geometry.total_length,
+    )
+    return build_tabulated_aero_config(scenario.rocket.geometry, flow, mach=DEFAULT_MACH_GRID)
+
+
+def _max_mach(result: Any) -> float:
+    """Highest Mach number reached, by the local ISA speed of sound at each point."""
+    altitude = result.trajectory.altitude[0]
+    speed = np.abs(result.trajectory.speed[0])
+    sound = Isa(IsaConfig()).state(altitude).speed_of_sound
+    return float(np.max(speed / sound))
+
+
+def _scipy_vertical_apogee(data: dict[str, Any], c_x: Callable[[float], float]) -> float:
+    """Independent reference: vertical flight, ISA troposphere, linear mass burn, thrust table."""
+    motor, rocket = data["motor"], data["rocket"]
+    t_samples, f_samples = motor["thrust_curve"]["t"], motor["thrust_curve"]["F"]
+    burn_time, propellant = motor["burn_time"], motor["propellant_mass"]
+    mass0 = rocket["dry_mass"] + propellant
+
+    def rhs(t: float, y: np.ndarray) -> list[float]:
+        h, v = y
+        temperature = 288.15 - 0.0065 * h
+        density = 101325.0 * (temperature / 288.15) ** 5.25588 / (287.05287 * temperature)
+        sound = math.sqrt(1.4 * 287.05287 * temperature)
+        drag = 0.5 * density * v * abs(v) * rocket["reference_area"] * c_x(abs(v) / sound)
+        mass = mass0 - propellant * min(t, burn_time) / burn_time
+        return [v, (np.interp(t, t_samples, f_samples) - drag) / mass - G]
+
+    def turns_over(t: float, y: np.ndarray) -> float:
+        return y[1]
+
+    turns_over.terminal = True  # type: ignore[attr-defined]
+    turns_over.direction = -1  # type: ignore[attr-defined]
+    solution = solve_ivp(
+        rhs,
+        [0.0, 60.0],
+        [data["site"]["elevation"], 0.0],
+        events=turns_over,
+        rtol=1e-9,
+        atol=1e-9,
+        max_step=0.01,
+    )
+    return float(solution.y[0].max())
+
+
+def test_drag_table_from_geometry_lowers_the_apogee_by_the_transonic_drag_rise() -> None:
+    table = _drag_table_for(_load_demo_rocket_data())
+    subsonic_cx = float(np.interp(0.3, table.mach, table.cx))
+    # TOML has no null: the unused `cz`/`alpha_z` are left out of the params.
+    table_params = table.model_dump(exclude_none=True)
+    tabulated = _strong_motor_scenario_data(
+        {"name": "isa"}, {"name": "tabulated", "params": table_params}
+    )
+    constant_cx = _strong_motor_scenario_data(
+        {"name": "isa"},
+        {"name": "linearized", "params": {"c_x0": subsonic_cx, "c_z_alpha": 2.0}},
+    )
+
+    apogee_table = _apogee(tabulated)
+    apogee_constant = _apogee(constant_cx)
+
+    # The flight passes Mach 1 where the table's drag is far above its subsonic value.
+    assert apogee_table < apogee_constant - 100.0
+    reference = _scipy_vertical_apogee(
+        tabulated, lambda mach: float(np.interp(mach, table.mach, table.cx))
+    )
+    assert apogee_table == pytest.approx(reference, abs=0.5)
+    assert apogee_constant == pytest.approx(
+        _scipy_vertical_apogee(constant_cx, lambda mach: subsonic_cx), abs=0.5
+    )
+
+
+def test_the_strong_motor_flight_really_crosses_mach_one() -> None:
+    table = _drag_table_for(_load_demo_rocket_data())
+    data = _strong_motor_scenario_data(
+        {"name": "isa"}, {"name": "tabulated", "params": table.model_dump(exclude_none=True)}
+    )
+    result = run_flight_from_scenario(
+        _demo_scenario_from(data), _builtin_registry(), d=1, flight_duration_s=60.0
+    )
+
+    assert _max_mach(result) > 1.5
+
+
+@pytest.mark.parametrize("d", [2, 3])
+def test_inclined_rail_flight_with_the_geometry_table_crosses_mach_one_and_agrees_across_d(
+    d: int,
+) -> None:
+    table = _drag_table_for(_load_demo_rocket_data())
+    data = _strong_motor_scenario_data(
+        {"name": "isa"}, {"name": "tabulated", "params": table.model_dump(exclude_none=True)}
+    )
+    data["site"]["rail_elevation"] = 75.0
+    scenario = _demo_scenario_from(data)
+    registry = _builtin_registry()
+
+    result = run_flight_from_scenario(scenario, registry, d=d, flight_duration_s=200.0)
+    reference = run_flight_from_scenario(scenario, registry, d=2, flight_duration_s=200.0)
+
+    assert _max_mach(result) > 1.2
+    assert float(result.trajectory.altitude[0].max()) == pytest.approx(
+        float(reference.trajectory.altitude[0].max()), abs=1.0
+    )
+
+
+def test_a_mach_table_with_an_atmosphere_without_speed_of_sound_fails_before_the_run() -> None:
+    data = _strong_motor_scenario_data(
+        {"name": "constant", "params": {"density_kg_m3": 1.225}},
+        {"name": "tabulated", "params": {"mach": [0.1, 3.0], "cx": [0.4, 0.6]}},
+    )
+
+    with pytest.raises(ModelError, match="speed of sound"):
+        _apogee(data)
+
+
+def test_a_mach_independent_aero_model_still_runs_with_a_constant_atmosphere() -> None:
+    data = _load_demo_rocket_data()  # constant atmosphere + linearized aero
+
+    assert _apogee(data) > data["site"]["elevation"]

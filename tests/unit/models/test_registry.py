@@ -76,6 +76,7 @@ def test_register_builtin_adapters_populates_exactly_the_builtin_set() -> None:
         ("wind", "zero"),
         ("thrust", "constant"),
         ("gravity_magnitude", "constant"),
+        ("gravity_magnitude", "inverse-square"),
         ("gravity_direction", "flat-earth"),
         ("aerodynamics", "linearized"),
         ("aerodynamics", "tabulated"),

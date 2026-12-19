@@ -17,6 +17,10 @@ from __future__ import annotations
 # Exact by definition (3rd CGPM, 1901; ISO 80000-3) — not a measured/rounded value.
 STANDARD_GRAVITY_M_S2: float = 9.80665
 
+# Docs: dev/docs/latex/appendix/constants.tex (R_E)
+# WGS84 semi-major axis: the equatorial radius, not a mean radius (m).
+EARTH_EQUATORIAL_RADIUS_M: float = 6378137.0
+
 # Docs: dev/docs/latex/appendix/constants.tex (§sec:appendix:constants:atmosphere, line 74)
 # ISO 2533:1975 Table 1 / USSA-1976 — sea-level standard temperature (K).
 ISA_SEA_LEVEL_TEMPERATURE_K: float = 288.15
