@@ -95,6 +95,16 @@ CROSSCHECK_OPENROCKET = ToleranceSpec(
     ),
 )
 
+OPENROCKET_TABLE_INTERPOLATION = ToleranceSpec(
+    rtol=3e-3,
+    atol=None,
+    description=(
+        "relative error of linear interpolation in DEFAULT_MACH_GRID against the exact "
+        "build-up, away from the curve's genuine step discontinuities (measured 7e-4 at the "
+        "default grid; a 0.05-step grid gives ~1e-2 in the transonic cells)"
+    ),
+)
+
 FLOAT_EPSILON = ToleranceSpec(
     rtol=None,
     atol=1e-9,
