@@ -53,6 +53,13 @@
   "decisions": [
     {
       "date": "2026-12-19",
+      "topic": "wt/descent merged into main; next work chosen by the user",
+      "choice": "User said yes to the merge of wt/descent (ground stop, flight events, simplified parachute). The user will name the next work himself: do not start Monte Carlo or anything else before that.",
+      "author": "user",
+      "user_approved": true
+    },
+    {
+      "date": "2026-12-19",
       "topic": "wt/descent: ground stop and parachute passed QA; merge to main waits for the user",
       "choice": "QA round 1: 3 major, 2 minor, all fixed. Round 2: no blocker or major open; 2 new minor (D6 horizontal rail, D7 impact() estimate) and a misleading error message (M1) moved to dev/docs/backlog.md. Full run by QA: 1050 passed, 6 skipped, 2 xfailed (D6, D7). Demo flight 0.47 s.",
       "author": "orchestrator",
