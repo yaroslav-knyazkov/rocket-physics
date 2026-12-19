@@ -35,7 +35,7 @@ def _thrust(t: float) -> np.ndarray:
     return np.asarray(np.interp(t, T_SAMPLES, F_SAMPLES))
 
 
-def _drag(t: float, v: np.ndarray) -> np.ndarray:
+def _drag(t: float, h: np.ndarray, v: np.ndarray) -> np.ndarray:
     return 0.5 * RHO * np.asarray(v) ** 2 * S_REF * CD
 
 
@@ -82,7 +82,7 @@ def _reference(t_end: float, *, theta0=math.radians(RAIL_ELEV), mass0=DRY + PROP
 
     def rail(t, u):  # u = [s, V]
         s, v = u
-        a = (_thrust(t) - _drag(t, v)) / m_of(t) - G * math.sin(theta0)
+        a = (_thrust(t) - _drag(t, H0, v)) / m_of(t) - G * math.sin(theta0)
         if v <= 0.0 and s <= 0.0 and a <= 0.0:
             return [0.0, 0.0]
         return [v, a]
@@ -100,7 +100,7 @@ def _reference(t_end: float, *, theta0=math.radians(RAIL_ELEV), mass0=DRY + PROP
 
     def free(t, u):  # u = [x, h, V, theta]
         x, h, v, th = u
-        a = (_thrust(t) - _drag(t, v)) / m_of(t) - G * math.sin(th)
+        a = (_thrust(t) - _drag(t, H0, v)) / m_of(t) - G * math.sin(th)
         return [v * math.cos(th), v * math.sin(th), a, -G * math.cos(th) / v]
 
     s_rel = RAIL_L
@@ -155,7 +155,7 @@ def test_vehicle_is_held_on_the_pad_while_thrust_is_below_weight() -> None:
         y0,
         _grid(0.01, 1.0),
         rail_length=RAIL_L,
-        **_kwargs(thrust=delayed, drag=lambda t, v: 0.0, mdot=lambda t: 0.1),
+        **_kwargs(thrust=delayed, drag=lambda t, h, v: 0.0, mdot=lambda t: 0.1),
     )
     t = result.trajectory.t
     held = t < 0.5 - 1e-9  # the t = 0.5 sample is the end of a step whose k4 stage sees 400 N
@@ -176,7 +176,7 @@ def test_vehicle_never_leaves_the_pad_when_thrust_never_exceeds_weight() -> None
         y0,
         _grid(0.01, 3.0),
         rail_length=RAIL_L,
-        **_kwargs(thrust=weak, drag=lambda t, v: 0.0, mdot=lambda t: 0.0),
+        **_kwargs(thrust=weak, drag=lambda t, h, v: 0.0, mdot=lambda t: 0.0),
     )
     np.testing.assert_array_equal(_col(result, "V")[0], 0.0)
     np.testing.assert_array_equal(_col(result, "h")[0], H0)
@@ -195,7 +195,7 @@ def test_vehicle_cannot_slide_below_the_pad_after_a_short_burst() -> None:
         y0,
         _grid(0.005, 3.0),
         rail_length=RAIL_L,
-        **_kwargs(thrust=burst, drag=lambda t, v: 0.0, mdot=lambda t: 0.0),
+        **_kwargs(thrust=burst, drag=lambda t, h, v: 0.0, mdot=lambda t: 0.0),
     )
     h = _col(result, "h")[0]
     assert h.max() > H0 + 0.01  # it did lift off
@@ -221,7 +221,7 @@ def test_release_is_permanent_a_vehicle_returning_through_the_pad_is_not_recaptu
         y0,
         t,
         rail_length=1.0,
-        **_kwargs(thrust=lambda t: 0.0, drag=lambda t, v: 0.0, mdot=lambda t: 0.0),
+        **_kwargs(thrust=lambda t: 0.0, drag=lambda t, h, v: 0.0, mdot=lambda t: 0.0),
     )
     expected_h = H0 + 10.0 * t - 0.5 * G * t**2
     np.testing.assert_allclose(_col(result, "h")[0], expected_h, atol=1e-9)
@@ -246,7 +246,9 @@ def test_rail_exit_speed_is_exact_regardless_of_step_size(dt: float) -> None:
         y0,
         _grid(dt, 2.0) if dt != 0.013 else np.arange(0.0, 2.0, dt),
         rail_length=RAIL_L,
-        **_kwargs(thrust=lambda t: np.asarray(thrust), drag=lambda t, v: 0.0, mdot=lambda t: 0.0),
+        **_kwargs(
+            thrust=lambda t: np.asarray(thrust), drag=lambda t, h, v: 0.0, mdot=lambda t: 0.0
+        ),
     )
     assert result.metrics["rail_exit_speed"] == pytest.approx(math.sqrt(2 * a * RAIL_L), rel=1e-9)
 
@@ -307,7 +309,7 @@ def test_without_rail_length_the_run_is_the_plain_m1_integration() -> None:
     """Direct callers that pass no `rail_length` get no rail phase at all."""
     layout, y0 = _y0(2, theta_deg=90.0, v0=50.0, mass=5.0)
     result = run_flight(
-        layout, y0, _grid(0.01, 2.0), **_kwargs(thrust=lambda t: 0.0, drag=lambda t, v: 0.0)
+        layout, y0, _grid(0.01, 2.0), **_kwargs(thrust=lambda t: 0.0, drag=lambda t, h, v: 0.0)
     )
     assert "rail_exit_speed" not in result.metrics
     t = result.trajectory.t

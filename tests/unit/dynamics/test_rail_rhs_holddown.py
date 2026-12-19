@@ -22,7 +22,7 @@ def _rhs(layout, y0, thrust=0.0, drag_coeff=0.0):
         layout,
         gravity_magnitude=lambda h: np.full_like(np.asarray(h, dtype=float), G),
         thrust=lambda t: np.asarray(thrust),
-        drag=lambda t, v: drag_coeff * np.asarray(v) ** 2,
+        drag=lambda t, h, v: drag_coeff * np.asarray(v) ** 2,
         mass_flow_rate=lambda t: 0.25,
         origin=y0,
     )

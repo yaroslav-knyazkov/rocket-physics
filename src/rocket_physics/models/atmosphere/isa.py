@@ -9,8 +9,8 @@ three outright).
 troposphere is used here" -- this adapter implements exactly that one linear-lapse layer (ISA
 layer 0, sea level to 11 km), not the full seven-layer USSA-1976/ISO 2533:1975 table. A caller
 that evaluates this model above the tropopause gets the troposphere's own linear formula
-extrapolated past its valid range -- no clamping or layer-switching is implemented, because no
-layer above the troposphere is in scope for this ticket.
+extrapolated past its valid range (a rough approximation, no layer-switching) -- until the
+temperature reaches 0 K near 44 km, where it raises `ModelError` rather than return NaN.
 
 Docs: dev/docs/latex/models/atmosphere.tex, \\S\\ref{model:atmosphere}'s "ISA (International
 Standard Atmosphere)" paragraph (lines 44-70) for the formula, and
@@ -45,6 +45,7 @@ from rocket_physics.constants import (
     ISA_TROPOSPHERE_LAPSE_RATE_K_M,
     STANDARD_GRAVITY_M_S2,
 )
+from rocket_physics.errors import ModelError
 from rocket_physics.models.protocols import AtmosphereState
 
 
@@ -64,6 +65,13 @@ class IsaTroposphere:
     def state(self, altitude: np.ndarray) -> AtmosphereState:
         h = np.asarray(altitude, dtype=float)
         t_a = ISA_SEA_LEVEL_TEMPERATURE_K + ISA_TROPOSPHERE_LAPSE_RATE_K_M * h
+        if np.any(t_a <= 0.0):
+            # The linear lapse reaches 0 K near 44 km; past it the formulas give NaN/inf, which
+            # would flow silently into the drag. Fail loudly instead.
+            raise ModelError(
+                "IsaTroposphere: altitude is beyond where the linear lapse stays physical "
+                "(temperature <= 0 K, ~44 km); the model is valid only up to 11 km"
+            )
         exponent = -STANDARD_GRAVITY_M_S2 / (
             ISA_TROPOSPHERE_LAPSE_RATE_K_M * ISA_DRY_AIR_GAS_CONSTANT_J_KG_K
         )

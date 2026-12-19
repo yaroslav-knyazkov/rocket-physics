@@ -36,15 +36,11 @@ Scenario-translation judgment calls below belong to RP-008, not to `config/`'s e
   `gravity_magnitude`/`gravity_direction` below, and composed by `_aero_drag_from_models` into
   one `drag(t, v)` callable: axial force is `dynamics/forces.py::drag_force` fed by the resolved
   `AeroModel.coefficients(FlowState(..., angle_of_attack=0.0), ...)` -- `angle_of_attack=0.0` is
-  exact, not a simplification, since M1 is zero-AoA by construction (§5.4.1). One real gap:
-  `rhs_point.py`'s drag callable takes `(t, v)` only, no altitude, so density (and
-  `speed_of_sound`, for Mach) are evaluated once at `Site.elevation` rather than at the
-  vehicle's *current* altitude. This is exact today -- the only atmosphere adapter actually
-  registered, `ConstantAtmosphere`, returns the same density regardless of the altitude it is
-  asked about, and leaves `speed_of_sound` `None` (handled as `NaN`, inert for
-  `LinearizedAero`'s `C_X0` branch, which never reads `mach`) -- but becomes a real approximation,
-  and `rhs_point.py` would need a genuine signature change, the day an altitude-varying tier
-  (ISA/Wyoming) is registered for the `"atmosphere"` family. Out of this ticket's scope.
+  exact, not a simplification, since M1 is zero-AoA by construction (§5.4.1). The drag callable is
+  `drag(t, altitude, V)`: density and `speed_of_sound` (for Mach) are read at the vehicle's
+  current altitude above sea level, in every RK4 stage. `ConstantAtmosphere` returns the same
+  density at any altitude and leaves `speed_of_sound` `None` (handled as `NaN`, inert for
+  `LinearizedAero`'s `C_X0` branch, which never reads `mach`).
 - **`Environment.gravity` is the only family actually resolved against `models.registry`** --
   as two separate lookups, `gravity_magnitude` and `gravity_direction` (§17, D2 option A),
   composed into one `CompositeGravity` so the rest of this function (and `run_flight` itself)
@@ -90,6 +86,7 @@ from rocket_physics.dynamics.frames import (
 )
 from rocket_physics.dynamics.rhs_point import (
     DEFAULT_V_EPS,
+    DragFn,
     ModelOutput,
     make_point_mass_rail_rhs,
     make_point_mass_rhs,
@@ -205,7 +202,7 @@ def run_flight(
     *,
     gravity_magnitude: Callable[[np.ndarray], np.ndarray],
     thrust: Callable[[float], ModelOutput],
-    drag: Callable[[float, np.ndarray], ModelOutput],
+    drag: DragFn,
     mass_flow_rate: Callable[[Any], ModelOutput],
     rail_length: float | None = None,
     model_selection: Mapping[str, str] | None = None,
@@ -326,19 +323,12 @@ def _aero_drag_from_models(
     aero: AeroModel,
     *,
     reference_area: float,
-    reference_altitude: float,
-) -> Callable[[float, np.ndarray], ModelOutput]:
-    """Compose a resolved `AtmosphereModel` + `AeroModel` into the `drag(t, V)` callable
-    `make_point_mass_rhs` consumes (`aerodynamics.tex:137`, see this module's own docstring for
-    the full reasoning). `angle_of_attack=0.0` is exact for M1 (§5.4.1, zero-AoA by
-    construction), not a simplification.
-
-    **`reference_altitude` is fixed, not the vehicle's live altitude** -- `rhs_point.py`'s drag
-    callable takes `(t, V)` only, no `h`, so there is nothing to evaluate density at except a
-    constant chosen at wiring time (`Site.elevation`). Exact for `ConstantAtmosphere` (the only
-    atmosphere adapter actually registered today, same density at every altitude); becomes an
-    approximation, needing a real signature change here and in `rhs_point.py`, once an
-    altitude-varying tier (ISA/Wyoming) is registered for the `"atmosphere"` family.
+) -> DragFn:
+    """Compose a resolved `AtmosphereModel` + `AeroModel` into the `drag(t, altitude, V)`
+    callable `make_point_mass_rhs` consumes (`aerodynamics.tex:137`). Density and speed of sound
+    are read at the vehicle's current altitude (above sea level), so they follow the flight.
+    `angle_of_attack=0.0` is exact for M1 (§5.4.1, zero-AoA by construction), not a
+    simplification.
 
     **Mach falls back to `NaN` when `speed_of_sound` is `None`** (`ConstantAtmosphere` never
     sets it) rather than to some finite placeholder like `0.0` -- `LinearizedAero`'s `C_X0`
@@ -346,11 +336,10 @@ def _aero_drag_from_models(
     adapter that *does* read `mach` is wired in here, instead of silently computing a wrong
     drag coefficient."""
 
-    def drag(t: float, v: np.ndarray) -> ModelOutput:
+    def drag(t: float, altitude: np.ndarray, v: np.ndarray) -> ModelOutput:
         del t  # unused: no aero adapter in this family is time-dependent (no actuation in M1)
         speed = np.asarray(v, dtype=float)
-        altitude = np.full_like(speed, reference_altitude)
-        atmo_state = atmosphere.state(altitude)
+        atmo_state = atmosphere.state(np.asarray(altitude, dtype=float))
         speed_of_sound = atmo_state.speed_of_sound
         mach = speed / speed_of_sound if speed_of_sound is not None else np.full_like(speed, np.nan)
         coefficients = aero.coefficients(
@@ -402,7 +391,6 @@ def run_flight_from_scenario(
         atmosphere_adapter,
         aero_adapter,
         reference_area=scenario.rocket.reference_area,
-        reference_altitude=scenario.site.elevation,
     )
 
     mass_flow_fn = LinearBurnMass(

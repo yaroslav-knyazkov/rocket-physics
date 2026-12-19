@@ -90,20 +90,25 @@ def _scalar_field(y: np.ndarray, slices: dict[str, slice], name: str) -> np.ndar
 #: inside `rhs` normalises either shape before use.
 ModelOutput = np.ndarray | float
 
+#: `drag(t, altitude, speed)`: drag force magnitude for the speed `|V|` at the given altitude
+#: above sea level (both per ensemble member).
+DragFn = Callable[[float, np.ndarray, np.ndarray], ModelOutput]
+
 
 def make_point_mass_rhs(
     layout: State,
     *,
     gravity_magnitude: Callable[[np.ndarray], np.ndarray],
     thrust: Callable[[float], ModelOutput],
-    drag: Callable[[float, np.ndarray], ModelOutput],
+    drag: DragFn,
     mass_flow_rate: Callable[[Any], ModelOutput],
     v_eps: float = DEFAULT_V_EPS,
 ) -> RHS:
     """Build the `Integrator`-shaped `RHS` closure for `layout` (must be the `"point"` kind,
-    §5.4.1). `gravity_magnitude(altitude)`, `thrust(t)`, `drag(t, V)` and `mass_flow_rate(t)` are
-    the model outputs this module assembles -- force assembly itself (`T - D`) is
-    `dynamics/forces.py`'s `net_axial_force`."""
+    §5.4.1). `gravity_magnitude(altitude)`, `thrust(t)`, `drag(t, altitude, V)` and
+    `mass_flow_rate(t)` are the model outputs this module assembles -- force assembly itself
+    (`T - D`) is `dynamics/forces.py`'s `net_axial_force`. `altitude` is the state's `h` (above
+    sea level), so the atmosphere is read where the vehicle is, in every RK4 stage."""
     if layout.kind != "point":
         raise ModelError(
             f"make_point_mass_rhs: layout.kind must be 'point' (§5.4.1), got {layout.kind!r}"
@@ -123,7 +128,7 @@ def make_point_mass_rhs(
         # than `np.sign(v)`: for V >= 0 (incl. +-0) the result is exactly the historical `D(t, V)`
         # -- a drag model that is nonzero at V = 0 still acts there, bit-identically -- and only
         # the descent (V < 0, vertical flight or d=1) flips sign.
-        drag_mag = np.asarray(drag(t, np.abs(v)))
+        drag_mag = np.asarray(drag(t, h, np.abs(v)))
         drag_on_v = np.where(v < 0.0, -drag_mag, drag_mag)
         axial = net_axial_force(np.asarray(thrust(t)), drag_on_v)
 
@@ -178,7 +183,7 @@ def make_point_mass_rail_rhs(
     *,
     gravity_magnitude: Callable[[np.ndarray], np.ndarray],
     thrust: Callable[[float], ModelOutput],
-    drag: Callable[[float, np.ndarray], ModelOutput],
+    drag: DragFn,
     mass_flow_rate: Callable[[Any], ModelOutput],
     origin: np.ndarray,
 ) -> RHS:
@@ -202,7 +207,7 @@ def make_point_mass_rail_rhs(
 
         g = np.asarray(gravity_magnitude(h))
         # Drag opposes the motion: magnitude from |V|, sign from V (zero at rest).
-        drag_on_v = np.sign(v) * np.asarray(drag(t, np.abs(v)))
+        drag_on_v = np.sign(v) * np.asarray(drag(t, h, np.abs(v)))
         accel = net_axial_force(np.asarray(thrust(t)), drag_on_v) / mass - g * np.sin(theta)
 
         held = (v <= 0.0) & (rail_travel(layout, y, origin) <= 0.0) & (accel <= 0.0)

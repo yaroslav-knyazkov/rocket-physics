@@ -38,6 +38,7 @@ def test_list_models_returns_the_builtin_adapters() -> None:
     names = {(entry.family, entry.name) for entry in api.list_models()}
     assert names == {
         ("atmosphere", "constant"),
+        ("atmosphere", "isa"),
         ("wind", "zero"),
         ("thrust", "constant"),
         ("gravity_magnitude", "constant"),
