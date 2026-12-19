@@ -105,6 +105,32 @@ OPENROCKET_TABLE_INTERPOLATION = ToleranceSpec(
     ),
 )
 
+POINT_VECTOR_VS_OLD = ToleranceSpec(
+    rtol=1e-9,
+    atol=1e-5,
+    description=(
+        "vector point mass vs the V/theta/psi point mass on flat Earth, same 0.01 s grid, "
+        "elevation <= 89 degrees (architecture-eci-frames §10): rtol for the rail-exit speed, "
+        "atol (m, m/s) for position and speed over the whole flight"
+    ),
+)
+
+POINT_LANDING_POSITION = ToleranceSpec(
+    rtol=None,
+    atol=0.1,
+    description=(
+        "landing point of the vector point mass at 0.01 s vs an independent scipy integration "
+        "(measured 0.05 m at 84 degrees; the rest is how RK4 steps over the kinks of the thrust "
+        "and mass-flow curves, architecture-eci-frames §10)"
+    ),
+)
+
+POINT_LANDING_TIME = ToleranceSpec(
+    rtol=None,
+    atol=5e-3,
+    description="landing time of the vector point mass at 0.01 s vs the same scipy reference (s)",
+)
+
 FLOAT_EPSILON = ToleranceSpec(
     rtol=None,
     atol=1e-9,

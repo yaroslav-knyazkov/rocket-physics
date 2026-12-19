@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from rocket_physics.errors import ConfigError
+from rocket_physics.types.frames import REST_SPEED_EPS, LaunchFrame
 from rocket_physics.types.state import State
 
 
@@ -34,12 +35,14 @@ class Trajectory:
     y: np.ndarray
     layout: State
     aux: dict[str, np.ndarray] = field(default_factory=dict)
+    frame: LaunchFrame | None = None
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Trajectory):
             return NotImplemented
         return (
             self.layout == other.layout
+            and self.frame == other.frame
             and np.array_equal(self.t, other.t)
             and np.array_equal(self.y, other.y)
             and self.aux.keys() == other.aux.keys()
@@ -75,14 +78,57 @@ class Trajectory:
         return self.y[..., slices[name]].squeeze(-1)
 
     @property
+    def _is_cartesian(self) -> bool:
+        return self.layout.kind == "point_cartesian"
+
+    def _vector_field(self, name: str) -> np.ndarray:
+        return self.y[..., self.layout.slices[name]]
+
+    def _launch_frame(self) -> LaunchFrame:
+        if self.frame is None:
+            raise ConfigError(
+                "this Trajectory has no LaunchFrame, so site quantities are undefined"
+            )
+        return self.frame
+
+    @property
+    def position_site(self) -> np.ndarray:
+        """Position in the launch-site axes (North, East, Down), shape `(N, K, 3)`."""
+        return self._launch_frame().position_site(self.t, self._vector_field("pos"))
+
+    @property
+    def velocity_site(self) -> np.ndarray:
+        """Velocity relative to the ground in the launch-site axes, shape `(N, K, 3)`."""
+        return self._launch_frame().velocity_site(
+            self.t, self._vector_field("pos"), self._vector_field("vel")
+        )
+
+    @property
+    def downrange(self) -> np.ndarray:
+        """Horizontal distance from the pad, shape `(N, K)`."""
+        return np.hypot(self.position_site[..., 0], self.position_site[..., 1])
+
+    @property
+    def heading(self) -> np.ndarray:
+        """Compass bearing of the ground velocity (radians from North towards East), shape
+        `(N, K)`; NaN while the horizontal speed is below `REST_SPEED_EPS`."""
+        north, east = self.velocity_site[..., 0], self.velocity_site[..., 1]
+        return np.where(np.hypot(north, east) < REST_SPEED_EPS, np.nan, np.arctan2(east, north))
+
+    @property
     def altitude(self) -> np.ndarray:
-        """`h` — vertical position, shape `(N, K)`."""
+        """Height above sea level, shape `(N, K)` (`h` in the older layouts)."""
+        if self._is_cartesian:
+            return self._launch_frame().altitude(self._vector_field("pos"))
         return self._scalar_field("h")
 
     @property
     def speed(self) -> np.ndarray:
-        """`V` — signed speed along the `theta` direction, shape `(N, K)`. Negative on descent
-        of an exactly vertical flight (`theta` stays `pi/2`); use `abs` for the true speed."""
+        """Shape `(N, K)`. Cartesian layout: the norm of the ground velocity. Older layouts: `V`,
+        the signed speed along the `theta` direction (negative on descent of an exactly vertical
+        flight; use `abs` for the true speed)."""
+        if self._is_cartesian:
+            return np.linalg.norm(self.velocity_site, axis=-1)
         return self._scalar_field("V")
 
     @property
@@ -98,9 +144,15 @@ class Trajectory:
         equation drops out and theta is identically pi/2 by construction, so this accessor
         synthesises the constant rather than indexing a column that does not exist.
         """
+        if self._is_cartesian:
+            velocity = self.velocity_site
+            speed = np.linalg.norm(velocity, axis=-1)
+            safe_speed = np.where(speed < REST_SPEED_EPS, 1.0, speed)
+            angle = np.arcsin(np.clip(-velocity[..., 2] / safe_speed, -1.0, 1.0))
+            return np.where(speed < REST_SPEED_EPS, np.nan, angle)
         if self.layout.kind != "point":
             raise ConfigError(
-                f"flight_path_angle is only defined for the point layout, got {self.layout.kind!r}"
+                f"flight_path_angle is only defined for the point layouts, got {self.layout.kind!r}"
             )
         if "theta" in self.layout.slices:
             return self._scalar_field("theta")
@@ -118,6 +170,7 @@ class Trajectory:
                 "n_state": self.layout.n_state,
             },
             "aux": {name: array.tolist() for name, array in self.aux.items()},
+            "frame": None if self.frame is None else self.frame.to_dict(),
         }
 
 

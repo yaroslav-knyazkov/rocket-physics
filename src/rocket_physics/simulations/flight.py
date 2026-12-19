@@ -71,6 +71,7 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -356,6 +357,55 @@ def _aero_drag_from_models(
     return drag
 
 
+@dataclass(frozen=True)
+class ScenarioModels:
+    """The model callables a `Scenario` resolves to, shared by every flight model."""
+
+    gravity: CompositeGravity
+    thrust: Callable[[float], np.ndarray]
+    drag: DragFn
+    mass_flow_rate: Callable[[Any], ModelOutput]
+    selection: dict[str, str]
+
+
+def resolve_scenario_models(scenario: Scenario, registry: ModelRegistry) -> ScenarioModels:
+    """One registry lookup per family (gravity as magnitude + direction), composed as described in
+    this module's docstring."""
+    magnitude_entry = registry.get("gravity_magnitude", scenario.environment.gravity.magnitude.name)
+    magnitude_adapter = magnitude_entry.factory(
+        magnitude_entry.config_model(**scenario.environment.gravity.magnitude.params)
+    )
+    direction_entry = registry.get("gravity_direction", scenario.environment.gravity.direction.name)
+    direction_adapter = direction_entry.factory(
+        direction_entry.config_model(**scenario.environment.gravity.direction.params)
+    )
+    atmosphere_entry = registry.get("atmosphere", scenario.environment.atmosphere.name)
+    atmosphere_adapter = atmosphere_entry.factory(
+        atmosphere_entry.config_model(**scenario.environment.atmosphere.params)
+    )
+    aero_entry = registry.get("aerodynamics", scenario.rocket.aero.name)
+    aero_adapter = aero_entry.factory(aero_entry.config_model(**scenario.rocket.aero.params))
+    return ScenarioModels(
+        gravity=CompositeGravity(magnitude_adapter, direction_adapter),
+        thrust=_thrust_from_curve(scenario.motor.thrust_curve),
+        drag=_aero_drag_from_models(
+            atmosphere_adapter, aero_adapter, reference_area=scenario.rocket.reference_area
+        ),
+        mass_flow_rate=LinearBurnMass(
+            LinearBurnMassConfig(
+                propellant_mass_kg=scenario.motor.propellant_mass,
+                burn_time_s=scenario.motor.burn_time,
+            )
+        ).flow_rate,
+        selection={
+            "gravity_magnitude": scenario.environment.gravity.magnitude.name,
+            "gravity_direction": scenario.environment.gravity.direction.name,
+            "atmosphere": scenario.environment.atmosphere.name,
+            "aerodynamics": scenario.rocket.aero.name,
+        },
+    )
+
+
 def run_flight_from_scenario(
     scenario: Scenario,
     registry: ModelRegistry,
@@ -370,35 +420,7 @@ def run_flight_from_scenario(
     `run` callable, and so what `api.run_simulation("flight", ...)` ultimately calls. See this
     module's own docstring for the judgment calls behind every resolution choice below."""
     layout, rhs_factory = resolve_dynamics(scenario.dynamics, d=d)
-
-    magnitude_entry = registry.get("gravity_magnitude", scenario.environment.gravity.magnitude.name)
-    magnitude_adapter = magnitude_entry.factory(
-        magnitude_entry.config_model(**scenario.environment.gravity.magnitude.params)
-    )
-    direction_entry = registry.get("gravity_direction", scenario.environment.gravity.direction.name)
-    direction_adapter = direction_entry.factory(
-        direction_entry.config_model(**scenario.environment.gravity.direction.params)
-    )
-    gravity_adapter = CompositeGravity(magnitude_adapter, direction_adapter)
-
-    atmosphere_entry = registry.get("atmosphere", scenario.environment.atmosphere.name)
-    atmosphere_adapter = atmosphere_entry.factory(
-        atmosphere_entry.config_model(**scenario.environment.atmosphere.params)
-    )
-    aero_entry = registry.get("aerodynamics", scenario.rocket.aero.name)
-    aero_adapter = aero_entry.factory(aero_entry.config_model(**scenario.rocket.aero.params))
-    drag_fn = _aero_drag_from_models(
-        atmosphere_adapter,
-        aero_adapter,
-        reference_area=scenario.rocket.reference_area,
-    )
-
-    mass_flow_fn = LinearBurnMass(
-        LinearBurnMassConfig(
-            propellant_mass_kg=scenario.motor.propellant_mass,
-            burn_time_s=scenario.motor.burn_time,
-        )
-    ).flow_rate
+    models = resolve_scenario_models(scenario, registry)
 
     y0 = np.zeros((n_members, layout.n_state))
     if layout.kind == "point":
@@ -428,17 +450,12 @@ def run_flight_from_scenario(
         layout,
         y0,
         t_grid,
-        gravity_magnitude=gravity_adapter.magnitude,
-        thrust=_thrust_from_curve(scenario.motor.thrust_curve),
-        drag=drag_fn,
-        mass_flow_rate=mass_flow_fn,
+        gravity_magnitude=models.gravity.magnitude,
+        thrust=models.thrust,
+        drag=models.drag,
+        mass_flow_rate=models.mass_flow_rate,
         rail_length=scenario.site.rail_length,
-        model_selection={
-            "gravity_magnitude": scenario.environment.gravity.magnitude.name,
-            "gravity_direction": scenario.environment.gravity.direction.name,
-            "atmosphere": scenario.environment.atmosphere.name,
-            "aerodynamics": scenario.rocket.aero.name,
-        },
+        model_selection=models.selection,
         seed=scenario.seed,
         schema_version=scenario.schema_version,
         v_eps=DEFAULT_V_EPS,

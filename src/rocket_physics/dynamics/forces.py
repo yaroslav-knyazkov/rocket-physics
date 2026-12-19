@@ -13,6 +13,26 @@ from __future__ import annotations
 
 import numpy as np
 
+from rocket_physics.dynamics.axis import unit
+
+# Vector forces, shape `(N, 3)` in the integration axes. They take what they need (mass, `g`,
+# `v_rel`, the axis) and know nothing about the Earth or where `v_rel` came from.
+
+
+def thrust_force(magnitude: np.ndarray, axis: np.ndarray) -> np.ndarray:
+    """`T = T_mag * x_t`."""
+    return np.asarray(magnitude)[..., np.newaxis] * axis
+
+
+def drag_vector(magnitude: np.ndarray, v_rel: np.ndarray) -> np.ndarray:
+    """`-D * unit(v_rel)`: opposes the motion through the air, zero when there is none."""
+    return -np.asarray(magnitude)[..., np.newaxis] * unit(v_rel, np.zeros(3))
+
+
+def weight(mass: np.ndarray, g: np.ndarray) -> np.ndarray:
+    """`m g`."""
+    return np.asarray(mass)[..., np.newaxis] * g
+
 
 def net_axial_force(thrust: np.ndarray, drag: np.ndarray) -> np.ndarray:
     """`T - D`, along the velocity vector (§5.4.1) -- M1's only axial force; no normal/lift term
