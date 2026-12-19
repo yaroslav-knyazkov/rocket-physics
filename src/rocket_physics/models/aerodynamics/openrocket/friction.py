@@ -29,6 +29,10 @@ equation rather than a separate area-ratio multiply tacked on afterward (archite
 return value is already at `S_ref` by construction.
 """
 
+# Implements: eq:aero:skin-friction
+# Implements: eq:aero:skin-friction-mach
+# Implements: eq:aero:skin-friction-area
+
 from __future__ import annotations
 
 import math

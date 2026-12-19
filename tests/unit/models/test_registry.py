@@ -74,6 +74,8 @@ def test_register_builtin_adapters_populates_exactly_the_builtin_set() -> None:
         ("atmosphere", "constant"),
         ("atmosphere", "isa"),
         ("wind", "zero"),
+        ("wind", "uniform"),
+        ("wind", "profile"),
         ("thrust", "constant"),
         ("gravity_magnitude", "constant"),
         ("gravity_magnitude", "inverse-square"),

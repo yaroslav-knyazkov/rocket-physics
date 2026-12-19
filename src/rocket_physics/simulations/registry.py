@@ -51,7 +51,7 @@ class SimulationRegistry:
 
 
 def register_builtin_simulations(registry: SimulationRegistry) -> None:
-    """RP-008's own single entry: `"flight"` -> `simulations.flight.run_flight_from_scenario`.
+    """The single entry: `"flight"` -> `simulations.flight.run_flight_from_scenario`.
     M2/M3's `ensemble`/`sweep` land here once RP-011/RP-012 are unblocked (deferred, §5.4)."""
     from rocket_physics.simulations.flight import run_flight_from_scenario
 

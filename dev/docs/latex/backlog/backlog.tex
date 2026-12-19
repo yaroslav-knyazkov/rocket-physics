@@ -8,35 +8,20 @@
 Everything the report or the code still needs, in one place. ``Coded'' here means that a run can
 select it. Status of 2026-12-19.
 
-\subsubsection{In progress on other branches}
-\label{sec:backlog:progress}
-
-Not part of this version of the code.
-%
-\begin{itemize}
-    \item Air density at the rocket's current altitude, not at the launch site
-          (\S\ref{model:atmosphere}).
-    \item Selecting the ISA for a run (\S\ref{model:atmosphere:profiles}). A measured profile is not
-          selectable on any branch (\S\ref{sec:backlog:unused}).
-    \item Aerodynamics built up from all parts of the rocket: friction, pressure and base drag, normal
-          force, centre of pressure (\S\ref{model:aerodynamics:buildup}). The equations are in this
-          report. Its limits are in \S\ref{sec:backlog:aero-buildup}.
-    \item Viscosity and Reynolds number (\S\ref{model:atmosphere:viscosity}).
-    \item Centre of mass over time, $x_m(t)$ (\S\ref{model:mass:cm}).
-    \item Putting a computed aerodynamic table into a run: list-valued parameters in the scenario,
-          selecting the ISA, and an end-to-end test (ticket RP-033 of the stage 4 line).
-    \item Static margin as a metric over arrays of $x_{\text{cp}}$ and $x_m$
-          (\S\ref{sec:analysis:metrics:static-margin}). The stability analysis that uses it is not
-          coded (\S\ref{sec:backlog:ready}).
-    \item To connect after these branches are merged: the \texttt{Implements:} lines of the code for
-          the equations of this report that are marked as coded on the stage 4 branch. The list is
-          in \texttt{dev/docs/latex-interim-notes.md}.
-\end{itemize}
-
 \subsubsection{Written as code, but no run can use it}
 \label{sec:backlog:unused}
 
 \begin{itemize}
+    \item Aerodynamics built up from all parts of the rocket
+          (\S\ref{model:aerodynamics:buildup}): a run reads its table through the scenario but does
+          not call the build-up. Its limits are in \S\ref{sec:backlog:aero-buildup}.
+    \item Viscosity and Reynolds number (\S\ref{model:atmosphere:viscosity}): only the build-up uses
+          them.
+    \item Centre of mass over time, $x_m(t)$ (\S\ref{model:mass:cm}), and the moment of inertia
+          over time (\S\ref{model:mass:inertia}).
+    \item Static margin as a metric over arrays of $x_{\text{cp}}$ and $x_m$
+          (\S\ref{sec:analysis:metrics:static-margin}). The stability analysis that uses it is not
+          coded (\S\ref{sec:backlog:ready}).
     \item Thrust corrected for ambient pressure (\S\ref{model:thrust:magnitude}). To fix first: the
           correction must stop at burnout. It also needs a pressure, so an atmosphere with one.
     \item Propellant flow from the thrust curve (\S\ref{model:thrust:depletion}).
@@ -53,13 +38,11 @@ Not part of this version of the code.
 \label{sec:backlog:ready}
 
 \begin{itemize}
-    \item Moment of inertia over time: pitch value, full tensor, grain
-          (\S\ref{model:mass:inertia}, \S\ref{model:thrust:grain}).
     \item Stability analysis: frequency and damping, with the static margin over time
           (\S\ref{sec:analysis:stability}).
-    \item Gravity that weakens with height. Then $J_2$, only together with a rotating Earth
-          (\S\ref{model:gravity}).
-    \item Impact on flat ground and stopping the run there (\S\ref{sec:systems-terrain:flat}).
+    \item $J_2$ gravity, only together with a rotating Earth (\S\ref{model:gravity}).
+    \item Stopping the run at impact on flat ground (\S\ref{sec:systems-terrain:flat}). The impact
+          itself is read from the finished run.
     \item Simple parachute descent with a given drag coefficient and area
           (\S\ref{sec:systems-parachute:simplified}).
     \item Rail reaction and friction (\S\ref{sec:systems-rail:friction}).
@@ -71,10 +54,11 @@ Not part of this version of the code.
 \label{sec:backlog:vector}
 
 \begin{itemize}
-    \item Point mass in vector form, with one shared force sum for all models
-          \eqref{eq:flight:m1-vector}. Check: with no wind it must give the same flight as the scalar
-          form.
-    \item Wind: first constant, then changing with height (\S\ref{model:wind}).
+    \item The point mass in vector form is coded, with one force sum that the 3DOF and 6DOF models
+          will share \eqref{eq:flight:m1-vector}. It was checked against the scalar form
+          (\S\ref{sec:systems-flight:m1}) and against an independent integration.
+    \item Wind is coded as a vector: constant, and from a table of heights (\S\ref{model:wind}).
+          It enters the flight only through the velocity of the air.
     \item 3DOF: attitude, lift, moment, pitch damping (\S\ref{sec:systems-flight:m2}).
     \item 6DOF: quaternion, full inertia, roll (\S\ref{sec:systems-flight:m3}).
     \item Angles of attack from attitude and wind (\S\ref{sec:systems-flight:angles}).
@@ -285,7 +269,7 @@ the ISA.}
 \label{sec:backlog:aero-tables}
 
 A table over Mach number can now be \emph{computed} by the build-up
-(\S\ref{model:aerodynamics:buildup}, on another branch). What is still open is a \emph{measured}
+(\S\ref{model:aerodynamics:buildup}). What is still open is a \emph{measured}
 or CFD table, and how a table depends on the angle of attack. Four decisions for
 \S\ref{model:aerodynamics:cfd}. The first one decides most of the others.
 %

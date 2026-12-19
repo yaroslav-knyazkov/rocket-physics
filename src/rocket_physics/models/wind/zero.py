@@ -19,4 +19,4 @@ class ZeroWind:
 
     def velocity(self, altitude: np.ndarray, t: np.ndarray) -> np.ndarray:
         shape = np.broadcast_shapes(np.shape(altitude), np.shape(t))
-        return np.zeros(shape)
+        return np.zeros((*shape, 3))

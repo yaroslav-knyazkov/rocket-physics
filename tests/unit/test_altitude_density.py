@@ -12,15 +12,17 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from flight_helpers import FlatGravity, G, run_along_rail
 from scipy.integrate import solve_ivp
 
 import rocket_physics.api as api
-from rocket_physics.dynamics.rhs_point import make_point_mass_rail_rhs, make_point_mass_rhs
+from rocket_physics.dynamics.rail import make_rail_rhs
+from rocket_physics.dynamics.surroundings import Surroundings
+from rocket_physics.dynamics.translational import ForceSources, make_point_rhs
 from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
-from rocket_physics.simulations.flight import run_flight
-from rocket_physics.types.state import point_state
+from rocket_physics.types.frames import LaunchFrame
 
-G = 9.80665
+UP = np.array([[0.0, 0.0, -1.0]])
 DEMO_ROCKET_TOML = Path(__file__).resolve().parent.parent / "data" / "demo_rocket.toml"
 
 
@@ -72,43 +74,32 @@ def _reference_vertical_apogee(density, *, h0: float) -> tuple[float, float]:
 # -- the drag callable is handed the current altitude -----------------------------------------
 
 
-def test_free_flight_rhs_hands_the_state_altitude_to_drag() -> None:
-    layout = point_state(d=1)
-    seen: list[float] = []
-
-    def drag(t, h, v):
-        seen.extend(np.ravel(h))
+def _sources_recording_altitude(seen: list[float]) -> ForceSources:
+    def drag(t, altitude, speed):
+        seen.extend(np.ravel(altitude))
         return 0.0
 
-    rhs = make_point_mass_rhs(
-        layout,
-        gravity_magnitude=lambda h: np.full_like(h, G),
+    return ForceSources(
+        surroundings=Surroundings(LaunchFrame("flat", 0.0, 0.0), FlatGravity()),
         thrust=lambda t: 0.0,
         drag=drag,
-        mass_flow_rate=lambda t: 0.0,
     )
-    rhs(0.0, np.array([[123.0, 10.0, 5.0], [456.0, 10.0, 5.0]]))  # h, V, mass per member
+
+
+def test_free_flight_rhs_hands_the_altitude_of_each_member_to_drag() -> None:
+    seen: list[float] = []
+    rhs = make_point_rhs(_sources_recording_altitude(seen), lambda t: 0.0, np.tile(UP, (2, 1)))
+    y = np.array(
+        [[0.0, 0.0, -123.0, 0.0, 0.0, -10.0, 5.0], [0.0, 0.0, -456.0, 0.0, 0.0, -10.0, 5.0]]
+    )
+    rhs(0.0, y, 0)
     assert seen == [123.0, 456.0]
 
 
-def test_rail_rhs_hands_the_state_altitude_to_drag() -> None:
-    layout = point_state(d=1)
+def test_rail_rhs_hands_the_altitude_to_drag() -> None:
     seen: list[float] = []
-
-    def drag(t, h, v):
-        seen.extend(np.ravel(h))
-        return 0.0
-
-    y = np.array([[123.0, 10.0, 5.0]])
-    rhs = make_point_mass_rail_rhs(
-        layout,
-        gravity_magnitude=lambda h: np.full_like(h, G),
-        thrust=lambda t: 0.0,
-        drag=drag,
-        mass_flow_rate=lambda t: 0.0,
-        origin=y,
-    )
-    rhs(0.0, y)
+    rhs = make_rail_rhs(_sources_recording_altitude(seen), lambda t: 0.0, UP)
+    rhs(0.0, np.array([[123.0, 10.0, 5.0]]), 0)  # s, s_dot, mass: 123 m up the rail
     assert seen == [123.0]
 
 
@@ -117,17 +108,11 @@ def test_rail_rhs_hands_the_state_altitude_to_drag() -> None:
 
 def _coast_apogee(density) -> float:
     """Vertical coast from 300 m/s with quadratic drag, through `run_flight`."""
-    layout = point_state(d=1)
-    y0 = np.array([[0.0, 300.0, 5.0]])
-    t_grid = np.linspace(0.0, 40.0, 4001)
-    result = run_flight(
-        layout,
-        y0,
-        t_grid,
-        gravity_magnitude=lambda h: np.full_like(h, G),
-        thrust=lambda t: 0.0,
+    result = run_along_rail(
+        np.linspace(0.0, 40.0, 4001),
+        speed0=300.0,
+        mass=5.0,
         drag=lambda t, h, v: 0.5 * density(h) * v**2 * 0.01 * 0.5,
-        mass_flow_rate=lambda t: 0.0,
     )
     return result.metrics["apogee"]
 
@@ -154,17 +139,11 @@ def test_falling_density_raises_apogee_and_matches_scipy() -> None:
 
 def test_constant_density_gives_the_same_trajectory_whatever_the_altitude_argument() -> None:
     """Bit-identical to the old `drag(t, V)`: a drag that ignores altitude changes nothing."""
-    layout = point_state(d=1)
-    y0 = np.array([[0.0, 100.0, 5.0]])
     t_grid = np.linspace(0.0, 5.0, 501)
-    common = dict(
-        gravity_magnitude=lambda h: np.full_like(h, G),
-        thrust=lambda t: 0.0,
-        mass_flow_rate=lambda t: 0.0,
-    )
-    plain = run_flight(layout, y0, t_grid, drag=lambda t, h, v: 0.01 * v**2, **common)
+    run = dict(speed0=100.0, mass=5.0)
+    plain = run_along_rail(t_grid, drag=lambda t, h, v: 0.01 * v**2, **run)
     # Same law, but written so that it reads `h` (and so would notice a wrong one).
-    reading_h = run_flight(layout, y0, t_grid, drag=lambda t, h, v: 0.01 * v**2 + 0.0 * h, **common)
+    reading_h = run_along_rail(t_grid, drag=lambda t, h, v: 0.01 * v**2 + 0.0 * h, **run)
     np.testing.assert_array_equal(plain.trajectory.y, reading_h.trajectory.y)
 
 
@@ -208,7 +187,7 @@ def test_rail_phase_at_exactly_90_degrees_completes_with_physical_values() -> No
     assert trajectory.altitude[0, i] == pytest.approx(apogee_h, abs=0.05)
     assert trajectory.t[i] == pytest.approx(apogee_t, abs=0.02)
     # Exactly vertical: no sideways drift (cos(pi/2) is ~6e-17, not 0), and it falls back.
-    assert np.max(np.abs(trajectory.y[0, :, trajectory.layout.slices["x"]])) < 1e-9
+    assert trajectory.downrange.max() == 0.0
     assert trajectory.altitude[0, -1] < apogee_h
     assert result.metrics["rail_exit_speed"] == pytest.approx(
         _reference_speed_at_height(100.0 + 3.0), rel=1e-4

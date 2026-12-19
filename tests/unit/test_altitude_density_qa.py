@@ -9,14 +9,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from flight_helpers import FlatGravity, G, run_along_rail
 from scipy.integrate import solve_ivp
 
 import rocket_physics.api as api
 from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.simulations.flight import run_flight
-from rocket_physics.types.state import point_state
+from rocket_physics.types.frames import LaunchFrame
 
-G = 9.80665
 DEMO_ROCKET_TOML = Path(__file__).resolve().parent.parent / "data" / "demo_rocket.toml"
 
 # Published ISA (ISO 2533 / USSA-1976) table: km -> (T [K], p [Pa], rho [kg/m^3], a [m/s]).
@@ -50,22 +50,40 @@ def _isa_rho(h):
     return 101325.0 * (t / 288.15) ** (G / (0.0065 * 287.05287)) / (287.05287 * t)
 
 
-def _coast(h0_list, drag_rho, *, rail_length=None, t_end=30.0, n=3001):
-    layout = point_state(d=1)
-    y0 = np.zeros((len(h0_list), layout.n_state))
-    y0[:, layout.slices["h"]] = np.array(h0_list)[:, None]
-    y0[:, layout.slices["V"]] = 250.0
-    y0[:, layout.slices["mass"]] = 5.0
+def _drag(drag_rho):
+    return lambda t, h, v: 0.5 * drag_rho(np.asarray(h)) * v**2 * 0.01 * 0.5
+
+
+def _coast(h0_list, drag_rho, *, t_end=30.0, n=3001):
+    """Members in the air at altitudes `h0_list`, all climbing at 250 m/s."""
+    y0 = np.zeros((len(h0_list), 7))
+    y0[:, 2] = -np.asarray(h0_list)  # Down
+    y0[:, 5] = -250.0
+    y0[:, 6] = 5.0
     return run_flight(
-        layout,
+        LaunchFrame(earth="flat", latitude=0.0, elevation=0.0),
         y0,
         np.linspace(0.0, t_end, n),
-        gravity_magnitude=lambda h: np.full_like(np.asarray(h, dtype=float), G),
+        rail_direction=np.tile([0.0, 0.0, -1.0], (len(h0_list), 1)),
+        rail_length=None,
+        gravity=FlatGravity(),
         thrust=lambda t: 0.0,
-        drag=lambda t, h, v: 0.5 * drag_rho(np.asarray(h)) * v**2 * 0.01 * 0.5,
+        drag=_drag(drag_rho),
         mass_flow_rate=lambda t: 0.0,
-        rail_length=rail_length,
     )
+
+
+def _rail_exit_speed(h0, drag_rho):
+    """Vertical rail of 50 m on a pad at altitude `h0`, entered at 250 m/s."""
+    result = run_along_rail(
+        np.linspace(0.0, 3.0, 301),
+        h0=h0,
+        speed0=250.0,
+        mass=5.0,
+        drag=_drag(drag_rho),
+        rail_length=50.0,
+    )
+    return result.metrics["rail_exit_speed"]
 
 
 def _scipy_coast(h0, rho_fn, t_end=30.0):
@@ -96,12 +114,7 @@ def test_batch_members_at_different_altitudes_each_use_their_own_density() -> No
 def test_rail_phase_drag_uses_member_altitude() -> None:
     # Heavy drag so that the density at the rail altitude dominates the rail exit speed.
     exits = np.array(
-        [
-            _coast(
-                [h0], lambda h: 3.0 * _isa_rho(h) / 1.225, rail_length=50.0, t_end=3.0, n=301
-            ).metrics["rail_exit_speed"]
-            for h0 in (0.0, 9000.0)
-        ]
+        [_rail_exit_speed(h0, lambda h: 3.0 * _isa_rho(h) / 1.225) for h0 in (0.0, 9000.0)]
     )
 
     def ref(h0):

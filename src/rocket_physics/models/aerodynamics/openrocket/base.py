@@ -39,6 +39,9 @@ RP-028's `drag_buildup(..., burning: bool)`, which decides which value to pass (
 §7.6) -- this module has no opinion on `burning` at all.
 """
 
+# Implements: eq:aero:base-drag
+# Implements: eq:aero:base-step
+
 from __future__ import annotations
 
 import math

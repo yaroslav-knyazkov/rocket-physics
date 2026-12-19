@@ -12,6 +12,9 @@ asking for `burning=True` without one is an error rather than a silent coasting 
 Layering: L1, imports only sibling L1 modules and `config.geometry` (L0).
 """
 
+# Implements: eq:aero:area-conversion
+# Implements: eq:aero:cx0-buildup
+
 from __future__ import annotations
 
 import math

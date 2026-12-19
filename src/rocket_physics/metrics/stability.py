@@ -5,8 +5,7 @@ This module does not import any aerodynamics or mass code: `x_cp` enters as a nu
 array), and the centre of mass enters as anything with a `station(t)` method. The caller
 composes the pieces.
 
-No `Implements:` line yet: `dev/docs/latex` has no `eq:aero:static-margin` label (only the
-section `sec:analysis:metrics:static-margin`); adding it is a LaTeX task.
+Implements: eq:aero:static-margin
 """
 
 from __future__ import annotations

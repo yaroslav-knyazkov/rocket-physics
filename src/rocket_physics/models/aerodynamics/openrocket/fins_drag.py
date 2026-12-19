@@ -45,6 +45,9 @@ Omitting it here is correct, not a missed term -- do not "fix" this by adding a 
 term, it would double-count what `friction_cd` already carries.
 """
 
+# Implements: eq:aero:fin-leading
+# Implements: eq:aero:fin-pressure
+
 from __future__ import annotations
 
 import math

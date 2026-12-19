@@ -9,17 +9,16 @@
 \begin{tabular}{lll}
     \textbf{Model} & \textbf{State} & \textbf{Size} \\
     \hline
-    Point mass, vertical only & $h, V, m$ & 3 \\
-    Point mass, one vertical plane & $x, h, V, \theta, m$ & 5 \\
-    Point mass, 3D path & $x, y, h, V, \theta, \psi, m$ & 7 \\
-    Point mass, vector form & $\bm{s}, \bm{v}, m$ & 7 \\
+    Point mass & $\bm{s}, \bm{v}, m$ & 7 \\
     3DOF & position (2), velocity (2), $\vartheta, q, m$ & 7 \\
     6DOF & $\bm{s}, \bm{v}, \bm{q}, \bm{\omega}, m$ & 14 \\
 \end{tabular}
 \end{center}
 %
-\notsim{the first three are coded. For 3DOF and 6DOF only the layout exists, without equations. The
-vector point mass is not coded.}
+\notsim{the point mass is coded, with position and velocity in the launch-site axes (North, East,
+Down). For 3DOF and 6DOF only the layout exists, without equations.}
 
-Every state uses different numbers for the same flight. Results such as altitude and speed are
-therefore always asked for by name, not by their place in the vector.
+The variables $h, V, \theta, \psi$ of the scalar form (\S\ref{sec:systems-flight:m1}) are not
+stored. They are computed from $\bm{s}$ and $\bm{v}$ when asked for. Every state uses different
+numbers for the same flight, so results such as altitude and speed are always asked for by name,
+not by their place in the vector.

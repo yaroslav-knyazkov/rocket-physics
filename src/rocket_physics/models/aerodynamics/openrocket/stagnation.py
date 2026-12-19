@@ -15,6 +15,8 @@ pressure drag, (3.90)).
 cannot violate the layer ladder in either direction.
 """
 
+# Implements: eq:aero:stagnation-cd
+
 from __future__ import annotations
 
 import numpy as np

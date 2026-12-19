@@ -62,6 +62,12 @@ contains any `Ma > 1.0` raises for the whole call, it does not return partial/Na
 bad elements. See `dev/docs/rp027-notes.md`.
 """
 
+# Implements: eq:aero:cna-component
+# Implements: eq:aero:cp-component
+# Implements: eq:aero:cna-sum
+# Implements: eq:aero:fin-cna
+# Implements: eq:aero:fin-cp
+
 from __future__ import annotations
 
 import math

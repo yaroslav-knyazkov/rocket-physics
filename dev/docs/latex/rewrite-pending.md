@@ -24,8 +24,8 @@ Ticked = done in that pass, not yet reviewed by the user.
 - [x] **Pass 2 (2026-12-19):** QA minors M-1 to M-17 fixed; aerodynamics component build-up written
   into `models/aerodynamics.tex` (ticket RP-032, LaTeX part), with `eq:mass:cm`,
   `eq:atmosphere:viscosity`, `eq:aero:static-margin`. All new `eq:aero:*` labels are `\notsim{coded
-  on the stage 4 branch}` until that branch merges. **To do after the merge:** add the `Implements:`
-  lines and remove those markers; list in `latex-interim-notes.md`, "Labels to connect after merge".
+  on the stage 4 branch}` until that branch merges. **Done after the merge (vector-core):** the `Implements:`
+  lines were added and those markers removed; list in `latex-interim-notes.md`, "Labels to connect after merge".
   Open in the text: `\restodo` for the Mach 0.8 fit, the `C_3` tables against Stoney, the damping
   coefficients.
 - [ ] Wording: simpler and more human. First pass done; the user will give details in a later prompt.

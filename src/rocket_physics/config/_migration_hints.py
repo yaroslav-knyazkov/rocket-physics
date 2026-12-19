@@ -39,6 +39,19 @@ _GEOMETRY_GENERAL_HINT = (
 )
 
 
+def schema_version_hint(version: int) -> str:
+    """What to do with a scenario whose `schema_version` this build does not read."""
+    if version == 1:
+        return (
+            "schema_version = 1 is no longer read: change it to schema_version = 2. No other "
+            "field of the scenario changed and the physics is the same. What changed is the "
+            "stored trajectory: its columns are now (pos, vel, mass) in the launch-site axes "
+            "(North, East, Down) instead of (x, y, h, V, theta, psi, mass), so results saved "
+            f"with version 1 must be run again. See {_MIGRATION_NOTE}."
+        )
+    return f"schema_version = {version} is not read by this build; use schema_version = 2."
+
+
 def missing_field_hints(error: pydantic.ValidationError) -> list[str]:
     """One hint line per missing old-schema field, plus a general geometry line if any
     geometry table is missing. Empty for every other kind of error."""

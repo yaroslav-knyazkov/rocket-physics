@@ -12,6 +12,6 @@ class Site(ConfigModel):
     latitude: float = pydantic.Field(ge=-90.0, le=90.0)
     longitude: float = pydantic.Field(ge=-180.0, le=180.0)
     elevation: float
-    rail_length: float = pydantic.Field(gt=0.0)
+    rail_length: float = pydantic.Field(gt=0.0, allow_inf_nan=False)
     rail_azimuth: float = pydantic.Field(ge=0.0, lt=360.0)
     rail_elevation: float = pydantic.Field(ge=0.0, le=90.0)

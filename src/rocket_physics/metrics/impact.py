@@ -19,18 +19,19 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from rocket_physics.types.results import Landing
 from rocket_physics.types.trajectory import Trajectory
 
 
 @dataclass(frozen=True)
 class Impact:
     """One value per ensemble member, shape `(N,)`; NaN where the member did not land.
-    `x` and `y` are the horizontal position at impact (0 on an axis the layout does not have),
-    `ground_range` its distance from the launch point, `speed` the speed (not signed)."""
+    `north` and `east` are the position at impact in the launch-site axes, `ground_range` its
+    distance from the launch point, `speed` the ground speed."""
 
     time: np.ndarray
-    x: np.ndarray
-    y: np.ndarray
+    north: np.ndarray
+    east: np.ndarray
     ground_range: np.ndarray
     speed: np.ndarray
 
@@ -47,36 +48,44 @@ def apogee_above_ground(trajectory: Trajectory, ground_height: float | None = No
 def impact(trajectory: Trajectory, ground_height: float | None = None) -> Impact:
     """Impact time, position, ground range and speed, per member."""
     n_members = trajectory.altitude.shape[0]
-    x, y = _horizontal(trajectory, "x"), _horizontal(trajectory, "y")
+    position = trajectory.position_site
     height_agl = trajectory.altitude - _ground(trajectory, ground_height)[:, None]
 
-    out = {name: np.full(n_members, np.nan) for name in ("time", "x", "y", "speed")}
+    out = {name: np.full(n_members, np.nan) for name in ("time", "north", "east", "speed")}
     for member in range(n_members):
         crossing = _crossing(height_agl[member])
         if crossing is None:
             continue
         k, fraction = crossing
         out["time"][member] = _lerp(trajectory.t, k, fraction)
-        out["x"][member] = _lerp(x[member], k, fraction)
-        out["y"][member] = _lerp(y[member], k, fraction)
-        out["speed"][member] = abs(_lerp(trajectory.speed[member], k, fraction))
+        out["north"][member] = _lerp(position[member, :, 0], k, fraction)
+        out["east"][member] = _lerp(position[member, :, 1], k, fraction)
+        out["speed"][member] = _lerp(trajectory.speed[member], k, fraction)
 
-    launch_x, launch_y = x[:, 0], y[:, 0]
-    ground_range = np.hypot(out["x"] - launch_x, out["y"] - launch_y)
-    return Impact(out["time"], out["x"], out["y"], ground_range, out["speed"])
+    ground_range = np.hypot(out["north"] - position[:, 0, 0], out["east"] - position[:, 0, 1])
+    return Impact(out["time"], out["north"], out["east"], ground_range, out["speed"])
+
+
+def landings(found: Impact) -> tuple[Landing | None, ...]:
+    """One `Landing` per member, `None` for a member that did not land."""
+    return tuple(
+        Landing(
+            time=float(found.time[i]),
+            north=float(found.north[i]),
+            east=float(found.east[i]),
+            ground_range=float(found.ground_range[i]),
+            speed=float(found.speed[i]),
+        )
+        if found.landed[i]
+        else None
+        for i in range(found.time.shape[0])
+    )
 
 
 def _ground(trajectory: Trajectory, ground_height: float | None) -> np.ndarray:
     if ground_height is None:
         return trajectory.altitude[:, 0]
     return np.full(trajectory.altitude.shape[0], float(ground_height))
-
-
-def _horizontal(trajectory: Trajectory, name: str) -> np.ndarray:
-    """`(N, K)` horizontal coordinate, zeros if the layout has no such axis."""
-    if name in trajectory.layout.slices:
-        return trajectory.y[..., trajectory.layout.slices[name]].squeeze(-1)
-    return np.zeros(trajectory.altitude.shape)
 
 
 def _crossing(height_agl: np.ndarray) -> tuple[int, float] | None:

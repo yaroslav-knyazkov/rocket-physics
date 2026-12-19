@@ -105,16 +105,6 @@ OPENROCKET_TABLE_INTERPOLATION = ToleranceSpec(
     ),
 )
 
-POINT_VECTOR_VS_OLD = ToleranceSpec(
-    rtol=1e-9,
-    atol=1e-5,
-    description=(
-        "vector point mass vs the V/theta/psi point mass on flat Earth, same 0.01 s grid, "
-        "elevation <= 89 degrees (architecture-eci-frames §10): rtol for the rail-exit speed, "
-        "atol (m, m/s) for position and speed over the whole flight"
-    ),
-)
-
 POINT_LANDING_POSITION = ToleranceSpec(
     rtol=None,
     atol=0.1,

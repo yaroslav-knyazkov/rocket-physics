@@ -61,6 +61,9 @@ collapsed form and say so in a comment, so a later reader does not 'fix' the mis
 was never dropped, it cancelled.
 """
 
+# Implements: eq:aero:transition-shoulder
+# Implements: eq:aero:transition-boattail
+
 from __future__ import annotations
 
 import math

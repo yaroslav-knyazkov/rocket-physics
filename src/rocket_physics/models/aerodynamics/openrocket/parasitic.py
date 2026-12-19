@@ -35,6 +35,8 @@ records the resulting ~1.8% cross-check delta against the MATLAB on this one ter
 explained difference, not a bug.
 """
 
+# Implements: eq:aero:parasitic
+
 from __future__ import annotations
 
 import math

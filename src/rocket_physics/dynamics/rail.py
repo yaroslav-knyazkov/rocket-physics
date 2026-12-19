@@ -1,6 +1,7 @@
 """`dynamics/rail.py` -- L2: the launch rail of the vector point mass, integrated in
 `(s, s_dot, m)`: travel, speed along the rail, mass (architecture-eci-frames §6.5).
 
+Implements: eq:rail:kinematics
 Implements: eq:rail:along
 Implements: eq:rail:holddown
 
@@ -63,7 +64,7 @@ def make_rail_rhs(
             s[:, np.newaxis] * rail_direction,
             s_dot[:, np.newaxis] * rail_direction,
             mass,
-            lambda v_rel: rail_direction,
+            lambda v_hat: rail_direction,
         )
         s_ddot = np.sum(rail_direction * force, axis=-1) / mass
         held = (s_dot <= 0.0) & (s <= 0.0) & (s_ddot <= 0.0)

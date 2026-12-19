@@ -71,17 +71,11 @@ class Trajectory:
                     f"(N, K) ensemble/step shape {ensemble_shape}"
                 )
 
-    def _scalar_field(self, name: str) -> np.ndarray:
-        slices = self.layout.slices
-        if name not in slices:
-            raise ConfigError(f"layout {self.layout.kind!r} has no field {name!r}")
-        return self.y[..., slices[name]].squeeze(-1)
-
-    @property
-    def _is_cartesian(self) -> bool:
-        return self.layout.kind == "point_cartesian"
-
     def _vector_field(self, name: str) -> np.ndarray:
+        if self.layout.kind != "point":
+            raise ConfigError(
+                f"accessors are only built for the point layout, not {self.layout.kind!r}"
+            )
         return self.y[..., self.layout.slices[name]]
 
     def _launch_frame(self) -> LaunchFrame:
@@ -117,46 +111,24 @@ class Trajectory:
 
     @property
     def altitude(self) -> np.ndarray:
-        """Height above sea level, shape `(N, K)` (`h` in the older layouts)."""
-        if self._is_cartesian:
-            return self._launch_frame().altitude(self._vector_field("pos"))
-        return self._scalar_field("h")
+        """Height above sea level, shape `(N, K)`."""
+        return self._launch_frame().altitude(self._vector_field("pos"))
 
     @property
     def speed(self) -> np.ndarray:
-        """Shape `(N, K)`. Cartesian layout: the norm of the ground velocity. Older layouts: `V`,
-        the signed speed along the `theta` direction (negative on descent of an exactly vertical
-        flight; use `abs` for the true speed)."""
-        if self._is_cartesian:
-            return np.linalg.norm(self.velocity_site, axis=-1)
-        return self._scalar_field("V")
+        """Norm of the ground velocity, shape `(N, K)`."""
+        return np.linalg.norm(self.velocity_site, axis=-1)
 
     @property
     def flight_path_angle(self) -> np.ndarray:
-        """theta — the velocity vector's angle above the horizontal.
-
-        This is a **kinematic** quantity, not a rotational state: M1 has no torque equation, so
-        theta only changes because gravity has a component normal to the velocity (§5.4.1). When
-        M2 introduces a genuine `pitch` state, the two must stay separately named — they differ
-        exactly by the angle of attack, which is identically zero here.
-
-        At `d=1` (vertical ascent) theta is not a stored state column at all: the dtheta/dt
-        equation drops out and theta is identically pi/2 by construction, so this accessor
-        synthesises the constant rather than indexing a column that does not exist.
-        """
-        if self._is_cartesian:
-            velocity = self.velocity_site
-            speed = np.linalg.norm(velocity, axis=-1)
-            safe_speed = np.where(speed < REST_SPEED_EPS, 1.0, speed)
-            angle = np.arcsin(np.clip(-velocity[..., 2] / safe_speed, -1.0, 1.0))
-            return np.where(speed < REST_SPEED_EPS, np.nan, angle)
-        if self.layout.kind != "point":
-            raise ConfigError(
-                f"flight_path_angle is only defined for the point layouts, got {self.layout.kind!r}"
-            )
-        if "theta" in self.layout.slices:
-            return self._scalar_field("theta")
-        return np.full(self.y.shape[:-1], np.pi / 2)
+        """The velocity's angle above the horizontal (radians), shape `(N, K)`; NaN at rest.
+        Kinematic, not a rotational state: it differs from a future `pitch` by the angle of
+        attack."""
+        velocity = self.velocity_site
+        speed = np.linalg.norm(velocity, axis=-1)
+        safe_speed = np.where(speed < REST_SPEED_EPS, 1.0, speed)
+        angle = np.arcsin(np.clip(-velocity[..., 2] / safe_speed, -1.0, 1.0))
+        return np.where(speed < REST_SPEED_EPS, np.nan, angle)
 
     def to_dict(self) -> dict[str, Any]:
         """A JSON-safe representation: every `ndarray` becomes a nested list."""
@@ -165,7 +137,6 @@ class Trajectory:
             "y": self.y.tolist(),
             "layout": {
                 "kind": self.layout.kind,
-                "d": self.layout.d,
                 "fields": [list(f) for f in self.layout.fields],
                 "n_state": self.layout.n_state,
             },

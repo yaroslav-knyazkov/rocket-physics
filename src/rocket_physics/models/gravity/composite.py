@@ -5,7 +5,7 @@ future RHS needs it. Adding a reserved magnitude or direction entry later (radia
 ellipsoidal) is then one new small adapter file, never a new adapter per existing-partner
 combination.
 
-Assembled by the *caller* (`simulations/flight.py::run_flight_from_scenario`) from two
+Assembled by the *caller* (`simulations/scenario_models.py`) from two
 separately-resolved registry entries -- not itself a registered `ModelInfo` entry, and not a
 registered family, in either of `"gravity_magnitude"`/`"gravity_direction"`.
 Docs: dev/docs/latex/models/gravity.tex (§8.1); no `Implements:` line (pure delegation, no

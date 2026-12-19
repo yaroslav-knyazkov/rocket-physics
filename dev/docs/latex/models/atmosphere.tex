@@ -6,8 +6,8 @@ $p_{\text{a}}$, temperature $T_{\text{a}}$, speed of sound $a$, viscosity $\mu$ 
 is used in the dynamic pressure, pressure in the thrust, the speed of sound in the Mach number and
 wind in the relative velocity.
 
-\notsim{every run uses constant density. Density is also read once at the launch site and not at
-the rocket's altitude. Both are being changed on another branch (\S\ref{sec:backlog:progress}).}
+\notsim{a run can select constant density or the ISA. Density and the speed of sound are read at the
+rocket's current altitude, in every step.}
 
 \subsubsection{Basic equations}
 \label{model:atmosphere:thermo}
@@ -112,8 +112,8 @@ the launch. Candidates are GFS (global, about $13$ km grid) and HRRR (United Sta
 The speed of a small pressure wave in an ideal gas. It depends on temperature only. Humidity raises
 it by a fraction of a percent, which is neglected.
 
-\notsim{coded in the ISA and in the measured profile, which no run can select yet. The constant
-atmosphere has no speed of sound.}
+\notsim{coded in the ISA and in the measured profile; a run can select the ISA but not the measured
+profile. The constant atmosphere has no speed of sound.}
 
 \subsubsection{Viscosity}
 \label{model:atmosphere:viscosity}
@@ -131,9 +131,6 @@ friction needs (\S\ref{model:aerodynamics:buildup}). Skin friction is the one pl
 coefficient depends on the Reynolds number. The aerodynamic table is computed with the air at one
 reference altitude, so it uses one value of $\mu$ and does not follow the climb.
 
-\notsim{coded on the stage 4 branch (\S\ref{sec:backlog:progress}). Only the build-up of
-aerodynamics uses it.}
-
 % Wind lives here as a \subsubsection of Atmosphere (user decision 2026-12-02).
 \subsubsection{Wind}
 \label{model:wind}
@@ -143,10 +140,19 @@ through $\bm{v}_{\text{rel}}$ (\S\ref{sec:systems-flight:aero}).
 
 \paragraph{Constant.}
 \begin{equation}
+    \label{eq:wind:constant}
     \bm{v}_{\text{wind}} = \bm{v}_{\text{wind},0} .
 \end{equation}
 %
-\notsim{only zero wind is coded, and a run does not read it}
+Wind is given the way weather reports give it: a speed $W$ and the direction $\varphi$ it blows
+\emph{from}, in degrees clockwise from North. The air moves the other way, so in North, East, Down
+\begin{equation}
+    \label{eq:wind:from-direction}
+    \bm{v}_{\text{wind},0} = \begin{pmatrix} -W\cos\varphi \\ -W\sin\varphi \\ 0 \end{pmatrix} .
+\end{equation}
+%
+A wind from the North ($\varphi = 0^\circ$) moves the air towards the South. The vertical component
+is zero. A run can select constant wind, and zero wind is the case $W = 0$.
 
 \paragraph{Power law near the ground.}
 \begin{equation}
@@ -186,8 +192,17 @@ alternative, a logarithmic profile with a roughness length per terrain type, aga
 \paragraph{Measured or forecast profile.}
 Wind speed and direction at many heights, from the same balloon or forecast as above. The North and
 East components are interpolated linearly in height, which avoids the jump of the angle at
-$360^\circ$ (Durre 2017; Schaefer and Doswell 1979).
-\notsim{not coded}
+$360^\circ$ (Durre 2017; Schaefer and Doswell 1979). Between the table heights $h_i$ and $h_{i+1}$
+\begin{equation}
+    \label{eq:wind:profile}
+    \bm{v}_{\text{wind}}(h) = \bm{v}_{\text{wind},i}
+        + \frac{h - h_i}{h_{i+1} - h_i}\,\bigl(\bm{v}_{\text{wind},i+1} - \bm{v}_{\text{wind},i}\bigr),
+\end{equation}
+%
+with each $\bm{v}_{\text{wind},i}$ from \eqref{eq:wind:from-direction}. Below the first height and
+above the last one the end values are kept. The heights are above the launch pad. A run can select a
+table typed into the scenario: heights, speeds and directions.
+\notsim{a table typed into the scenario is coded; reading a balloon sounding or a forecast is not.}
 \restodo{choose the data source for the launch site.}
 
 \paragraph{Wind field.}

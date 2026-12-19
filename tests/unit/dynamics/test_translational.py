@@ -8,7 +8,7 @@ import pytest
 from rocket_physics.dynamics.surroundings import Surroundings
 from rocket_physics.dynamics.translational import ForceSources, make_point_rhs
 from rocket_physics.types.frames import LaunchFrame
-from rocket_physics.types.state import point_cartesian_state
+from rocket_physics.types.state import point_state
 
 G = 9.81
 FRAME = LaunchFrame(earth="flat", latitude=39.0, elevation=100.0)
@@ -137,4 +137,4 @@ def test_no_nan_at_rest_with_thrust() -> None:
 
 
 def test_layout_has_a_column_per_state_entry() -> None:
-    assert point_cartesian_state().n_state == _state([0, 0, 0], [0, 0, 0]).shape[1]
+    assert point_state().n_state == _state([0, 0, 0], [0, 0, 0]).shape[1]

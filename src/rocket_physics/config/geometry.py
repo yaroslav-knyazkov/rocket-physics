@@ -32,6 +32,8 @@ Scope deliberately narrow for RP-017 — the first, schema-defining ticket of a 
   `aft_diameter` vs `fore_diameter`, never declared.
 """
 
+# Implements: eq:aero:reference-area
+
 from __future__ import annotations
 
 import math

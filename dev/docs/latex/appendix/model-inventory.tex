@@ -9,30 +9,32 @@ simulation can select it.
 \begin{tabular}{llll}
     \textbf{Family} & \textbf{Model} & \textbf{Coded} & \textbf{Run} \\
     \hline
-    Dynamics & point mass, scalar form, with rail & yes & yes \\
-             & point mass, vector form & no & no \\
+    Dynamics & point mass, vector form, with rail & yes & yes \\
              & 3DOF, 6DOF & no & no \\
     Gravity  & constant size, flat-Earth direction & yes & yes \\
-             & inverse square, $J_2$, radial, ellipsoid normal & no & no \\
+             & inverse square & yes & yes \\
+             & $J_2$, radial, ellipsoid normal & no & no \\
     Mass     & constant flow & yes & yes \\
              & flow from the thrust curve & yes & no \\
-             & centre of mass & in progress & no \\
-             & moment of inertia & no & no \\
+             & centre of mass & yes & no \\
+             & moment of inertia & yes & no \\
     Thrust   & thrust curve & yes & yes \\
              & ambient-pressure correction & yes & no \\
              & tilt, noise, several motors & no & no \\
     Aerodynamics & linear coefficients & yes & yes \\
-             & table over Mach number & yes & no valid result \\
+             & table over Mach number & yes & with the ISA \\
              & Barrowman, nose and fins & yes & by hand only \\
-             & build-up from all parts (drag and lift) & in progress & no \\
+             & build-up from all parts (drag and lift) & yes & as a table \\
              & damping, roll & no & no \\
-    Metrics  & static margin & in progress & no \\
+    Metrics  & static margin & yes & no \\
     Atmosphere & constant density & yes & yes \\
-             & ISA to $11$ km & yes & in progress \\
+             & ISA & yes & yes \\
              & measured profile & yes & no \\
-             & viscosity & in progress & no \\
+             & viscosity & yes & no \\
              & forecast & no & no \\
-    Wind     & zero & yes & not read \\
+    Wind     & zero & yes & yes \\
+             & constant, from a speed and a direction & yes & yes \\
+             & table over height & yes & yes \\
              & constant, power law, profile, field & no & no \\
     Sensors, actuation & -- & no & no \\
 \end{tabular}

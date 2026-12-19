@@ -6,29 +6,40 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from rocket_physics.metrics.impact import apogee_above_ground, impact
+from rocket_physics.metrics.impact import apogee_above_ground, impact, landings
+from rocket_physics.types.frames import LaunchFrame
 from rocket_physics.types.state import point_state
 from rocket_physics.types.trajectory import Trajectory
 
+SEA_LEVEL_SITE = LaunchFrame(earth="flat", latitude=0.0, elevation=0.0)
 
-def _planar_run(t: list[float], x: list[float], h: list[float], v: list[float]) -> Trajectory:
-    """One member with the d=2 point layout (x, h, V, theta, mass)."""
-    layout = point_state(d=2)
+
+def _run(
+    t: list[float],
+    north: list[float],
+    h: list[float],
+    speed: list[float],
+    east: list[float] | None = None,
+) -> Trajectory:
+    """One member. Position from `north`, `east` and altitude `h`; the speed is carried by a
+    horizontal velocity, so the ground speed is `speed`."""
+    layout = point_state()
     y = np.zeros((1, len(t), layout.n_state))
-    y[0, :, layout.slices["x"]] = np.asarray(x)[:, None]
-    y[0, :, layout.slices["h"]] = np.asarray(h)[:, None]
-    y[0, :, layout.slices["V"]] = np.asarray(v)[:, None]
-    y[0, :, layout.slices["mass"]] = 1.0
-    return Trajectory(t=np.asarray(t, dtype=float), y=y, layout=layout)
+    y[0, :, 0] = north
+    y[0, :, 1] = 0.0 if east is None else east
+    y[0, :, 2] = -np.asarray(h)
+    y[0, :, 3] = speed
+    y[0, :, 6] = 1.0
+    return Trajectory(t=np.asarray(t, dtype=float), y=y, layout=layout, frame=SEA_LEVEL_SITE)
 
 
 # Site at 160 m, two samples on the pad, up to 260 m, down to ground between t=5 and t=6.
 def _flight_ending_on_the_ground() -> Trajectory:
-    return _planar_run(
+    return _run(
         t=[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0],
-        x=[0.0, 0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
+        north=[0.0, 0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
         h=[160.0, 160.0, 220.0, 260.0, 230.0, 180.0, 140.0, 100.0],
-        v=[0.0, 0.0, 60.0, 0.0, 50.0, 60.0, 70.0, 80.0],
+        speed=[0.0, 0.0, 60.0, 0.0, 50.0, 60.0, 70.0, 80.0],
     )
 
 
@@ -49,8 +60,8 @@ def test_impact_time_is_interpolated_between_the_two_samples_around_the_ground()
 
 def test_impact_position_ground_range_and_speed_use_the_same_interpolation() -> None:
     result = impact(_flight_ending_on_the_ground())
-    np.testing.assert_allclose(result.x, [45.0])
-    np.testing.assert_allclose(result.y, [0.0])
+    np.testing.assert_allclose(result.north, [45.0])
+    np.testing.assert_allclose(result.east, [0.0])
     np.testing.assert_allclose(result.ground_range, [45.0])
     np.testing.assert_allclose(result.speed, [65.0])
 
@@ -61,29 +72,29 @@ def test_the_pad_samples_at_the_start_do_not_count_as_impact() -> None:
 
 
 def test_a_run_that_ends_in_the_air_has_nan_impact() -> None:
-    run = _planar_run(
+    run = _run(
         t=[0.0, 1.0, 2.0, 3.0],
-        x=[0.0, 0.0, 5.0, 10.0],
+        north=[0.0, 0.0, 5.0, 10.0],
         h=[160.0, 200.0, 220.0, 210.0],
-        v=[0.0, 40.0, 20.0, 10.0],
+        speed=[0.0, 40.0, 20.0, 10.0],
     )
     result = impact(run)
-    assert np.isnan(result.time).all() and np.isnan(result.x).all()
+    assert np.isnan(result.time).all() and np.isnan(result.north).all()
     assert np.isnan(result.ground_range).all() and np.isnan(result.speed).all()
     assert result.landed.tolist() == [False]
 
 
 def test_a_rocket_that_never_leaves_the_pad_has_nan_impact() -> None:
-    run = _planar_run(t=[0.0, 1.0, 2.0], x=[0.0] * 3, h=[160.0] * 3, v=[0.0] * 3)
+    run = _run(t=[0.0, 1.0, 2.0], north=[0.0] * 3, h=[160.0] * 3, speed=[0.0] * 3)
     assert np.isnan(impact(run).time).all()
 
 
 def test_a_run_whose_last_sample_is_exactly_on_the_ground_lands_at_that_sample() -> None:
-    run = _planar_run(
+    run = _run(
         t=[0.0, 1.0, 2.0, 3.0],
-        x=[0.0, 1.0, 2.0, 3.0],
+        north=[0.0, 1.0, 2.0, 3.0],
         h=[160.0, 200.0, 180.0, 160.0],
-        v=[0.0, 40.0, 30.0, 25.0],
+        speed=[0.0, 40.0, 30.0, 25.0],
     )
     result = impact(run)
     np.testing.assert_allclose(result.time, [3.0])
@@ -91,14 +102,14 @@ def test_a_run_whose_last_sample_is_exactly_on_the_ground_lands_at_that_sample()
 
 
 def test_a_vacuum_throw_lands_where_the_closed_form_says() -> None:
-    # h = h0 + w t - g t^2 / 2, back at h0 when t = 2 w / g; x = u t.
+    # h = h0 + w t - g t^2 / 2, back at h0 when t = 2 w / g; north = u t.
     g, w, u, h0 = 9.80665, 80.0, 30.0, 160.0
     t = np.arange(0.0, 20.0, 0.01)
-    run = _planar_run(
+    run = _run(
         t=t.tolist(),
-        x=(u * t).tolist(),
+        north=(u * t).tolist(),
         h=(h0 + w * t - g * t**2 / 2).tolist(),
-        v=np.hypot(u, w - g * t).tolist(),
+        speed=np.hypot(u, w - g * t).tolist(),
     )
     result = impact(run)
     t_hit = 2.0 * w / g
@@ -108,38 +119,38 @@ def test_a_vacuum_throw_lands_where_the_closed_form_says() -> None:
 
 
 def test_ensemble_members_are_judged_separately() -> None:
-    layout = point_state(d=1)
-    t = np.array([0.0, 1.0, 2.0, 3.0])
+    layout = point_state()
     y = np.zeros((2, 4, layout.n_state))
-    y[:, :, layout.slices["mass"]] = 1.0
-    y[0, :, layout.slices["h"]] = np.array([[0.0], [50.0], [20.0], [-10.0]])  # lands
-    y[1, :, layout.slices["h"]] = np.array([[0.0], [50.0], [40.0], [30.0]])  # still up
-    y[0, :, layout.slices["V"]] = np.array([[0.0], [10.0], [-30.0], [-40.0]])
-    result = impact(Trajectory(t=t, y=y, layout=layout))
+    y[:, :, 6] = 1.0
+    y[0, :, 2] = -np.array([0.0, 50.0, 20.0, -10.0])  # lands
+    y[1, :, 2] = -np.array([0.0, 50.0, 40.0, 30.0])  # still up
+    y[0, :, 5] = -np.array([0.0, 10.0, -30.0, -40.0])  # Down velocity
+    result = impact(
+        Trajectory(t=np.array([0.0, 1.0, 2.0, 3.0]), y=y, layout=layout, frame=SEA_LEVEL_SITE)
+    )
     assert result.landed.tolist() == [True, False]
     assert result.time[0] == pytest.approx(2.0 + 20.0 / 30.0)
     assert result.ground_range[0] == 0.0  # vertical flight: no horizontal motion
     assert np.isnan(result.ground_range[1])
-    assert result.speed[0] == pytest.approx(30.0 + 10.0 * 20.0 / 30.0)  # |V| at the crossing
+    assert result.speed[0] == pytest.approx(30.0 + 10.0 * 20.0 / 30.0)  # |v| at the crossing
 
 
-def test_ground_range_uses_both_horizontal_coordinates_in_a_3d_layout() -> None:
-    layout = point_state(d=3)
-    t = np.array([0.0, 1.0, 2.0])
-    y = np.zeros((1, 3, layout.n_state))
-    y[0, :, layout.slices["x"]] = np.array([[0.0], [30.0], [60.0]])
-    y[0, :, layout.slices["y"]] = np.array([[0.0], [40.0], [80.0]])
-    y[0, :, layout.slices["h"]] = np.array([[0.0], [10.0], [-10.0]])
-    y[0, :, layout.slices["V"]] = 20.0
-    result = impact(Trajectory(t=t, y=y, layout=layout))
-    np.testing.assert_allclose(result.ground_range, [75.0])  # halfway: (45, 60)
+def test_ground_range_uses_both_horizontal_coordinates() -> None:
+    run = _run(
+        t=[0.0, 1.0, 2.0],
+        north=[0.0, 30.0, 60.0],
+        east=[0.0, 40.0, 80.0],
+        h=[0.0, 10.0, -10.0],
+        speed=[20.0, 20.0, 20.0],
+    )
+    np.testing.assert_allclose(impact(run).ground_range, [75.0])  # halfway: (45, 60)
 
 
 def test_nan_samples_after_the_landing_do_not_hide_it() -> None:
     t = np.arange(13.0)
     h = 100.0 * t - 10.0 * t**2
     h[12] = np.nan
-    run = _planar_run(t=t.tolist(), x=[0.0] * 13, h=h.tolist(), v=[10.0] * 13)
+    run = _run(t=t.tolist(), north=[0.0] * 13, h=h.tolist(), speed=[10.0] * 13)
     np.testing.assert_allclose(impact(run).time, [10.0])
 
 
@@ -147,14 +158,25 @@ def test_nan_samples_before_the_landing_mean_not_landed() -> None:
     t = np.arange(13.0)
     h = 100.0 * t - 10.0 * t**2
     h[7] = np.nan
-    run = _planar_run(t=t.tolist(), x=[0.0] * 13, h=h.tolist(), v=[10.0] * 13)
+    run = _run(t=t.tolist(), north=[0.0] * 13, h=h.tolist(), speed=[10.0] * 13)
     assert impact(run).landed.tolist() == [False]
 
 
 def test_ground_range_is_measured_from_the_launch_point() -> None:
-    run = _planar_run(
-        t=[0.0, 1.0, 2.0], x=[100.0, 130.0, 160.0], h=[0.0, 10.0, -10.0], v=[0.0, 10.0, 10.0]
+    run = _run(
+        t=[0.0, 1.0, 2.0],
+        north=[100.0, 130.0, 160.0],
+        h=[0.0, 10.0, -10.0],
+        speed=[0.0, 10.0, 10.0],
     )
     result = impact(run)
-    np.testing.assert_allclose(result.x, [145.0])
+    np.testing.assert_allclose(result.north, [145.0])
     np.testing.assert_allclose(result.ground_range, [45.0])
+
+
+def test_landings_has_one_entry_per_member_and_none_where_not_landed() -> None:
+    result = landings(impact(_flight_ending_on_the_ground()))
+    assert result[0] is not None
+    assert (result[0].time, result[0].north, result[0].speed) == (5.5, 45.0, 65.0)
+    in_the_air = _run(t=[0.0, 1.0, 2.0], north=[0.0, 1.0, 2.0], h=[0.0, 5.0, 4.0], speed=[1.0] * 3)
+    assert landings(impact(in_the_air)) == (None,)

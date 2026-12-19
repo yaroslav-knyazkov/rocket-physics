@@ -107,7 +107,7 @@ class MassModel(Protocol):
     (`thrust.tex` §model:thrust:depletion, "Thrust-curve coupled") needs `T(t)` to compute
     `mdot(t) = T(t) / (g0*Isp)` — `flow_rate` cannot stay a pure function of `t` alone for that
     adapter. Defaulted to `None` rather than made unconditionally mandatory: every existing
-    call site (`dynamics/rhs_point.py`'s `mass_flow_rate(t)` closure, and every adapter that
+    call site (`dynamics/translational.py`'s `mass_flow_rate(t)` closure, and every adapter that
     does not need it, e.g. `LinearBurnMass`) keeps calling/implementing this with one argument,
     unchanged. An adapter that does need `thrust` (e.g. `FromCurveMass`) raises `ModelError` if
     it is called without one, rather than silently returning nonsense."""
@@ -117,8 +117,8 @@ class MassModel(Protocol):
 
 @runtime_checkable
 class WindModel(Protocol):
-    """Unused by M1 (no side force by construction, §5.4.1); kept for M2+. `velocity` returns
-    a wind-speed-like array; the exact component breakdown is a later ticket's call."""
+    """`velocity(height, t)` is the velocity of the air over the ground, `(..., 3)` in North, East,
+    Down, at `height` above the ground. It reaches the forces only through `Surroundings`."""
 
     def velocity(self, altitude: np.ndarray, t: np.ndarray) -> np.ndarray: ...
 

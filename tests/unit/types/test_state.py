@@ -4,53 +4,21 @@ Seam: the public factories (`point_state`, `planar_state`, `sixdof_state`) and t
 `State.slices` mapping that every `Trajectory` accessor is built on.
 """
 
-import pytest
-
-from rocket_physics.errors import ConfigError
 from rocket_physics.types.state import planar_state, point_state, sixdof_state
 
 
-def test_point_state_d1_is_vertical_ascent_with_no_theta_column() -> None:
-    # §5.4.1: d=1 drops the dtheta/dt equation entirely; theta is not a stored state column.
-    state = point_state(d=1)
+def test_point_state_is_position_velocity_and_mass() -> None:
+    state = point_state()
     assert state.kind == "point"
-    assert state.d == 1
-    assert state.n_state == 3
-    assert state.fields == (("h", 1), ("V", 1), ("mass", 1))
-    assert "theta" not in state.slices
-
-
-def test_point_state_d2_is_the_planar_gravity_turn() -> None:
-    state = point_state(d=2)
-    assert state.n_state == 5
-    assert state.fields == (("x", 1), ("h", 1), ("V", 1), ("theta", 1), ("mass", 1))
-
-
-def test_point_state_d3_adds_a_constant_heading_not_out_of_plane_motion() -> None:
-    state = point_state(d=3)
     assert state.n_state == 7
-    assert state.fields == (
-        ("x", 1),
-        ("y", 1),
-        ("h", 1),
-        ("V", 1),
-        ("theta", 1),
-        ("psi", 1),
-        ("mass", 1),
-    )
-
-
-@pytest.mark.parametrize("bad_d", [0, 4, -1])
-def test_point_state_rejects_an_out_of_range_dimension(bad_d: int) -> None:
-    with pytest.raises(ConfigError):
-        point_state(d=bad_d)
+    assert state.fields == (("pos", 3), ("vel", 3), ("mass", 1))
 
 
 def test_slices_cover_the_vector_in_field_order_without_gaps_or_overlap() -> None:
-    state = point_state(d=3)
-    expected_starts = [0, 1, 2, 3, 4, 5, 6]
-    for (name, _width), start in zip(state.fields, expected_starts, strict=True):
-        assert state.slices[name] == slice(start, start + 1)
+    slices = point_state().slices
+    assert slices["pos"] == slice(0, 3)
+    assert slices["vel"] == slice(3, 6)
+    assert slices["mass"] == slice(6, 7)
 
 
 def test_planar_and_sixdof_are_placeholders_that_prove_the_mechanism_generalises() -> None:

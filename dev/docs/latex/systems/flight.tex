@@ -41,17 +41,15 @@ $C_Y = C_Z = 0$, and thrust and drag lie on one line:
     \qquad
     D = \bar{q}\, S_{\text{ref}}\, C_X .
 \end{equation}
-%
-\notsim{the code integrates the scalar form below, not this one. The move to the vector form is
-in the to-do list, \S\ref{sec:backlog:vector}.}
 
 This is the path of a perfectly stable rocket: it turns into the flow at once, makes no lift and
-needs no moment equation. The vector form is the one to build on. Wind, a tilted thrust or an extra
-force only add a term, and a vertical flight is no special case. The one thing to take care of is
-$\bm{v}_{\text{rel}} = \bm{0}$, where the direction is undefined; the rail direction is used there.
+needs no moment equation. The code integrates this form, with the state $(\bm{s}, \bm{v}, m)$ in
+the launch-site axes. Wind, a tilted thrust or an extra force only add a term, and a vertical flight
+is no special case. The one thing to take care of is $\bm{v}_{\text{rel}} = \bm{0}$, where the
+direction is undefined; the rail direction is used there.
 
-\paragraph{Scalar form.} This is the form in the code today. It follows from
-\eqref{eq:flight:m1-vector} with no wind and a flat Earth, so that
+\paragraph{Scalar form.} The same motion in other variables, kept as a derivation and as a check on
+the vector form. It follows from \eqref{eq:flight:m1-vector} with no wind and a flat Earth, so that
 $\hat{\bm{v}}_{\text{rel}} = \hat{\bm{v}}$. Describe the velocity by its size $V$, its angle
 $\theta$ above the horizon and its heading $\psi$ from North. In North, East, Down components,
 %
@@ -88,6 +86,8 @@ $-g\sin\theta$, $-g\cos\theta$ and $0$ along the three directions. Comparing bot
     \frac{\mathrm{d}\psi}{\mathrm{d}t} = 0 .
 \end{equation}
 %
+\notsim{a derivation only: the code integrates the vector form above.}
+
 The second equation is the gravity turn: only gravity bends the path, and it bends it less the
 faster the rocket flies. The heading stays at the rail azimuth.
 
@@ -95,7 +95,7 @@ This form has no wind. With wind, thrust and drag act along $\hat{\bm{v}}_{\text
 $\hat{\bm{e}}_V$. Then $(T - D)$ is multiplied by the component of $\hat{\bm{v}}_{\text{rel}}$ along
 $\hat{\bm{e}}_V$, $\hat{\bm{e}}_\theta$ and $\hat{\bm{e}}_\psi$ in the three equations (the
 projections of \S\ref{sec:analysis:projection:states}). For $V < 0$ with $T > 0$ the vector form and
-this scalar form differ. The code follows the scalar form.
+this scalar form differ.
 
 Position follows from the components of $\bm{v}$,
 %
@@ -107,22 +107,25 @@ Position follows from the components of $\bm{v}$,
     \frac{\mathrm{d}h}{\mathrm{d}t} = V\sin\theta .
 \end{equation}
 
-\paragraph{Vertical descent.} Drag always opposes the motion. In an exactly vertical flight
-$\theta$ stays at $\pi/2$ and $V$ turns negative on the way down. $D$ is then evaluated at
-$\lvert V \rvert$ and enters $\mathrm{d}V/\mathrm{d}t$ with the opposite sign, $T + D$. In a flight
-that is not exactly vertical, $V$ stays positive and $\theta$ swings from positive to negative
-at the top.
+\paragraph{Vertical descent.} Drag always opposes the motion. In the vector form this needs no
+case: the drag is $-D\,\hat{\bm{v}}_{\text{rel}}$ going up and going down. In the scalar form an
+exactly vertical flight keeps $\theta = \pi/2$ and $V$ turns negative on the way down; $D$ is then
+evaluated at $\lvert V \rvert$ and enters $\mathrm{d}V/\mathrm{d}t$ with the opposite sign. In a
+flight that is not exactly vertical, $V$ stays positive and $\theta$ swings from positive to
+negative at the top.
 
-\paragraph{Low speed.} The second equation divides by $V$. Below a small speed $V_\varepsilon$ the
-code keeps $\theta$ constant instead. The launch itself is not affected: it starts on the rail,
-where $\theta$ is fixed anyway (\S\ref{sec:systems-rail}).
+\paragraph{Low speed.} The scalar form divides by $V$ in its second equation, which is why it needs
+a guard at low speed. The vector form does not divide by the speed. Only the direction of
+$\bm{v}_{\text{rel}}$ is undefined at rest, and the code then uses the rail direction, below
+$V_\varepsilon$. The launch starts on the rail (\S\ref{sec:systems-rail}).
 
 \nomenclature[C]{$V$}{Speed along the flight path (m/s), negative in an exactly vertical descent}
 \nomenclature[E]{$D$}{Drag magnitude at zero angle of attack (N)}
 \nomenclature[A]{$x$, $y$, $z$}{North, East and Down coordinates from the launch pad (m)}
 \nomenclature[D]{$\theta$}{Flight-path angle: the angle of the velocity above the horizon (rad)}
 \nomenclature[D]{$\psi$}{Heading of the velocity, clockwise from North (rad)}
-\nomenclature[C]{$V_{\varepsilon}$}{Speed below which $\theta$ is held constant (m/s)}
+\nomenclature[C]{$V_{\varepsilon}$}{Relative speed below which the direction of the velocity counts as
+undefined and the rail direction is used (m/s)}
 \nomenclature[D]{$\hat{\bm{e}}_V$, $\hat{\bm{e}}_\theta$, $\hat{\bm{e}}_\psi$}{Unit vectors along
 the velocity, normal to it in the vertical plane, and horizontal across it}
 \nomenclature[D]{$\hat{\bm{e}}_{rx}$, $\hat{\bm{e}}_{ry}$, $\hat{\bm{e}}_{rz}$}{Rocket axes:

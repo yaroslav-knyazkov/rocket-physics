@@ -22,9 +22,7 @@ future work.
 `LinearBurnMass` is the registered-by-direct-construction `MassModel` the RHS consumes
 (`simulations/flight.py`), this helper is not.
 
-No `Implements:` label: `mass.tex` has no `\\label{eq:mass:cm}` on this equation yet (only the
-section label `\\label{model:mass:cm}`) as of this ticket -- confirmed via
-`tests/test_model_docs.py`. Adding that label is a `.tex` edit, out of this ticket's scope.
+Implements: eq:mass:cm
 """
 
 from __future__ import annotations

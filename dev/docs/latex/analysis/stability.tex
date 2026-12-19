@@ -5,8 +5,7 @@
 \label{sec:analysis:stability}
 
 \notsim{the stability analysis (frequency and damping) is not coded: it needs $x_m(t)$, $I_{yy}(t)$
-and the slope $C_{Z_\alpha}$ in one place. The static margin itself is coded on another branch
-(\S\ref{sec:backlog:progress}).}
+and the slope $C_{Z_\alpha}$ in one place. The static margin itself is coded as a metric.}
 
 A rocket is statically stable if the air turns the nose back into the flow after a disturbance. The
 moment equation answers this without a simulation.
@@ -19,8 +18,7 @@ moment equation answers this without a simulation.
     \mathit{SM}(t) = \frac{x_{\text{cp}} - x_m(t)}{d_{\text{ref}}} .
 \end{equation}
 %
-\notsim{coded on the stage 4 branch (a metric over arrays of $x_{\text{cp}}$ and $x_m$). It is not
-yet used by a run.}
+\notsim{coded as a metric over arrays of $x_{\text{cp}}$ and $x_m$. A run does not use it yet.}
 
 The distance from the centre of mass back to the centre of pressure, in body diameters. It comes
 from the definition of the centre of pressure

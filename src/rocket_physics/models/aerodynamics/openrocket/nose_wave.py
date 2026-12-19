@@ -59,6 +59,11 @@ are blended directly over this project's own `shape_parameter in [0, 1]` range (
 this project's own full-range parameter, since both ends map to the same two tables either way.
 """
 
+# Implements: eq:aero:nose-joint
+# Implements: eq:aero:nose-pressure
+# Implements: eq:aero:nose-ogive
+# Implements: eq:aero:nose-stoney
+
 from __future__ import annotations
 
 import math

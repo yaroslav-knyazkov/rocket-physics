@@ -32,8 +32,9 @@ direction:
 The force across the rail gives no motion, because the rail carries it
 (\S\ref{sec:systems-rail:friction}). When the travel $s$ along the rail reaches the rail length
 $L_{\text{rail}}$, the rocket is released and the free-flight model
-(\S\ref{sec:systems-flight:m1}) takes over. It starts with the speed $V$ at that moment, and with
-the rail's elevation and azimuth as $\theta$ and $\psi$. The release is permanent.
+(\S\ref{sec:systems-flight:m1}) takes over. It starts with the position and velocity of that
+moment. The code integrates the rail phase in the state $(s, V, m)$ and finds the release time
+inside the step, so the release does not depend on the step size. The release is permanent.
 
 The rocket also cannot fall below the pad. It rests there until the force along the rail is
 positive. With $s = 0$ at ignition,

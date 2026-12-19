@@ -100,7 +100,7 @@ def test_scenario_with_a_full_geometry_table_round_trips_through_json() -> None:
 def _own_flight(
     data: dict[str, Any], cx_of_mach: Any, *, sea_level_sound: bool = False
 ) -> dict[str, float]:
-    """Own d=2 reference: rail phase, then the free gravity turn; ISA troposphere, local Mach."""
+    """Own planar reference: rail phase, then the free gravity turn; ISA troposphere, local Mach."""
     motor, rocket, site = data["motor"], data["rocket"], data["site"]
     t_s, f_s = motor["thrust_curve"]["t"], motor["thrust_curve"]["F"]
     burn, prop = motor["burn_time"], motor["propellant_mass"]
@@ -184,17 +184,14 @@ def test_inclined_rail_flight_above_sea_level_matches_own_scipy(
     thrust: list[float], elevation: float, rail_el: float, crosses_mach_1: bool
 ) -> None:
     data, table = _table_scenario(thrust, elevation, rail_el)
-    result = run_flight_from_scenario(
-        Scenario.validate(data), _registry(), d=2, flight_duration_s=200.0
-    )
+    result = run_flight_from_scenario(Scenario.validate(data), _registry(), flight_duration_s=200.0)
     reference = _own_flight(data, lambda m: float(np.interp(m, table.mach, table.cx)))
 
     assert result.metrics["apogee"] == pytest.approx(reference["apogee"], abs=0.5)
     assert result.metrics["rail_exit_speed"] == pytest.approx(reference["exit_v"], abs=0.01)
     trajectory = result.trajectory
     top = int(np.argmax(trajectory.altitude[0]))
-    x = trajectory.y[0, top, trajectory.layout.slices["x"]][0]
-    assert x == pytest.approx(reference["x"], abs=1.5)
+    assert trajectory.downrange[0, top] == pytest.approx(reference["x"], abs=1.5)
     if crosses_mach_1:
         # speed of sound at 11 km is ~295 m/s: the flight is supersonic by the local value
         assert result.metrics["apogee"] > elevation + 2000.0
@@ -204,9 +201,7 @@ def test_local_speed_of_sound_matters_and_the_package_uses_it() -> None:
     """A reference with the sea-level speed of sound everywhere differs by metres; the package
     follows the local one."""
     data, table = _table_scenario(SUPERSONIC, 2000.0, 70.0)
-    result = run_flight_from_scenario(
-        Scenario.validate(data), _registry(), d=2, flight_duration_s=200.0
-    )
+    result = run_flight_from_scenario(Scenario.validate(data), _registry(), flight_duration_s=200.0)
     local = _own_flight(data, lambda m: float(np.interp(m, table.mach, table.cx)))["apogee"]
     wrong = _own_flight(
         data, lambda m: float(np.interp(m, table.mach, table.cx)), sea_level_sound=True
@@ -248,9 +243,7 @@ def _run_with(aero: dict[str, Any], atmosphere: dict[str, Any], registry: ModelR
     data = _demo()
     data["environment"]["atmosphere"] = atmosphere
     data["rocket"]["aero"] = aero
-    result = run_flight_from_scenario(
-        Scenario.validate(data), registry, d=1, flight_duration_s=30.0
-    )
+    result = run_flight_from_scenario(Scenario.validate(data), registry, flight_duration_s=30.0)
     return result.metrics["apogee"]
 
 

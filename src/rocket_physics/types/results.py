@@ -41,12 +41,36 @@ class Provenance:
 
 
 @dataclass(frozen=True)
+class Landing:
+    """Where and when a member came back to the ground. `north` and `east` are in the launch-site
+    axes, `ground_range` is the distance from the pad, `speed` the ground speed."""
+
+    time: float
+    north: float
+    east: float
+    ground_range: float
+    speed: float
+
+    def to_dict(self) -> dict[str, float]:
+        return {
+            "time": self.time,
+            "north": self.north,
+            "east": self.east,
+            "ground_range": self.ground_range,
+            "speed": self.speed,
+        }
+
+
+@dataclass(frozen=True)
 class SimulationResult:
     """`trajectory`, `events`, `metrics`, `config_echo`, `provenance` (§5.2).
 
     `metrics` is a plain `name -> value` mapping rather than a dedicated type: each metric is an
     individually testable pure function `Trajectory -> value` (RP-008's `metrics/flight.py`), not
     a 20 KB bundled struct (v1's `flight_stats.py` mistake).
+
+    `apogee_agl` (height above the pad) and `landings` are per member. A member that did not land
+    within the run has `None` in `landings`.
 
     `config_echo` is a plain JSON-safe mapping, not `config.Scenario`: `types/` (this module) does
     not depend on `config/` (§7's layer diagram has both at L0, siblings, not one importing the
@@ -57,6 +81,8 @@ class SimulationResult:
     metrics: Mapping[str, float]
     config_echo: Mapping[str, Any]
     provenance: Provenance
+    apogee_agl: tuple[float, ...] = ()
+    landings: tuple[Landing | None, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -65,6 +91,8 @@ class SimulationResult:
             "metrics": dict(self.metrics),
             "config_echo": dict(self.config_echo),
             "provenance": self.provenance.to_dict(),
+            "apogee_agl": list(self.apogee_agl),
+            "landings": [None if item is None else item.to_dict() for item in self.landings],
         }
 
 

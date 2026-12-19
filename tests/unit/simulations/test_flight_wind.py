@@ -13,7 +13,7 @@ import pytest
 from scipy.integrate import solve_ivp
 
 from rocket_physics.dynamics.frames import rail_direction_ned
-from rocket_physics.simulations.point_flight import run_point_flight
+from rocket_physics.simulations.flight import run_flight
 from rocket_physics.types.frames import LaunchFrame
 
 G = 9.80665
@@ -76,7 +76,7 @@ def _run(t_grid, *, elevation=60.0, azimuth=20.0, y0=None, rail_length=RAIL_L, *
     kwargs.setdefault("thrust", _thrust)
     kwargs.setdefault("drag", _drag)
     kwargs.setdefault("mass_flow_rate", _mdot)
-    return run_point_flight(
+    return run_flight(
         FRAME,
         y0,
         t_grid,

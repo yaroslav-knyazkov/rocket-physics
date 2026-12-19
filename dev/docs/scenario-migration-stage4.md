@@ -6,6 +6,7 @@
 - `rocket.geometry` теперь не свободный набор ключей, а типизированные таблицы: `nose`, `forward_tube`, `fins` (плюс необязательные). Старые ключи (`nose_length`, `body_length`, `fin_count`) больше не читаются.
 - В `[motor]` нужно добавить `propellant_station` (метры от кончика носа назад, не меньше 0).
 - Значения должны быть согласованы: `reference_diameter` = наибольший диаметр геометрии, `reference_area` = пи/4 * d^2, `length` = сумма длин компонентов; станция оперения лежит в пределах корпуса.
+- Версия схемы 2: полёт считается векторной моделью материальной точки. Файл с `schema_version = 1` отклоняется с подсказкой: поменять на 2, остальные поля те же и физика та же. Меняется только вид сохранённой траектории (`pos, vel, mass` вместо `x, y, h, V, theta, psi, mass`), параметра `d` больше нет.
 - Ниже полный рабочий пример; тест `tests/unit/config/test_migration_hints.py` загружает его и проверяет.
 - Сообщения об ошибках теперь подсказывают, что добавить, в каких единицах и от какой точки.
 
@@ -56,7 +57,7 @@ tube 1.6 m gives length 2.0 m.
 ```toml
 dynamics = "point"
 seed = 1
-schema_version = 1
+schema_version = 2
 
 [rocket]
 dry_mass = 8.0
@@ -132,6 +133,25 @@ name = "ideal"
 [integration]
 max_step = 0.01
 ```
+
+## Schema version 2: the flight is the vector point mass
+
+A scenario with `schema_version = 1` is refused. The error says what to do: **change it to
+`schema_version = 2`**. No other field changed and the physics is the same (the flight now
+integrates position and velocity as vectors in the launch-site axes; the V/theta form is gone).
+
+What does change for a caller:
+
+- A stored result has the trajectory columns `(pos, vel, mass)`, in North, East, Down from the
+  pad, instead of `(x, y, h, V, theta, psi, mass)`. Results saved with version 1 must be run again.
+  Use the accessors (`altitude`, `speed`, `downrange`, `flight_path_angle`, `heading`,
+  `position_site`, `velocity_site`) instead of raw columns.
+- The spatial dimension `d` no longer exists: the model is always 3D, and a vertical flight is a
+  rail at 90 degrees. `run_flight_from_scenario(..., d=...)` is gone.
+- `rail_length` must be finite and positive (`inf` is refused).
+- New in the result: `apogee_agl` (height above the pad, per member), `landings` (per member, `None`
+  if the member did not land), and `metrics["apogee_agl"]`. `metrics["apogee"]` is unchanged: height
+  above sea level.
 
 ## If validation still fails
 

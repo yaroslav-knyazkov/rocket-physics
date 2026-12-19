@@ -40,6 +40,8 @@ def test_list_models_returns_the_builtin_adapters() -> None:
         ("atmosphere", "constant"),
         ("atmosphere", "isa"),
         ("wind", "zero"),
+        ("wind", "uniform"),
+        ("wind", "profile"),
         ("thrust", "constant"),
         ("gravity_magnitude", "constant"),
         ("gravity_magnitude", "inverse-square"),

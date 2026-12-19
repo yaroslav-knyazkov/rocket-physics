@@ -84,6 +84,8 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
         InverseSquareGravityMagnitudeConfig,
     )
     from rocket_physics.models.thrust.constant import ConstantThrust, ConstantThrustConfig
+    from rocket_physics.models.wind.profile import ProfileWind, ProfileWindConfig
+    from rocket_physics.models.wind.uniform import UniformWind, UniformWindConfig
     from rocket_physics.models.wind.zero import ZeroWind, ZeroWindConfig
 
     registry.register(
@@ -114,6 +116,26 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
             docs_label="model:wind",
             config_model=ZeroWindConfig,
             factory=ZeroWind,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="wind",
+            name="uniform",
+            title="Constant wind",
+            docs_label="model:wind",
+            config_model=UniformWindConfig,
+            factory=UniformWind,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="wind",
+            name="profile",
+            title="Wind from a table of heights",
+            docs_label="model:wind",
+            config_model=ProfileWindConfig,
+            factory=ProfileWind,
         )
     )
     registry.register(
