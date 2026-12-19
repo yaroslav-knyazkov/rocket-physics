@@ -53,6 +53,13 @@
   "decisions": [
     {
       "date": "2026-12-19",
+      "topic": "Final QA of wt/vector-core passed, 7 minors fixed; merge to main waits for the user",
+      "choice": "Final QA: PASS, 0 blocker/major, 7 minor (dev/docs/qa-report-final-integration.md on the branch). All 7 fixed in 0b56be9; developer full run 977 passed, 6 skipped (no OpenRocket MATLAB numbers); orchestrator diff review and 128 affected tests pass; fix round has no separate QA. Independent scipy with wind: apogee within 0.06 m, landing within 0.08 m at dt 0.01. Timing, demo flight 120 s, quiet machine: main 4.4 s, branch 5.5 s, first run in a process 9.3-9.8 s (cause not investigated). merge-tree main + wt/vector-core: no conflicts. Merge breaks fx27_pro54_flight.toml (schema v2, needs real nose/tube/fin geometry).",
+      "author": "orchestrator",
+      "user_approved": false
+    },
+    {
+      "date": "2026-12-19",
       "topic": "Everything integrated on wt/vector-core; vector model replaces the old one; wind added",
       "choice": "wt/vector-core (4602a2f, pushed) contains altitude-density + physics-models + stage4-aero + latex-update (with eci-frames docs) + EF-2..EF-6. QA of EF-2..EF-4: PASS. EF-5: api.run_simulation('flight') runs the vector point mass, old (d,h,V,theta) model deleted, scenario schema version 2 (v1 refused with a hint), results carry apogee_agl and landings. EF-6: wind models uniform and profile (height table), direction = where the wind blows FROM. Orchestrator check: diff read, 209 affected tests pass, ruff clean. Final QA of the whole branch started (also covers the stage 4 fix round 8cb322b and the unreviewed LaTeX component build-up section). Merging wt/vector-core alone brings in everything; NOT merged, waits for the user's yes. Vector model is slower than the old one (about 1.5-2x).",
       "author": "orchestrator",
