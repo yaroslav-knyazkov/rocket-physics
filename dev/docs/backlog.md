@@ -1,0 +1,90 @@
+# Backlog
+
+Ideas and to-dos that are not planned into a stage yet. LaTeX writing to-dos live in
+`dev/docs/latex/rewrite-pending.md`.
+
+## Implement what the report already describes (added 2026-12-19, user request)
+
+**Goal (user).** Code as much of the LaTeX report as possible. The report will be restructured
+later; code that no longer matches it is then replaced. Keep the code organized and readable.
+
+**How to work**
+- One topic per branch step, tests first, QA before the next one builds on it.
+- Plain, readable code: one idea per function, names from the report, short comments that say why.
+- A model counts as done only when a run can select it, not when a file exists.
+- If the context fills up or the code quality drops: stop and ask the user to compact.
+
+Status comes from the audit on `wt/model-audit` (2026-12-09) and the stage 4 branch. Check each
+item against the code before starting it.
+
+### A. Main line, in this order
+
+1. Vertical descent fix (90 degree launch), together with the rail phase.
+2. Air density at the rocket's altitude (EF-1); let a run select the ISA atmosphere and the
+   measured sounding, which exist but are not registered.
+3. Stage 4 aerodynamics: RP-028, RP-030, RP-031, RP-033.
+4. Vector form of the point mass, `m a = sum F`, shared 3D core (EF-2 to EF-5).
+5. Wind: constant wind, then change with height (EF-6).
+
+### B. Ready to code, no open question
+
+- [ ] Thrust corrected for ambient pressure: coded, not used by any run.
+- [ ] Propellant use that follows the thrust curve: coded, not used by any run.
+- [ ] Centre of mass over time: on the stage 4 branch, not merged.
+- [ ] Moment of inertia over time: pitch value, full tensor, and grain inertia.
+- [ ] Static margin history, then the static stability analysis.
+- [ ] Gravity that weakens with height, with its matching direction; then the J2 correction.
+- [ ] Stop at the ground, and the basic descent events (apogee, impact).
+- [ ] Simplified parachute descent, with a given drag coefficient and area.
+- [ ] Rail friction and reaction force ("Expanded" in the rail section).
+
+### C. Needs the vector form first
+
+- [ ] 3DOF pitch-plane model: attitude, lift, aerodynamic moment, pitch damping.
+- [ ] 6DOF model: quaternion attitude, full inertia, roll.
+- [ ] Angles of attack from attitude and wind; thrust misalignment and thrust noise.
+- [ ] Earth's rotation and the ECI frame (EF-7 to EF-10; the user postponed this).
+
+### D. Needs a decision or data from the user
+
+- [ ] Wind profile near the ground: which terrain classes, and up to which height.
+- [ ] Measured or forecast wind and atmosphere: which data source.
+- [ ] Aerodynamic tables over Mach and incidence: which source.
+- [ ] Parachute opening and drag data; parachute as a second body.
+- [ ] Monte Carlo dispersion: the list of inputs, each with a distribution and a source.
+- [ ] Controller: air brakes for apogee, or steering.
+- [ ] Sensors and actuation: the report has only placeholders.
+
+### E. Not planned
+
+- Gridded gravity field (EGM2008): the report itself declines it.
+- Space flight, liquid and hybrid propellant: the report only reserves the names.
+
+**Also needed in the report.** Its own to-do section must list everything above that is still open,
+plus the existing `\restodo` and `\notsim` markers, so the reader sees in one place what is missing.
+The audit found several `\notsim` markers that are out of date (linearized aerodynamics, Barrowman,
+speed of sound, humidity).
+
+## Consistent, readable console output (added 2026-12-19, user request)
+
+**Goal.** One place defines what simulation output looks like and what it contains, so every run
+looks good and also gives the data out.
+
+**What the user asked for**
+- A file that defines the layout and the content of the console output.
+- Two levels: a summary, and more detailed information on request.
+- Plain functions, no CLI. Examples from the user: `flight.info_all`, `flight.info_aero`
+  "or something like this" (names not final).
+
+**To settle when this is designed**
+- Sections beyond `all` and `aero`: e.g. summary, launch/rail, motor, trajectory, landing, model
+  selection.
+- Return the data as well as print it, so the same numbers can be used in scripts.
+- Placement. The core must not print (rule I1 in `architecture-stage1.md`), and L0-L4 must not
+  import `rocket_physics.presentation`, which is the layer reserved for human-readable output.
+  `flight.info_aero()` therefore needs a small wrapper around `SimulationResult` in that layer (or
+  in the consumer project), not methods on `SimulationResult` itself.
+- `info_aero` needs data the result does not carry today: drag, Mach and coefficient histories are
+  not stored in the trajectory.
+- Replaces the hand-written reports in `cles-fx27/simulation-3` (`fx27_pro54_flight.py`,
+  `__init__.py`).
