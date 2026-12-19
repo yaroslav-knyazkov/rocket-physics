@@ -4,6 +4,45 @@ Running log of items deliberately left open during the prose-trimming rewrite pa
 `dev/docs/latex/`. Collected here for a final cross-file "does everything still hold
 together" pass once all sections are done. Not a report — short entries only.
 
+## TODO (added 2026-12-19, user request) — reference frames: ECI + launch-site NED
+
+Blocked on: approval of the design in `dev/docs/architecture-eci-frames.md`. Write from the
+approved design, not from this list.
+
+- [ ] Frame definitions and transforms: ECI (integration), NED0 (launch site at ignition, frozen
+  in ECI), NED(t) (launch site now, rotating with Earth). Flat Earth is the non-rotating,
+  constant-gravity case. Likely home: `appendix/conventions.tex`.
+- [ ] Equations of motion in ECI without Coriolis/centrifugal terms; initial velocity
+  `Omega x r_0`; air-relative velocity `v - Omega x r - wind` for drag and pointing
+  (`systems/flight.tex`).
+- [ ] Rework `systems/noninertial.tex`: it currently presents the fictitious-force correction to a
+  ground frame treated as inertial. Show that it is equivalent to the ECI formulation, or keep it
+  only as a check.
+- [ ] `models/gravity.tex`: ECI needs pure gravitation; 9.80665 already includes the centrifugal
+  part.
+- [ ] `systems/rail.tex`: the rail is Earth-fixed, so it moves in ECI during launch.
+
+## TODO (added 2026-12-19, user request) — projection from 3D to 2D
+
+Purpose: a later 2D point-mass controller fed by 3D states. Nothing here is coded.
+
+- [ ] **States.** Project onto the vertical plane containing the current velocity, from
+  launch-site NED: `V_h = sqrt(v_N^2 + v_E^2)`, `V = sqrt(V_h^2 + v_up^2)`,
+  `theta = atan2(v_up, V_h)`, `psi = atan2(v_E, v_N)`. `V`, `theta`, `h` are exact; heading is
+  dropped. State why the launch plane is not used (it loses crossrange speed), and that `psi` is
+  undefined in vertical flight.
+- [ ] **Incidence.** With air-relative body velocity `(u, v, w)`: total angle of attack
+  `alpha_t = atan2(sqrt(v^2 + w^2), u)`, flow roll angle `phi = atan2(v, w)`. Relate both to the
+  existing `alpha_z`, `alpha_y` (`models/aerodynamics.tex`).
+- [ ] **Coefficients, 2D to 3D.** `C_X(M, alpha_t)`, `C_Z = C_N cos(phi)`, `C_Y = C_N sin(phi)`;
+  the moment splits the same way, roll moment zero. Derive the yaw-moment sign from the report's
+  axes; it is not settled here. Inverse: `C_N = sqrt(C_Y^2 + C_Z^2)`.
+- [ ] **Validity.** Three or more identical, evenly spaced fins at small incidence. Not valid for
+  large incidence, canted fins or asymmetric parts (e.g. a single air brake).
+- [ ] **Drag seen by a zero-incidence point mass.** `C_D = C_X cos(alpha_t) + C_N sin(alpha_t)`;
+  neglecting the second term underestimates drag and overpredicts apogee. Use air-relative, not
+  ground, velocity.
+
 ## `sec:systems-flight:forces` (systems/flight.tex, "Force and moment assembly")
 
 - **Deferred #1 — possible aero-moment double count.** The new equation decomposes the
