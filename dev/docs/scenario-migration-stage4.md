@@ -8,6 +8,7 @@
 - Значения должны быть согласованы: `reference_diameter` = наибольший диаметр геометрии, `reference_area` = пи/4 * d^2, `length` = сумма длин компонентов; станция оперения лежит в пределах корпуса.
 - Версия схемы 2: полёт считается векторной моделью материальной точки. Файл с `schema_version = 1` отклоняется с подсказкой: поменять на 2, остальные поля те же и физика та же. Меняется только вид сохранённой траектории (`pos, vel, mass` вместо `x, y, h, V, theta, psi, mass`), параметра `d` больше нет.
 - Ниже полный рабочий пример; тест `tests/unit/config/test_migration_hints.py` загружает его и проверяет.
+- Старую строку `geometry = {...}` нужно удалить (иначе ошибка TOML); правило оперения: `fins.station + fins.root_chord <= total_length`.
 - Сообщения об ошибках теперь подсказывают, что добавить, в каких единицах и от какой точки.
 
 ## What changed
@@ -16,7 +17,11 @@ A scenario that validated on `main` will fail on this branch for two reasons.
 
 1. **Geometry is typed.** `rocket.geometry` used to be a free-form table such as
    `geometry = { nose_length = 0.5, body_length = 1.5, fin_count = 4 }`. Those keys are
-   **no longer used**. Geometry is now made of named tables, and the drag build-up reads them.
+   **no longer used**, and the old `geometry = { ... }` line must be **deleted** from the file: if it
+stays next to `[rocket.geometry.nose]`, the file is not valid TOML ("Cannot declare ... twice").
+Geometry is now made of named tables. The drag build-up reads them; with a `linearized` or
+`tabulated` aero model nothing reads them except the consistency checks below, so approximate
+values are fine there.
 2. **`motor.propellant_station` is required.** It is where the propellant sits along the
    rocket.
 
@@ -44,7 +49,7 @@ do not, the error names the value to use.
 - `rocket.reference_diameter` equals the largest diameter in the geometry.
 - `rocket.reference_area` equals pi/4 times that diameter squared.
 - `rocket.length` equals the sum of the component lengths (`geometry.total_length`).
-- `fins.station` lies on the body: `0 <= station <= total_length`.
+- The fins fit on the body: `fins.station + fins.root_chord <= total_length`.
 
 A list parameter in a model selection (for example the Mach table of the `tabulated` aero
 model) must hold plain finite numbers: no `true`/`false`, no quoted numbers, no NaN or inf.

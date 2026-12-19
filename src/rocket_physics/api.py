@@ -35,6 +35,7 @@ from rocket_physics.simulations.registry import (
     SimulationRegistry,
     register_builtin_simulations,
 )
+from rocket_physics.simulations.scenario_models import check_model_parameters
 from rocket_physics.types.results import SimulationResult
 
 _model_registry: ModelRegistry | None = None
@@ -74,11 +75,15 @@ def list_optimizations() -> list[Any]:
 
 
 def validate(config: Mapping[str, Any] | Scenario) -> Scenario:
-    """Validate `config` into a `Scenario`, raising `ConfigError` on failure (§6.2). Passing an
-    already-validated `Scenario` returns it unchanged."""
+    """Validate `config` into a `Scenario`, raising `ConfigError` on failure (§6.2). The parameters
+    of every selected model are checked against that model too. Passing an already-validated
+    `Scenario` checks the model parameters and returns it unchanged."""
     if isinstance(config, Scenario):
-        return config
-    return Scenario.validate(config)  # type: ignore[return-value]  # see config/_base.py
+        scenario = config
+    else:
+        scenario = Scenario.validate(config)  # type: ignore[assignment]  # see config/_base.py
+    check_model_parameters(scenario, _get_model_registry())
+    return scenario
 
 
 def run_simulation(

@@ -8,18 +8,22 @@ Implements: eq:wind:profile
 
 from __future__ import annotations
 
+from typing import Annotated
+
 import numpy as np
 import pydantic
 
 from rocket_physics.models.wind.uniform import wind_vector
 
+_FiniteFloat = Annotated[float, pydantic.Field(allow_inf_nan=False)]
+
 
 class ProfileWindConfig(pydantic.BaseModel):
     model_config = pydantic.ConfigDict(extra="forbid")
 
-    heights_m: list[float]
-    speeds_m_s: list[float]
-    directions_from_deg: list[float]
+    heights_m: list[_FiniteFloat]
+    speeds_m_s: list[_FiniteFloat]
+    directions_from_deg: list[_FiniteFloat]
 
     @pydantic.model_validator(mode="after")
     def _a_table_of_equal_lists_with_rising_heights(self) -> ProfileWindConfig:

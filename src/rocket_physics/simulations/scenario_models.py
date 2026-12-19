@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+import pydantic
 
 from rocket_physics.config.motor import ThrustCurveSpec
 from rocket_physics.config.scenario import Scenario
@@ -23,7 +24,7 @@ from rocket_physics.config.selection import ModelSelection
 from rocket_physics.dynamics.forces import drag_force
 from rocket_physics.dynamics.surroundings import AirVelocity
 from rocket_physics.dynamics.translational import DragFn, ModelOutput
-from rocket_physics.errors import ModelError
+from rocket_physics.errors import ConfigError, ModelError
 from rocket_physics.models.gravity.composite import CompositeGravity
 from rocket_physics.models.mass.linear_burn import LinearBurnMass, LinearBurnMassConfig
 from rocket_physics.models.protocols import (
@@ -35,7 +36,9 @@ from rocket_physics.models.protocols import (
 )
 from rocket_physics.models.registry import ModelRegistry
 
-_PROBE_MACH_NUMBERS = (0.3, 0.9, 1.1, 2.0)
+# For an aero model that cannot say whether it depends on Mach: Mach 0 (the value used when there
+# is no speed of sound), a fine grid up to 6, and a few high values.
+_PROBE_MACH_NUMBERS = np.concatenate([np.linspace(0.0, 6.0, 1201), [10.0, 20.0]])
 
 
 @dataclass(frozen=True)
@@ -51,11 +54,11 @@ class ScenarioModels:
 def resolve_scenario_models(scenario: Scenario, registry: ModelRegistry) -> ScenarioModels:
     """One registry lookup per family (gravity as magnitude plus direction)."""
     environment = scenario.environment
-    magnitude = _build(registry, "gravity_magnitude", environment.gravity.magnitude)
-    direction = _build(registry, "gravity_direction", environment.gravity.direction)
-    atmosphere = _build(registry, "atmosphere", environment.atmosphere)
-    aero = _build(registry, "aerodynamics", scenario.rocket.aero)
-    wind = _build(registry, "wind", environment.wind)
+    built = [
+        _build(registry, family, selection, where)
+        for family, where, selection in _selections(scenario)
+    ]
+    magnitude, direction, atmosphere, aero, wind = built
     _require_speed_of_sound_if_aero_needs_mach(atmosphere, aero, scenario.site.elevation)
     return ScenarioModels(
         gravity=CompositeGravity(magnitude, direction),
@@ -78,13 +81,58 @@ def resolve_scenario_models(scenario: Scenario, registry: ModelRegistry) -> Scen
     )
 
 
-def _build(registry: ModelRegistry, family: str, selection: ModelSelection) -> Any:
+def _model_config(
+    registry: ModelRegistry, family: str, selection: ModelSelection, where: str
+) -> Any:
     entry = registry.get(family, selection.name)
-    return entry.factory(entry.config_model(**selection.params))
+    try:
+        return entry.config_model(**selection.params)
+    except pydantic.ValidationError as exc:
+        raise ConfigError(
+            f"{where} = {selection.name!r}: the parameters are not valid for this model\n{exc}"
+        ) from exc
+
+
+def _build(registry: ModelRegistry, family: str, selection: ModelSelection, where: str) -> Any:
+    return registry.get(family, selection.name).factory(
+        _model_config(registry, family, selection, where)
+    )
+
+
+def check_model_parameters(scenario: Scenario, registry: ModelRegistry) -> None:
+    """Raise `ConfigError` if the parameters of any selected model do not fit that model, so
+    `api.validate` finds them before a run."""
+    for family, where, selection in _selections(scenario):
+        _model_config(registry, family, selection, where)
+
+
+def _selections(scenario: Scenario) -> list[tuple[str, str, ModelSelection]]:
+    environment = scenario.environment
+    return [
+        ("gravity_magnitude", "environment.gravity.magnitude", environment.gravity.magnitude),
+        ("gravity_direction", "environment.gravity.direction", environment.gravity.direction),
+        ("atmosphere", "environment.atmosphere", environment.atmosphere),
+        ("aerodynamics", "rocket.aero", scenario.rocket.aero),
+        ("wind", "environment.wind", environment.wind),
+    ]
 
 
 def air_velocity_from_wind(wind: WindModel) -> AirVelocity:
-    """The wind is a function of the height above the pad (`-Down`, the pad is the origin)."""
+    """The wind is a function of the height above the pad (`-Down`, the pad is the origin).
+    The model is asked once here, so a wind that does not return a North, East, Down vector per
+    height is refused before the run."""
+    heights = np.array([0.0, 1.0])
+    try:
+        shape = np.shape(wind.velocity(heights, np.asarray(0.0)))
+    except Exception as exc:  # a custom model may raise anything
+        raise ModelError(
+            f"could not evaluate the wind model ({type(exc).__name__}: {exc})"
+        ) from exc
+    if shape != (2, 3):
+        raise ModelError(
+            f"the wind model must return one (North, East, Down) vector per height: expected "
+            f"shape (2, 3) for 2 heights, got {shape}"
+        )
     return lambda t, pos: wind.velocity(-pos[..., 2], np.asarray(t))
 
 
@@ -132,11 +180,25 @@ def _require_speed_of_sound_if_aero_needs_mach(
     atmosphere: AtmosphereModel, aero: AeroModel, altitude: float
 ) -> None:
     """Fail before the run, not with a wrong drag halfway through it: an aero model whose drag
-    depends on Mach needs an atmosphere that supplies a speed of sound. Probed by asking for the
-    drag at zero angle of attack at a few finite Mach numbers; a flat table does not need Mach."""
+    depends on Mach needs an atmosphere that supplies a speed of sound. A model that knows its own
+    answer (`drag_depends_on_mach`, as a table does) is believed; any other is probed with the
+    drag at zero angle of attack on a fine grid of Mach numbers from 0. A flat drag needs no
+    Mach."""
     if atmosphere.state(np.array([altitude])).speed_of_sound is not None:
         return
-    probe = FlowState(mach=np.array(_PROBE_MACH_NUMBERS), angle_of_attack=np.zeros(4))
+    needs_mach = getattr(aero, "drag_depends_on_mach", None)
+    if needs_mach is None:
+        needs_mach = _drag_varies_over_probe_grid(aero)
+    if needs_mach:
+        raise ModelError(
+            "the selected aerodynamics model depends on Mach number, but the selected "
+            "atmosphere gives no speed of sound; choose an atmosphere that does (e.g. 'isa')."
+        )
+
+
+def _drag_varies_over_probe_grid(aero: AeroModel) -> bool:
+    count = len(_PROBE_MACH_NUMBERS)
+    probe = FlowState(mach=_PROBE_MACH_NUMBERS, angle_of_attack=np.zeros(count))
     try:
         drag = np.asarray(aero.coefficients(probe, ControlState(values={})).drag, dtype=float)
     except Exception as exc:  # a custom model may raise anything
@@ -144,13 +206,9 @@ def _require_speed_of_sound_if_aero_needs_mach(
             f"could not evaluate the aerodynamics model to check whether it needs Mach number "
             f"({type(exc).__name__}: {exc})"
         ) from exc
-    if drag.shape != (4,) or not np.all(np.isfinite(drag)):
+    if drag.shape != (count,) or not np.all(np.isfinite(drag)):
         raise ModelError(
             "the aerodynamics model's drag is not finite (or not one value per Mach number) "
-            f"at Mach numbers {_PROBE_MACH_NUMBERS}"
+            "at the Mach numbers 0 to 20 used to check whether it needs Mach number"
         )
-    if not np.allclose(drag, drag[0], rtol=1e-12, atol=0.0):
-        raise ModelError(
-            "the selected aerodynamics model depends on Mach number, but the selected "
-            "atmosphere gives no speed of sound; choose an atmosphere that does (e.g. 'isa')."
-        )
+    return not np.allclose(drag, drag[0], rtol=1e-12, atol=0.0)

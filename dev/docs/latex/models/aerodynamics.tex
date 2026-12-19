@@ -130,10 +130,14 @@ through the scenario (\S\ref{model:aerodynamics:cfd}), it does not call the buil
     \item \emph{Left out by the method.} Interference drag between fins and body and the vortex drag
           of the fin tips. The thesis calls both small. They are not added back.
     \item \emph{Burning or coasting.} The base drag is smaller while the motor burns. The
-          coefficient is a function of Mach number and of this switch.
+          coefficient is a function of Mach number and of this switch. A flight reads one table of
+          Mach number only, so a run cannot change from the burning to the coasting base drag
+          during the flight.
     \item \emph{Transonic drag of the nose.} Above $\mathit{Ma} = 1.3$ the cone has a closed form.
           Between $\mathit{Ma} = 1$ and $1.3$ and below $\mathit{Ma} = 1$ it is an interpolation fitted
-          to it. The other nose shapes rely on measured tables, and only on those.
+          to it. The other nose shapes rely mostly on measured tables. Two shapes reuse the cone or
+          the flat face in their limit: the power-law nose with $n = 1$ is the cone and with
+          $n = 0$ it is a flat face, and the parabolic nose with $k = 0$ is the cone.
     \item \emph{Shoulders at supersonic speed.} The drag of a shoulder is taken from the nose cone. The
           thesis calls this doubtful above Mach~1. The code returns a warning flag and still gives a
           number.
@@ -241,10 +245,13 @@ $\mathit{Ma} = 1$ is sharp. Last, the conversion to $S_{\text{ref}}$:
     f_B = \frac{L_{\text{body}}}{d_{\text{ref}}} .
 \end{equation}
 
-Equation (3.85). $A_{\text{wet,b}}$ is the wetted area of the body. $A_{\text{wet,f}}$ is that of
+Equation (3.85). $A_{\text{wet,b}}$ is the wetted area of the body. The code takes the nose of any
+shape as a cone with the same length and base, so this area is an approximation.
+$A_{\text{wet,f}}$ is that of
 the fins, with both sides of every fin counted, $n_f (c_r + c_t)\, s_f$. The first bracket allows
 for the curve of the body. The second allows for the thickness $t_f$ of the fins, with
-$\bar{c} = (c_r + c_t)/2$ the mean chord. It is the reason why the thickness of the fins is not a
+$\bar{c} = (c_r + c_t)/2$ the mean chord (the plain average of the root and tip chords, not the
+mean aerodynamic chord). It is the reason why the thickness of the fins is not a
 separate term below.
 
 \paragraph{Blunt face.} Several terms below start from the drag of a flat face in the flow. Let

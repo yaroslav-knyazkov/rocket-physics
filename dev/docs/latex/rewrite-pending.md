@@ -127,7 +127,8 @@ The section below is kept for the record; all three labels are handled.
 - `eq:flight:m2` — bare `\notsim{not coded}` added after its equation, plus a **fix to the
   checker itself** (below) so that `\notsim` counts as an exemption at all.
 - `eq:flight:newton`, `eq:flight:m1` — `Implements:` docstring lines added in
-  `src/rocket_physics/dynamics/rhs_point.py` (ll. 4-5) by a developer in parallel. Deliberately
+  `src/rocket_physics/dynamics/translational.py` (ll. 4-5; the old `rhs_point.py` was replaced by
+  the vector point-mass model, `eq:flight:m1` by `eq:flight:m1-vector`) by a developer in parallel. Deliberately
   *not* marked `\notsim`: they are coded, and `preamble.tex` forbids a marker that misstates
   implementation status in either direction.
 - `eq:flight:m3` — still exempt via its own `\simtodo{}` (differential check).
@@ -174,9 +175,9 @@ blocks removed the markers, so the three labels are now unmarked and uncited.
 Not fixed here: every available fix is a decision the user has not made. Options:
 
 1. Add `Implements: eq:flight:newton` / `Implements: eq:flight:m1` docstring lines in
-   `src/rocket_physics/dynamics/rhs_point.py` (it cites §5.4.1 of the architecture spec, not
+   `src/rocket_physics/dynamics/translational.py` (then `rhs_point.py`, since deleted; it cited §5.4.1 of the architecture spec, not
    the equations). This is the fix the deleted M1 comment itself called "one line in
-   `rhs_point.py`", and it is accurate: M1 and the translational law *are* what every run
+   `rhs_point.py`" (now `translational.py`), and it is accurate: M1 and the translational law *are* what every run
    integrates. Leaves `eq:flight:m2` still failing (genuinely not coded) — needs option 2 or 3
    for that one.
 2. Re-add a `\notsim{}`/`\simtodo{}` marker to M2 (and to `newton`/`m1`), which is what the

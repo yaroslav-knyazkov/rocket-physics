@@ -94,3 +94,26 @@ FX27-like case (parameters of `test_flight.py`, 84 degrees, azimuth 133, 0.01 s)
 0 m/s: apogee 3388.48 m AGL, landing 54.215 s at N -769.76, E 825.47 m; 5 m/s: apogee 3321.36 m AGL,
 landing 53.643 s at N -744.93, E 1428.62 m. Run time 2.0 s for 58 s of flight.
 Demo scenario, 5 m/s from the East (rail points East): landing east 96.57 m (calm 28.31 m), 6.679 s.
+
+## QA final fixes
+
+Fixes of QA-D1..D7 (`dev/docs/qa-report-final-integration.md`); tests in
+`tests/unit/test_qa_final_integration.py`.
+
+- D1: `ProfileWindConfig` columns are finite floats (`allow_inf_nan=False`).
+- D2: the Mach check no longer samples four points. `TabulatedAero.drag_depends_on_mach` says it
+  exactly (some `cx` node differs). A model without that attribute is probed on 1201 Mach numbers
+  from 0 to 6 plus 10 and 20; Mach 0 is in the grid because that is what a flight without a speed
+  of sound uses. Remaining limit: for a custom model the probe is a grid, so a bump narrower than
+  0.005 in Mach could still pass; such a model should define `drag_depends_on_mach`. The attribute
+  is optional and not part of the `AeroModel` protocol.
+- D3: `api.validate` now builds each selected model's config through the registry
+  (`scenario_models.check_model_parameters`) and raises `ConfigError` naming the scenario path
+  (for example `environment.wind`). `api.py` already owns the registry, so layering is untouched
+  (`config/` still does not see it). The same conversion is used when a run builds the models, so
+  `run_simulation` gives the same error. Remaining: validate now also needs the model names to be
+  registered (it did not before); errors raised inside a model constructor (after its config
+  passed) are not converted.
+- D4, D5, D6: doc and comment corrections only (migration guide, stale module names, aerodynamics.tex).
+- D7: `WindModel.velocity(height, t)`; `air_velocity_from_wind` asks the model once for two heights
+  and raises `ModelError` unless the answer has shape `(2, 3)`, before any integration.

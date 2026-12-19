@@ -118,9 +118,10 @@ class MassModel(Protocol):
 @runtime_checkable
 class WindModel(Protocol):
     """`velocity(height, t)` is the velocity of the air over the ground, `(..., 3)` in North, East,
-    Down, at `height` above the ground. It reaches the forces only through `Surroundings`."""
+    Down, at `height` above the ground (the launch pad, not sea level). The result has the shape of
+    `height` plus a last axis of 3. It reaches the forces only through `Surroundings`."""
 
-    def velocity(self, altitude: np.ndarray, t: np.ndarray) -> np.ndarray: ...
+    def velocity(self, height: np.ndarray, t: np.ndarray) -> np.ndarray: ...
 
 
 @runtime_checkable

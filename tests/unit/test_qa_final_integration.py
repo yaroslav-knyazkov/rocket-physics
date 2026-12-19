@@ -1,9 +1,8 @@
 """QA of the integrated branch (final integration): checks the deleted RHS-level tests used to make
 (hold-down, drag sign on the rail), mixed landings, the wind sign convention and table edges.
 
-Two tests are `xfail(strict=True)`: they pin defects filed in
-`dev/docs/qa-report-final-integration.md` (QA-D1, QA-D2). When a defect is fixed the strict xfail
-turns into a failure: remove the mark then.
+The last sections pin the fixes of the defects QA-D1, D2, D3 and D7 filed in
+`dev/docs/qa-report-final-integration.md`.
 """
 
 from __future__ import annotations
@@ -23,10 +22,17 @@ from rocket_physics.dynamics.frames import rail_direction_ned
 from rocket_physics.dynamics.rail import make_rail_rhs
 from rocket_physics.dynamics.surroundings import Surroundings
 from rocket_physics.dynamics.translational import ForceSources
-from rocket_physics.errors import ConfigError
+from rocket_physics.errors import ConfigError, ModelError
+from rocket_physics.models.aerodynamics.tabulated import TabulatedAero, TabulatedAeroConfig
+from rocket_physics.models.atmosphere.constant import ConstantAtmosphere, ConstantAtmosphereConfig
+from rocket_physics.models.protocols import AeroCoefficients
 from rocket_physics.models.wind.profile import ProfileWind, ProfileWindConfig
 from rocket_physics.models.wind.uniform import UniformWind, UniformWindConfig
 from rocket_physics.simulations.flight import run_flight
+from rocket_physics.simulations.scenario_models import (
+    _require_speed_of_sound_if_aero_needs_mach,
+    air_velocity_from_wind,
+)
 from rocket_physics.types.frames import LaunchFrame
 
 G = 9.80665
@@ -154,28 +160,145 @@ def test_a_profile_table_with_nan_or_inf_in_any_column_is_refused_at_validation(
         api.validate(config)
 
 
-@pytest.mark.xfail(strict=True, reason="QA-D1: the wind config itself does not refuse NaN/inf")
-def test_the_profile_wind_config_refuses_nan_and_inf_itself() -> None:
+@pytest.mark.parametrize("column", ["heights_m", "speeds_m_s", "directions_from_deg"])
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_the_profile_wind_config_refuses_nan_and_inf_itself(column: str, bad: float) -> None:
+    table = {
+        "heights_m": [0.0, 100.0],
+        "speeds_m_s": [1.0, 2.0],
+        "directions_from_deg": [0.0, 90.0],
+    }
+    table[column] = [table[column][0], bad]
     with pytest.raises(ValueError):
-        ProfileWindConfig(
-            heights_m=[0.0, 100.0],
-            speeds_m_s=[1.0, float("nan")],
-            directions_from_deg=[0.0, 90.0],
-        )
+        ProfileWindConfig(**table)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="QA-D2: the Mach-dependence probe misses a drag bump between its samples"
-)
-def test_a_mach_dependent_table_is_refused_with_an_atmosphere_that_has_no_speed_of_sound() -> None:
+def _flight_with_constant_atmosphere(mach: list[float], cx: list[float]) -> None:
     config = copy.deepcopy(_scenario())
     config["environment"]["atmosphere"] = {"name": "constant", "params": {"density_kg_m3": 1.2}}
-    config["rocket"]["aero"] = {
-        "name": "tabulated",
-        "params": {
-            "mach": [0.0, 0.3, 0.9, 0.95, 1.05, 1.1, 4.0],
-            "cx": [0.5, 0.5, 0.5, 0.9, 0.9, 0.5, 0.5],  # a transonic bump: depends on Mach
-        },
-    }
+    config["rocket"]["aero"] = {"name": "tabulated", "params": {"mach": mach, "cx": cx}}
+    api.run_simulation("flight", config)
+
+
+@pytest.mark.parametrize(
+    ("mach", "cx"),
+    [
+        ([0.0, 0.3, 0.9, 0.95, 1.05, 1.1, 4.0], [0.5, 0.5, 0.5, 0.9, 0.9, 0.5, 0.5]),  # bump
+        ([0.0, 0.1, 0.3, 4.0], [0.9, 0.5, 0.5, 0.5]),  # variation below the lowest probe
+        ([0.0, 3.0, 3.1, 4.0], [0.5, 0.5, 0.5, 0.6]),  # variation above the probes
+    ],
+)
+def test_a_mach_dependent_table_is_refused_with_an_atmosphere_that_has_no_speed_of_sound(
+    mach: list[float], cx: list[float]
+) -> None:
     with pytest.raises(Exception, match="depends on Mach"):
+        _flight_with_constant_atmosphere(mach, cx)
+
+
+def test_a_flat_table_runs_with_an_atmosphere_that_has_no_speed_of_sound() -> None:
+    _flight_with_constant_atmosphere([0.0, 0.5, 4.0], [0.5, 0.5, 0.5])
+
+
+class _CustomAero:
+    """A user model: it does not say whether it depends on Mach, so it is probed."""
+
+    def __init__(self, drag_at_mach) -> None:
+        self._drag_at_mach = drag_at_mach
+
+    def coefficients(self, flow, controls) -> AeroCoefficients:
+        drag = self._drag_at_mach(np.asarray(flow.mach, dtype=float))
+        return AeroCoefficients(drag=drag, lift=np.zeros_like(drag))
+
+
+_NO_SOUND_SPEED = ConstantAtmosphere(ConstantAtmosphereConfig(density_kg_m3=1.2))
+
+
+def test_a_custom_model_with_a_narrow_drag_bump_is_refused_by_the_probe() -> None:
+    bump = _CustomAero(lambda m: 0.5 + 0.4 * ((m > 0.04) & (m < 0.06)))
+    with pytest.raises(ModelError, match="depends on Mach"):
+        _require_speed_of_sound_if_aero_needs_mach(_NO_SOUND_SPEED, bump, 0.0)
+    at_rest = _CustomAero(lambda m: 0.5 + 0.4 * (m == 0.0))
+    with pytest.raises(ModelError, match="depends on Mach"):
+        _require_speed_of_sound_if_aero_needs_mach(_NO_SOUND_SPEED, at_rest, 0.0)
+
+
+def test_a_custom_model_with_constant_drag_passes_the_probe() -> None:
+    _require_speed_of_sound_if_aero_needs_mach(
+        _NO_SOUND_SPEED, _CustomAero(lambda m: np.full_like(m, 0.45)), 0.0
+    )
+
+
+def test_a_tabulated_model_says_itself_whether_its_drag_depends_on_mach() -> None:
+    flat = TabulatedAero(TabulatedAeroConfig(mach=[0.0, 1.0], cx=[0.4, 0.4]))
+    varying = TabulatedAero(TabulatedAeroConfig(mach=[0.0, 1.0], cx=[0.4, 0.41]))
+    assert flat.drag_depends_on_mach is False
+    assert varying.drag_depends_on_mach is True
+
+
+# -- model parameter errors are ConfigError, before the run ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("wind", "word"),
+    [
+        (
+            {
+                "name": "profile",
+                "params": {
+                    "heights_m": [100.0, 0.0],
+                    "speeds_m_s": [1.0, 2.0],
+                    "directions_from_deg": [0.0, 90.0],
+                },
+            },
+            "increasing",
+        ),
+        (
+            {
+                "name": "profile",
+                "params": {
+                    "heights_m": [0.0],
+                    "speeds_m_s": [1.0, 2.0],
+                    "directions_from_deg": [0.0],
+                },
+            },
+            "same length",
+        ),
+        ({"name": "uniform", "params": {"speed_m_s": 3.0}}, "direction_from_deg"),
+    ],
+)
+def test_a_wrong_model_parameter_is_a_config_error_from_validate_and_names_the_model(
+    wind: dict, word: str
+) -> None:
+    config = copy.deepcopy(_scenario())
+    config["environment"]["wind"] = wind
+    with pytest.raises(ConfigError, match=word) as error:
+        api.validate(config)
+    assert "environment.wind" in str(error.value)
+    with pytest.raises(ConfigError):
         api.run_simulation("flight", config)
+
+
+# -- the wind model contract -----------------------------------------------------------------------
+
+
+def test_a_wind_model_returning_a_speed_instead_of_a_vector_is_refused_up_front() -> None:
+    class SpeedOnlyWind:
+        def velocity(self, height, t):
+            return np.full(np.shape(height), 3.0)
+
+    with pytest.raises(ModelError, match="shape"):
+        air_velocity_from_wind(SpeedOnlyWind())
+
+
+def test_a_wind_model_is_called_with_the_height_above_the_pad() -> None:
+    seen = []
+
+    class Recorder:
+        def velocity(self, height, t):
+            seen.append(np.asarray(height).copy())
+            return np.zeros((*np.shape(height), 3))
+
+    air = air_velocity_from_wind(Recorder())
+    seen.clear()
+    air(0.0, np.array([[10.0, 20.0, -150.0]]))  # Down is negative upward
+    np.testing.assert_allclose(seen[0], [150.0])
