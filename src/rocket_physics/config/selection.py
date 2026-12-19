@@ -11,9 +11,10 @@ type can enforce unconditionally while staying L0).
 
 from __future__ import annotations
 
-from typing import Literal
+import math
+from typing import Any, Literal
 
-from pydantic import ValidationInfo, model_validator
+from pydantic import ValidationInfo, field_validator, model_validator
 
 from rocket_physics.config._base import ConfigModel
 
@@ -28,6 +29,26 @@ class ModelSelection(ConfigModel):
     family: str
     name: str
     params: dict[str, float | int | str | bool | list[float]] = {}
+
+    @field_validator("params", mode="before")
+    @classmethod
+    def _list_params_hold_real_finite_numbers(cls, value: Any) -> Any:
+        """A list param is a numeric table column: pydantic's lax mode would turn `True` into
+        1.0 and `"2"` into 2.0, and NaN/inf cannot survive a JSON round trip, so reject all of
+        those up front instead of accepting a table that fails later or silently changes."""
+        if not isinstance(value, dict):
+            return value
+        for key, item in value.items():
+            if not isinstance(item, (list, tuple)):
+                continue
+            for entry in item:
+                is_number = isinstance(entry, (int, float)) and not isinstance(entry, bool)
+                if not is_number or not math.isfinite(entry):
+                    raise ValueError(
+                        f"params[{key!r}] must be a list of finite numbers (no booleans, "
+                        f"strings, NaN or inf); got {entry!r}"
+                    )
+        return value
 
     @model_validator(mode="after")
     def _check_known_name(self, info: ValidationInfo) -> ModelSelection:

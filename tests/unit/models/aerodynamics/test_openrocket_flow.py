@@ -7,7 +7,7 @@ Two constructors, two different seams:
 
 - `explicit()` is the fixture/oracle path -- no atmosphere adapter involved, so its tests are
   the ones that pin `reynolds`/`beta`'s own formulas against independently hand-computed values.
-- `from_atmosphere()` is the production path, exercised against `IsaTroposphere` (whose own
+- `from_atmosphere()` is the production path, exercised against `Isa` (whose own
   known-good reference values `test_atmosphere_isa.py` already established -- reused here, not
   re-derived) and against `ConstantAtmosphere` for the `ModelError` failure mode (§6.2: a
   density-only adapter must fail loudly, not silently produce `NaN`).
@@ -21,7 +21,7 @@ import pytest
 from rocket_physics.errors import ModelError
 from rocket_physics.models.aerodynamics.openrocket.flow import FlowReference
 from rocket_physics.models.atmosphere.constant import ConstantAtmosphere, ConstantAtmosphereConfig
-from rocket_physics.models.atmosphere.isa import IsaTroposphere, IsaTroposphereConfig
+from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 
 # -- explicit() -------------------------------------------------------------------------------
 
@@ -79,7 +79,7 @@ def test_beta_is_zero_exactly_at_mach_one() -> None:
 def test_from_atmosphere_fills_density_and_speed_of_sound_from_the_isa_adapter() -> None:
     # Sea-level ISA reference values, already established in test_atmosphere_isa.py:
     # T=288.15, rho=1.225000018124288, a=340.293988026089 -- reused here, not re-derived.
-    adapter = IsaTroposphere(IsaTroposphereConfig())
+    adapter = Isa(IsaConfig())
     flow = FlowReference.from_atmosphere(adapter, altitude=0.0, reference_length=2.5)
     assert flow.density == pytest.approx(1.225000018124288, rel=1e-9)
     assert flow.speed_of_sound == pytest.approx(340.293988026089, rel=1e-9)
@@ -90,7 +90,7 @@ def test_from_atmosphere_computes_viscosity_via_sutherlands_law_from_ambient_tem
     # mu(288.15) = 1.716e-5 * (288.15/273.15)^1.5 * (273.15+110.4)/(288.15+110.4), a standalone
     # calculation of the paper's own Sutherland formula -- independent of calling
     # models.atmosphere.viscosity.dynamic_viscosity directly.
-    adapter = IsaTroposphere(IsaTroposphereConfig())
+    adapter = Isa(IsaConfig())
     flow = FlowReference.from_atmosphere(adapter, altitude=0.0, reference_length=2.5)
     assert flow.dynamic_viscosity == pytest.approx(1.7892976260350732e-05, rel=1e-9)
 
@@ -99,7 +99,7 @@ def test_from_atmosphere_at_the_tropopause_boundary_matches_hand_computed_values
     # h=11000 m reference values, already established in test_atmosphere_isa.py: T=216.65,
     # rho=0.3639176481016034, a=295.0694935090715; mu(216.65) is this test's own standalone
     # Sutherland-law calculation.
-    adapter = IsaTroposphere(IsaTroposphereConfig())
+    adapter = Isa(IsaConfig())
     flow = FlowReference.from_atmosphere(adapter, altitude=11000.0, reference_length=2.5)
     assert flow.density == pytest.approx(0.3639176481016034, rel=1e-9)
     assert flow.speed_of_sound == pytest.approx(295.0694935090715, rel=1e-9)

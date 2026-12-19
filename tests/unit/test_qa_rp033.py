@@ -24,7 +24,7 @@ from rocket_physics.models.aerodynamics.openrocket.tables import (
     build_linearized_aero_config,
     build_tabulated_aero_config,
 )
-from rocket_physics.models.atmosphere.isa import IsaTroposphere, IsaTroposphereConfig
+from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.models.protocols import AeroCoefficients
 from rocket_physics.models.registry import ModelInfo, ModelRegistry, register_builtin_adapters
 from rocket_physics.simulations.flight import run_flight_from_scenario
@@ -84,7 +84,7 @@ def test_scenario_with_a_full_geometry_table_round_trips_through_json() -> None:
     data = _demo()
     scenario = Scenario.validate(data)
     flow = FlowReference.from_atmosphere(
-        IsaTroposphere(IsaTroposphereConfig()), 100.0, scenario.rocket.geometry.total_length
+        Isa(IsaConfig()), 100.0, scenario.rocket.geometry.total_length
     )
     table = build_tabulated_aero_config(scenario.rocket.geometry, flow, mach=DEFAULT_MACH_GRID)
     data["rocket"]["aero"] = {"name": "tabulated", "params": table.model_dump(exclude_none=True)}
@@ -165,7 +165,7 @@ def _table_scenario(thrust: list[float], elevation: float, rail_el: float) -> tu
     data["environment"]["atmosphere"] = {"name": "isa"}
     scenario = Scenario.validate(data)
     flow = FlowReference.from_atmosphere(
-        IsaTroposphere(IsaTroposphereConfig()), elevation, scenario.rocket.geometry.total_length
+        Isa(IsaConfig()), elevation, scenario.rocket.geometry.total_length
     )
     table = build_tabulated_aero_config(scenario.rocket.geometry, flow, mach=DEFAULT_MACH_GRID)
     data["rocket"]["aero"] = {"name": "tabulated", "params": table.model_dump(exclude_none=True)}
@@ -233,6 +233,17 @@ class _StepAero:
         return AeroCoefficients(drag=drag, lift=np.zeros_like(drag))
 
 
+class _RaisingAero(_StepAero):
+    def coefficients(self, flow: Any, controls: Any) -> AeroCoefficients:
+        raise ValueError("boom")
+
+
+class _NanAero(_StepAero):
+    def coefficients(self, flow: Any, controls: Any) -> AeroCoefficients:
+        drag = np.full_like(np.asarray(flow.mach, dtype=float), np.nan)
+        return AeroCoefficients(drag=drag, lift=np.zeros_like(drag))
+
+
 def _run_with(aero: dict[str, Any], atmosphere: dict[str, Any], registry: ModelRegistry) -> float:
     data = _demo()
     data["environment"]["atmosphere"] = atmosphere
@@ -262,24 +273,54 @@ def test_tabulated_with_isa_runs() -> None:
     assert _run_with(TABLE, {"name": "isa"}, _registry()) > 100.0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA-RP033-1: the NaN probe misses a Mach-dependent model that answers a number for NaN",
-)
-def test_custom_mach_dependent_model_is_caught_even_if_it_answers_for_nan() -> None:
+def _registry_with(name: str, factory: Any) -> ModelRegistry:
     registry = _registry()
     registry.register(
         ModelInfo(
             family="aerodynamics",
-            name="step",
-            title="step",
+            name=name,
+            title=name,
             docs_label="x",
             config_model=_EmptyConfig,
-            factory=_StepAero,
+            factory=factory,
         )
     )
+    return registry
+
+
+def test_custom_mach_dependent_model_is_caught_even_if_it_answers_for_nan() -> None:
+    registry = _registry_with("step", _StepAero)
     with pytest.raises(ModelError, match="speed of sound"):
         _run_with({"name": "step"}, CONSTANT_ATM, registry)
+
+
+def test_custom_mach_dependent_model_runs_with_an_atmosphere_that_has_a_speed_of_sound() -> None:
+    registry = _registry_with("step", _StepAero)
+    assert _run_with({"name": "step"}, {"name": "isa"}, registry) > 100.0
+
+
+def test_a_model_that_raises_for_the_probe_gives_a_clear_model_error() -> None:
+    registry = _registry_with("broken", _RaisingAero)
+    with pytest.raises(ModelError, match="could not evaluate"):
+        _run_with({"name": "broken"}, CONSTANT_ATM, registry)
+
+
+def test_a_model_that_answers_nan_for_a_finite_mach_gives_a_clear_model_error() -> None:
+    registry = _registry_with("nan", _NanAero)
+    with pytest.raises(ModelError, match="not finite"):
+        _run_with({"name": "nan"}, CONSTANT_ATM, registry)
+
+
+def test_flat_table_does_not_need_mach_and_runs_with_a_constant_atmosphere() -> None:
+    flat = {"name": "tabulated", "params": {"mach": [0.1, 3.0], "cx": [0.4, 0.4]}}
+    apogee = _run_with(flat, CONSTANT_ATM, _registry())
+    same = _run_with(
+        {"name": "linearized", "params": {"c_x0": 0.4, "c_z_alpha": 2.0}},
+        CONSTANT_ATM,
+        _registry(),
+    )
+    assert math.isfinite(apogee)
+    assert apogee == pytest.approx(same)
 
 
 # -- 5. table builder ---------------------------------------------------------------------------
@@ -288,7 +329,7 @@ def test_custom_mach_dependent_model_is_caught_even_if_it_answers_for_nan() -> N
 def _scenario_geometry() -> tuple[Any, FlowReference]:
     scenario = Scenario.validate(_demo())
     flow = FlowReference.from_atmosphere(
-        IsaTroposphere(IsaTroposphereConfig()), 0.0, scenario.rocket.geometry.total_length
+        Isa(IsaConfig()), 0.0, scenario.rocket.geometry.total_length
     )
     return scenario.rocket.geometry, flow
 

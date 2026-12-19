@@ -11,6 +11,7 @@ from typing import Any
 
 import pydantic
 
+from rocket_physics.config._migration_hints import missing_field_hints
 from rocket_physics.errors import ConfigError
 
 
@@ -23,4 +24,6 @@ class ConfigModel(pydantic.BaseModel):
         try:
             return cls.model_validate(data, context=context)
         except pydantic.ValidationError as exc:
-            raise ConfigError(str(exc)) from exc
+            hints = missing_field_hints(exc)
+            message = "\n".join([str(exc), "", "How to fix:", *hints]) if hints else str(exc)
+            raise ConfigError(message) from exc
