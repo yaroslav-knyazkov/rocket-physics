@@ -571,3 +571,217 @@ def test_no_burnout_is_logged_for_a_member_that_landed_before_it() -> None:
     result = _fly(_up(10.0), [], t_end=60.0, burnout_time=30.0)
     assert result.landings[0] is not None and result.landings[0].time < 30.0
     assert "burnout" not in _kinds(result)
+
+
+# -- 8. round 2: the fixes attacked ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("gap", [5e-12, 2e-11])
+def test_canopies_a_hair_apart_in_time_both_open_once_inside_and_outside_the_grouping(
+    gap: float,
+) -> None:
+    """Two height canopies whose crossings are `gap` seconds apart (the grouping window is 1e-11 s):
+    both open exactly once, in order, whether they are grouped or found one after the other."""
+    apogee = 100.0**2 / (2 * G)
+
+    def height_after_apogee(tau: float) -> float:
+        return apogee - 0.5 * G * tau * tau
+
+    chutes = [
+        _chute(1.0, "height", height=height_after_apogee(10.0)),
+        _chute(2.0, "height", height=height_after_apogee(10.0 + gap)),
+    ]
+    for dt in (0.5, 3.0):
+        result = _fly(_up(100.0), chutes, t_end=100.0, dt=dt, body_cda=0.0)
+        assert _kinds(result) == ["apogee", "parachute_open", "parachute_open", "ground_impact"]
+        opened = _times(result, "parachute_open")
+        assert opened[1] - opened[0] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_release_apogee_canopy_and_touchdown_in_one_coarse_step_stay_in_order_above_ground() -> (
+    None
+):
+    """A 1 s step holds the rail exit, the apogee, the apogee canopy and the landing."""
+    result = run_along_rail(
+        _grid(6.0, 1.0),
+        h0=100.0,
+        mass=5.0,
+        elevation=90.0,
+        rail_length=0.02,
+        thrust=lambda t: 150.0 if t < 0.05 else 0.0,
+        parachutes=[_chute(3.0), _chute(8.0, "height", height=0.5)],
+        air_density=lambda h: np.full_like(np.asarray(h, dtype=float), RHO),
+    )
+    assert _kinds(result) == ["rail_exit", "apogee", "parachute_open", "ground_impact"]
+    assert result.landings[0] is not None and result.landings[0].time < 1.0
+    assert result.trajectory.t.shape[0] == 2  # the run stopped after that one step
+    assert (result.trajectory.altitude >= 100.0 - 1e-12).all()
+
+
+def _light_body_flight(wind: float, dt: float, chute: Parachute, up: float = 10.0):
+    air = np.array([0.0, wind, 0.0])
+    return run_flight(
+        FRAME,
+        _up(up, mass=0.2),
+        _grid(120.0, dt),
+        rail_direction=np.tile(rail_direction_ned(90.0, 0.0), (1, 1)),
+        rail_length=None,
+        gravity=FlatGravity(),
+        thrust=lambda t: 0.0,
+        drag=lambda t, h, v: 0.0 * np.asarray(v),
+        mass_flow_rate=lambda t: 0.0,
+        parachutes=[chute],
+        air_density=lambda h: np.full_like(np.asarray(h, dtype=float), RHO),
+        air_velocity=lambda t, pos: np.broadcast_to(air, np.shape(pos)).copy(),
+    )
+
+
+def _light_body_reference(wind: float, up: float, mass: float, cds: float) -> tuple[float, float]:
+    """Landing time and east position of the same flight, free up to the apogee, under the canopy
+    after it (Radau, tight tolerances)."""
+    air = np.array([0.0, wind, 0.0])
+
+    def rhs(k: float):
+        def f(t: float, y: np.ndarray) -> np.ndarray:
+            rel = y[3:] - air
+            return np.concatenate(
+                [y[3:], np.array([0.0, 0.0, G]) - 0.5 * RHO * k * np.linalg.norm(rel) * rel / mass]
+            )
+
+        return f
+
+    start = np.array([0.0, 0.0, 0.0, 0.0, 0.0, -up])
+    peak = lambda t, y: y[5]  # noqa: E731
+    peak.terminal, peak.direction = True, 1  # type: ignore[attr-defined]
+    first = solve_ivp(rhs(0.0), [0.0, 50.0], start, events=peak, rtol=1e-12, atol=1e-12)
+    ground = lambda t, y: y[2]  # noqa: E731
+    ground.terminal, ground.direction = True, 1  # type: ignore[attr-defined]
+    second = solve_ivp(
+        rhs(cds),
+        [first.t_events[0][0], 500.0],
+        first.y_events[0][0],
+        events=ground,
+        rtol=1e-11,
+        atol=1e-11,
+        method="Radau",
+    )
+    return float(second.t_events[0][0]), float(second.y_events[0][0][1])
+
+
+@pytest.mark.parametrize(("wind", "dt"), [(0.0, 0.3), (40.0, 1.0)])
+def test_a_light_body_opening_from_rest_in_calm_and_strong_wind_matches_solve_ivp(
+    wind: float, dt: float
+) -> None:
+    """Restarts of the stiffness check, on a 0.2 kg body under CdS = 5 m^2 (lambda dt of 5-25)."""
+    result = _light_body_flight(wind, dt, _chute(5.0, delay=0.0))
+    landing = result.landings[0]
+    assert landing is not None
+    t_ref, east_ref = _light_body_reference(wind, 10.0, 0.2, 5.0)
+    assert landing.time == pytest.approx(t_ref, abs=1e-5)
+    assert landing.east == pytest.approx(east_ref, abs=1e-4)
+    assert _kinds(result) == ["apogee", "parachute_open", "ground_impact"]  # each event once
+
+
+def test_a_stiff_step_that_is_restarted_gives_the_same_events_and_forces_each_run() -> None:
+    """Random force drawn per step, light body, 0.5 s steps (the step is redone with more pieces):
+    the run is repeatable, and agrees with `solve_ivp` run step by step with the same force."""
+    mass, cds, dt, amp = 0.3, 4.0, 0.5, 1.5
+
+    def noise(step: int) -> float:
+        return amp * math.sin(step * 12.9898 + 1.0)
+
+    def extra(t: float, step: int, pos: np.ndarray, vel: np.ndarray) -> np.ndarray:
+        force = np.zeros_like(pos)
+        force[:, 1] = noise(step)
+        return force
+
+    def fly():
+        return _fly(
+            _up(10.0, mass=mass),
+            [_chute(cds)],
+            t_end=40.0,
+            dt=dt,
+            body_cda=0.0,
+            extra_forces=(extra,),
+        )
+
+    result, again = fly(), fly()
+    assert result.landings[0] == again.landings[0]
+    assert _kinds(result) == ["apogee", "parachute_open", "ground_impact"]
+    landing = result.landings[0]
+    assert landing is not None
+
+    state = {"k": 0.0, "f": 0.0}
+
+    def rhs(t: float, y: np.ndarray) -> np.ndarray:
+        drag = -0.5 * RHO * state["k"] * np.linalg.norm(y[3:]) * y[3:]
+        return np.concatenate([y[3:], np.array([0.0, state["f"] / mass, G]) + drag / mass])
+
+    y, opened, land = np.array([0.0, 0.0, 0.0, 0.0, 0.0, -10.0]), False, None
+    grid = _grid(40.0, dt)
+    for k in range(grid.shape[0] - 1):
+        t, end = float(grid[k]), float(grid[k + 1])
+        state["f"] = noise(k)
+        while t < end - 1e-15 and land is None:
+            ground = lambda _t, v: -v[2]  # noqa: E731
+            ground.terminal, ground.direction = True, -1  # type: ignore[attr-defined]
+            watched = [ground]
+            if not opened:
+                peak = lambda _t, v: v[5]  # noqa: E731
+                peak.terminal, peak.direction = True, 1  # type: ignore[attr-defined]
+                watched.insert(0, peak)
+            sol = solve_ivp(
+                rhs, [t, end], y, events=watched, rtol=1e-11, atol=1e-11, method="Radau"
+            )
+            y, t = sol.y[:, -1], float(sol.t[-1])
+            if not opened and sol.t_events[0].size:
+                opened, state["k"] = True, cds
+            elif sol.t_events[-1].size:
+                land = (t, y.copy())
+            else:
+                break
+        if land is not None:
+            break
+    assert land is not None
+    assert landing.time == pytest.approx(land[0], abs=1e-5)
+    assert landing.east == pytest.approx(land[1][1], abs=1e-5)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="D6: a member leaving a horizontal rail (rail_elevation = 0 is allowed) is at pad "
+    "height with no upward speed, so it is 'held' and frozen dead at the end of the rail",
+)
+def test_a_member_leaving_a_horizontal_rail_is_not_frozen_at_the_end_of_it() -> None:
+    result = run_along_rail(
+        _grid(3.0, 0.01),
+        h0=100.0,
+        mass=2.0,
+        elevation=0.0,
+        rail_length=1.0,
+        thrust=lambda t: 40.0 if t < 2.0 else 0.0,
+    )
+    north_end = result.trajectory.position_site[0, -1, 0]
+    assert result.landings[0] is not None or north_end > 1.5  # observed: held at 1.0, speed 0
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="D7: metrics.impact.impact() extrapolates the speed linearly, so a canopy that opened "
+    "a few samples before touch-down gives an impact speed 15% off the true one",
+)
+def test_the_impact_metric_of_a_stopped_run_follows_a_canopy_opened_just_before_touchdown() -> None:
+    result = _fly(_up(60.0), [_chute(2.0, "height", height=3.0)], t_end=100.0, dt=0.1)
+    found = impact_metrics.impact(result.trajectory)
+    assert result.landings[0] is not None
+    assert found.speed[0] == pytest.approx(result.landings[0].speed, rel=0.05)  # observed: 15%
+
+
+def test_the_impact_metric_of_a_stopped_run_is_close_to_the_landing_for_a_ballistic_fall() -> None:
+    for dt in (0.01, 0.5):
+        result = _fly(_up(80.0), [], t_end=100.0, dt=dt)
+        found = impact_metrics.impact(result.trajectory)
+        landing = result.landings[0]
+        assert landing is not None
+        assert found.time[0] == pytest.approx(landing.time, abs=2e-3)
+        assert found.speed[0] == pytest.approx(landing.speed, rel=1e-3)

@@ -37,6 +37,11 @@ item against the code before starting it.
 - [ ] Stop at the ground, and the basic descent events (apogee, impact).
 - [ ] Simplified parachute descent, with a given drag coefficient and area.
 - [ ] Rail friction and reaction force ("Expanded" in the rail section).
+- [ ] Small leftovers of the descent work (`qa-report-descent.md`, round 2):
+  - D6: a horizontal rail (`rail_elevation = 0`) is allowed, but the rocket stops at its end.
+  - D7: `metrics.impact.impact()` is a poor estimate when a canopy opens just before touch-down or
+    the flight has under three samples. `result.landings` is exact.
+  - M1: the "too stiff" error can quote an absurd number of pieces.
 - [ ] Cut the step at burnout. QA of the descent work found an older, small step error in the ascent
       (apogee about 0.3 ms early at a 0.01 s step). Likely cause, not confirmed: the burn runs on
       past its end within the last step, leaving the mass about 0.4 g too low.
