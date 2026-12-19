@@ -1,9 +1,8 @@
 """QA of the descent stage: ground stop, flight events and the simplified parachute.
 
-Tests marked `xfail(strict=True)` document defects found by QA (see
-`dev/docs/qa-report-descent.md`, D1-D5): they fail today and turn the suite red the day the defect
-is fixed, so the marker has to be removed with the fix. Everything else is a guard on behaviour
-that was checked and is right.
+The tests under "defects" reproduce the defects D1-D5 found by QA (see
+`dev/docs/qa-report-descent.md`); they were strict xfails until the defects were fixed.
+Everything else is a guard on behaviour that was checked and is right.
 """
 
 from __future__ import annotations
@@ -446,9 +445,6 @@ def test_the_trajectory_may_be_shorter_than_the_grid_and_all_its_arrays_agree() 
     assert trajectory.altitude.min() >= 100.0 - 1e-12  # never below the pad
 
 
-@pytest.mark.xfail(
-    strict=True, reason="D4: metrics.impact.impact() still reads the rest state after touch-down"
-)
 def test_the_public_impact_metric_reports_the_true_impact_speed_of_a_stopped_run() -> None:
     result = api.run_simulation("flight", tomllib.loads(DEMO.read_text(encoding="utf-8")))
     found = impact_metrics.impact(result.trajectory)
@@ -459,19 +455,12 @@ def test_the_public_impact_metric_reports_the_true_impact_speed_of_a_stopped_run
 # -- 6. defects ----------------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True, reason="D1: a canopy at exactly the height of another one never opens"
-)
 def test_two_canopies_at_the_same_height_both_open() -> None:
     same = [_chute(1.0, "height", height=150.0)] * 2
     result = _fly(_up(200.0, height=400.0), same)
     assert len(_times(result, "parachute_open")) == 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="D2: events are not looked for in the step of the rail release: hop is lost",
-)
 def test_a_hop_off_the_rail_that_lands_inside_the_release_step_is_a_landing_not_a_fall() -> None:
     result = run_along_rail(
         _grid(0.5, 0.01), h0=100.0, speed0=0.03, mass=1.0, elevation=90.0, rail_length=1e-5
@@ -480,10 +469,6 @@ def test_a_hop_off_the_rail_that_lands_inside_the_release_step_is_a_landing_not_
     assert (result.trajectory.altitude >= 100.0 - 1e-12).all()  # never below the ground
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="D2: an apogee in the step of the rail release is lost, so an apogee canopy never opens",
-)
 def test_an_apogee_in_the_release_step_is_an_event_and_opens_the_apogee_canopy() -> None:
     result = run_along_rail(
         _grid(1.0, 0.1),
@@ -499,10 +484,6 @@ def test_an_apogee_in_the_release_step_is_an_event_and_opens_the_apogee_canopy()
     assert len(_times(result, "parachute_open")) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="D3: the stiffness rate is read at V = 0 at an opening from rest: explicit blow-up",
-)
 def test_a_canopy_opened_from_rest_in_the_air_on_a_coarse_step_is_stable_or_refused() -> None:
     mass, cda = 0.5, 10.0
     terminal = math.sqrt(2 * mass * G / (RHO * cda))
@@ -515,10 +496,78 @@ def test_a_canopy_opened_from_rest_in_the_air_on_a_coarse_step_is_stable_or_refu
     assert landing.speed < 5.0 * terminal  # observed: 3.2e7 m/s
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="D5: a free member at pad height without upward speed sinks through the ground",
-)
 def test_a_free_member_at_rest_on_the_pad_does_not_fall_through_the_ground() -> None:
     result = _fly(np.array([[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0]]), [], t_end=2.0, body_cda=0.0)
     assert (result.trajectory.altitude >= 100.0 - 1e-12).all()
+
+
+# -- 7. events at one instant, and the fixes around the defects ----------------------------------
+
+
+def test_an_apogee_canopy_due_when_a_height_canopy_opens_opens_with_it() -> None:
+    """Vacuum throw up at 100 m/s; the height canopy opens at 300 m on the way down, which takes
+    `sqrt(2 (apogee - 300) / g)` after the apogee: the apogee canopy's delay is that, so both
+    open at the same instant."""
+    delay = math.sqrt(2 * (100.0**2 / (2 * G) - 300.0) / G)
+    together = _fly(
+        _up(100.0), [_chute(1.0, delay=delay), _chute(1.0, "height", height=300.0)], body_cda=0.0
+    )
+    reference = _fly(_up(100.0), [_chute(1.0, "height", height=300.0)] * 2, body_cda=0.0)
+    opened = _times(together, "parachute_open")
+    assert len(opened) == 2 and opened[0] == pytest.approx(opened[1], abs=1e-9)
+    assert together.landings[0].speed == pytest.approx(reference.landings[0].speed, rel=1e-6)
+
+
+def test_a_canopy_that_falls_due_at_touchdown_opens_there_before_the_impact_is_logged() -> None:
+    result = _fly(_up(100.0), [_chute(1.0, delay=100.0 / G)], body_cda=0.0)
+    assert _kinds(result) == ["apogee", "parachute_open", "ground_impact"]
+    assert _times(result, "parachute_open")[0] == pytest.approx(
+        _times(result, "ground_impact")[0], abs=1e-9
+    )
+    assert result.landings[0].speed == pytest.approx(100.0, abs=1e-6)  # no time to slow down
+
+
+def test_a_member_on_the_pad_lifts_off_once_the_thrust_beats_the_weight_and_not_before() -> None:
+    weight = 5.0 * G
+    result = _fly(
+        np.array([[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0]]),
+        [],
+        t_end=60.0,
+        dt=0.01,
+        thrust=lambda t: 0.5 * weight if t < 1.0 else (3.0 * weight if t < 2.0 else 0.0),
+        body_cda=0.0,
+    )
+    altitude, t = result.trajectory.altitude[0], result.trajectory.t
+    assert (altitude[t < 0.99] == 100.0).all()  # held on the ground while thrust < weight
+    assert altitude.max() > 100.0 + 10.0  # then it flies
+    assert result.landings[0] is not None
+    assert (altitude >= 100.0 - 1e-12).all()
+
+
+def test_a_canopy_opened_from_rest_under_thrust_on_a_coarse_step_is_stable_or_refused() -> None:
+    mass, cda, weight = 0.5, 10.0, 0.5 * G
+    terminal = math.sqrt(2 * mass * (0.5 * G) / (RHO * cda))  # thrust holds half the weight up
+    try:
+        result = _fly(
+            _up(10.0, mass=mass),
+            [_chute(cda)],
+            t_end=200.0,
+            dt=1.0,
+            thrust=lambda t: 0.5 * weight,
+            body_cda=0.0,
+        )
+    except ModelError:
+        return
+    assert result.landings[0] is not None
+    assert result.landings[0].speed < 5.0 * terminal
+
+
+def test_a_canopy_too_stiff_for_any_step_is_refused_not_integrated_wrongly() -> None:
+    with pytest.raises(ModelError, match="too stiff"):
+        _fly(_up(100.0, mass=1e-6), [_chute(10.0)], t_end=1000.0, dt=1.0, body_cda=0.0)
+
+
+def test_no_burnout_is_logged_for_a_member_that_landed_before_it() -> None:
+    result = _fly(_up(10.0), [], t_end=60.0, burnout_time=30.0)
+    assert result.landings[0] is not None and result.landings[0].time < 30.0
+    assert "burnout" not in _kinds(result)

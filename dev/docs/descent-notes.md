@@ -23,8 +23,7 @@ block), `dynamics/translational.py` (`chute_cd_area`, `ForceSources.air_density`
   `trajectory.t` can be shorter than `t_grid`. Members that never land run to the end.
 - `Landing.speed` is the ground speed at touch-down; `Landing.time` is the `ground_impact` event
   time; `north`/`east` are where the member rests.
-- A member on the rail never counts: events are only looked for in members flying at the start
-  of the step.
+- A member on the rail never counts; from the step of its release on it is a free member.
 - Events: `rail_exit`, `apogee` (Down velocity turns from up to down, bisected), `parachute_open`,
   `ground_impact`, and `burnout` (from `run_flight(burnout_time=...)`, filled from
   `motor.burn_time` by the scenario entry point). The log is sorted by time.
@@ -64,19 +63,41 @@ Linearised rate `lambda = rho Cd S V / m`. RK4 is stable for `lambda dt < 2.8`.
 Examples at the default 0.01 s step: 25 kg, CdS 1.5 at 30-150 m/s: `lambda dt` = 0.02-0.11;
 at 400 m/s 0.29 (two pieces); 0.5 kg at 150 m/s 5.4 (plain RK4 would blow up, here 22 pieces).
 A step with an open canopy is cut into equal pieces so `lambda dt <= 0.25`; the rate is read at
-the start of the step, where `V` is largest. Beyond 10 000 pieces `ModelError("... too stiff
+the start of the step and at the end of every piece (see QA fixes). Beyond 10 000 pieces `ModelError("... too stiff
 ...")` is raised. A test compares 5 cases with the exact solution of `dv/dt = g - k v^2`
 (rtol 1e-4), including a coarse 0.1 s grid.
 Caveat: the piece count is the maximum over the live members of the ensemble, so a stiff member
 in an ensemble is integrated with more pieces than the same member alone (slightly more accurate,
 not bit-identical). Where no member needs cutting, ensemble and single runs are bit-identical.
 
+## QA fixes (D1-D5)
+
+- Events at one instant (D1): every event of a member within 1e-11 s of the earliest one is
+  applied together (`_first_events`), because once the first is applied the member is already past
+  the others' thresholds. Covers equal-height canopies, an apogee canopy due when a height canopy
+  opens, and a canopy due at touch-down (applied before the landing, so `parachute_open` is logged
+  before `ground_impact`).
+- Release step (D2): `_release` flies the rest of the step through `_fly_member`, the same path as
+  any free member with events (apogee, canopies, touch-down).
+- Stiffness (D3): the rate is also read at the end of every piece; a piece that ends with
+  `rate * piece > 0.25` (a speed that grew: opening from rest, thrust, wind, or a blown-up step)
+  makes the step restart with at least twice the pieces. Over `MAX_PIECES` -> `ModelError`.
+- Impact metric (D4): `metrics.impact.impact()` recognises a stopped run (the sample after the
+  crossing has speed exactly 0) and extrapolates the impact from the last flying samples (parabola
+  of the height, line for the rest): agrees with `landings` to ~1e-3 relative. `landings` stays
+  the exact source.
+- Ground (D5): a free member at or below pad height with no upward speed is held in place (mass
+  still changes), not landed, until the forces lift it (a thrust that beats the weight lifts it).
+  If it lifts off and returns inside one step the hop is not seen.
+- `burnout` is not logged for a member that landed before it. `flight_path_angle` stays NaN at
+  rest samples (documented in the accessor; use `nanmax`/`nanmean`).
+
 ## Known limits
 
-- A free-flight member that starts at pad height without upward speed is never "above ground",
-  so it is not landed (it can sink below ground). Starts on the rail are held by hold-down.
-- An event in the same step as a rail release is looked for from the next step.
 - Landing is the first crossing of pad height on the way down; flat terrain only.
+- A member held on the ground by D5 never lands, so the run goes to the end of the grid.
+- Rail exit is judged on the end-of-step travel only (a hop up and down the rail inside one step
+  is a slide back, as before).
 - Existing tests changed by design: they read samples after the old fly-through of the ground;
   they now read before touch-down or use `landings`. The demo-flight regression numbers are
   checked at 1e-5 (they were interpolated). `tests/flight_helpers.py` got a `pos0` argument.

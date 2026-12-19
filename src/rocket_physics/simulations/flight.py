@@ -199,10 +199,18 @@ def _landings(
 
 
 def _burnout_events(flown: MarchResult, burnout_time: float | None) -> tuple[Event, ...]:
-    """Burnout of every member that was still in the run at that time."""
+    """Burnout of every member that was still flying (or on the rail) at that time: not one that
+    had landed before it, nor one past the end of the run."""
     if burnout_time is None or burnout_time > flown.t[-1]:
         return ()
-    return tuple(Event(time=burnout_time, index=i, kind="burnout") for i in range(flown.y.shape[0]))
+    landed_before = {
+        e.index for e in flown.events if e.kind == "ground_impact" and e.time < burnout_time
+    }
+    return tuple(
+        Event(time=burnout_time, index=i, kind="burnout")
+        for i in range(flown.y.shape[0])
+        if i not in landed_before
+    )
 
 
 def _axis_angles(

@@ -37,6 +37,9 @@ item against the code before starting it.
 - [ ] Stop at the ground, and the basic descent events (apogee, impact).
 - [ ] Simplified parachute descent, with a given drag coefficient and area.
 - [ ] Rail friction and reaction force ("Expanded" in the rail section).
+- [ ] Cut the step at burnout. QA of the descent work found an older, small step error in the ascent
+      (apogee about 0.3 ms early at a 0.01 s step). Likely cause, not confirmed: the burn runs on
+      past its end within the last step, leaving the mass about 0.4 g too low.
 
 ### C. Needs the vector form first
 

@@ -9,7 +9,10 @@ member stays at rest on the ground, and the run ends once every member has lande
 
 An open canopy makes the equations stiff: an explicit step is only stable while
 `rho C_D S V / m * dt` is small, so a step with an open canopy is cut into equal pieces until it
-is (`_pieces`), and refused if that takes more than `MAX_PIECES`.
+is (`_free_step`), and refused if that takes more than `MAX_PIECES`.
+
+A member on the ground that the forces do not lift stays where it is (like one held on the rail);
+a member released from the rail goes through the same event handling as any free member.
 
 Random forces are drawn by the caller once per step: every RHS call receives the step index and
 the four RK4 stages of a step (and the pieces of a cut step) share it.
@@ -39,7 +42,7 @@ from rocket_physics.dynamics.translational import (
     air_density_at,
     make_point_rhs,
 )
-from rocket_physics.errors import ModelError
+from rocket_physics.errors import ModelError, StepFailure
 from rocket_physics.numerics.rk4 import FixedStepRK4
 from rocket_physics.simulations.deployment import Deployment
 from rocket_physics.types.trajectory import Event
@@ -47,6 +50,9 @@ from rocket_physics.types.trajectory import Event
 #: Bisection tolerance (s) of an event time; the residual position error is this times the speed
 #: (~1e-11 m).
 EVENT_TIME_TOL_S = 1e-12
+
+#: Events closer in time than this (a few bisection tolerances) happen at the same instant.
+SAME_INSTANT_S = 1e-11
 
 #: A step with an open canopy is cut until `rho C_D S V / m * dt` is below this. RK4 is stable up
 #: to about 2.8; this keeps the error of the fast decay after an instant opening near 1e-5.
@@ -183,7 +189,8 @@ class _March:
             )
         if self.on_rail.any():
             self._rail_step(current, nxt, t_lo, t_hi, step)
-        for member in np.flatnonzero(flying & self._has_event(current, nxt, t_lo, t_hi)):
+        busy = self._has_event(current, nxt, t_lo, t_hi) | self._grounded(current)
+        for member in np.flatnonzero(flying & busy):
             nxt[member] = self._fly_member(int(member), current[member], t_lo, t_hi, step)
         nxt[self.landed] = self.rest[self.landed]
         return nxt
@@ -208,7 +215,8 @@ class _March:
         self, member: int, y_lo: np.ndarray, t_lo: float, t_hi: float, step: int
     ) -> np.ndarray:
         """One member whose travel passes `rail_length` within the step: bisect the release time
-        on the rail RHS, then fly the rest of the step free. Returns the state at `t_hi`."""
+        on the rail RHS, then fly the rest of the step like any free member (it may have events
+        of its own). Returns the state at `t_hi`."""
         assert self.rail_length is not None
         one = slice(member, member + 1)
         rail_rhs = self.models.rail(self.rail_direction[one])
@@ -220,12 +228,10 @@ class _March:
         tau = _first_true(lambda s: rail_state_after(s)[0, 0] >= self.rail_length, t_hi - t_lo)
         r_release = rail_state_after(tau)
         y_release = from_rail_state(r_release, self.rail_direction[one])
-        if t_hi - (t_lo + tau) > 0.0:
-            y_release = _rk4(
-                self.models.free(self.rail_direction[one]), y_release, t_lo + tau, t_hi, step
-            )
         self.exit_speed[member] = r_release[0, 1]
         self.events.append(Event(time=t_lo + tau, index=member, kind="rail_exit"))
+        if t_hi - (t_lo + tau) > 0.0:
+            return self._fly_member(member, y_release[0], t_lo + tau, t_hi, step)
         return y_release[0]
 
     # -- events of a flying member -----------------------------------------------------------------
@@ -298,27 +304,44 @@ class _March:
     def _fly_member(
         self, member: int, y: np.ndarray, t_lo: float, t_hi: float, step: int
     ) -> np.ndarray:
-        """One member through a step with events: fly to the first event, apply it, and go on
-        from there, until the end of the step or touch-down."""
+        """One member through (the rest of) a step: fly to the first event, apply it, and go on from
+        there, until the end of the step or touch-down. Every free member is flown this way when
+        an event may happen in its step, including a member just released from the rail."""
         while True:
             y_hi = self._advance(member, y, t_lo, t_hi, step)
-            found = self._first_event(member, y, y_hi, t_lo, t_hi, step)
-            if found is None:
+            if self._grounded(y[np.newaxis])[0] and self._height(y_hi[np.newaxis])[0] <= 0.0:
+                return self._held(y, y_hi)
+            events = self._first_events(member, y, y_hi, t_lo, t_hi, step)
+            if not events:
                 return y_hi
-            tau, apply = found
+            tau = min(tau for tau, _ in events)
             y = self._advance(member, y, t_lo, t_lo + tau, step)
             t_lo += tau
-            apply(member, y, t_lo)
+            for _, apply in events:
+                apply(member, y, t_lo)
             if self.landed[member]:
                 return self.rest[member]
             if t_lo >= t_hi:
                 return y
 
-    def _first_event(
+    def _grounded(self, y: np.ndarray) -> np.ndarray:
+        """Members at or below the pad that are not moving up (they are on the ground)."""
+        return (self._height(y) <= 0.0) & (y[:, 5] >= 0.0)
+
+    @staticmethod
+    def _held(y: np.ndarray, y_hi: np.ndarray) -> np.ndarray:
+        """A member on the ground that the forces do not lift: it stays put (the mass still
+        changes), like a member held on the rail. It is not a landing."""
+        return np.array([*y[0:3], 0.0, 0.0, 0.0, y_hi[6]])
+
+    def _first_events(
         self, member: int, y_lo: np.ndarray, y_hi: np.ndarray, t_lo: float, t_hi: float, step: int
-    ) -> tuple[float, Callable[[int, np.ndarray, float], None]] | None:
+    ) -> list[tuple[float, Callable[[int, np.ndarray, float], None]]]:
         """The earliest event of the member in the step, as its time after `t_lo` and what to
-        apply; None if there is none."""
+        apply, together with every event at the same instant (equal heights, an apogee canopy due
+        at the moment another one opens or at touch-down). They cannot be found one after the
+        other: once the first is applied the member is already past the others' threshold. A
+        touch-down comes last, so the canopies that open at it are logged first. Empty if none."""
         one = slice(member, member + 1)
         found: list[tuple[float, Callable[[int, np.ndarray, float], None]]] = []
         for crossing in self._crossings():
@@ -329,7 +352,11 @@ class _March:
             if parachute.open_at == "apogee" and self.deployment.due(p, t_lo, t_hi)[member]:
                 tau = max(0.0, self.deployment.due_time(p, member) - t_lo)
                 found.append((tau, self._canopy_opener(p)))
-        return min(found, key=lambda event: event[0]) if found else None
+        if not found:
+            return []
+        first = min(tau for tau, _ in found)
+        same = [event for event in found if event[0] <= first + SAME_INSTANT_S]
+        return sorted(same, key=lambda event: event[1] == self._land)  # stable: land goes last
 
     def _crossing_time(
         self,
@@ -381,23 +408,54 @@ class _March:
         t_hi: float,
         step: int,
     ) -> np.ndarray:
-        """Free flight over a step, in as many equal RK4 pieces as an open canopy needs."""
+        """Free flight over a step. With an open canopy the step is cut into equal RK4 pieces so
+        that `rate * piece` stays under the limit, the rate read at the start of the step and at
+        the end of every piece: a speed that grows during the step (an opening from rest, thrust,
+        wind) shows up at the end of a piece, and the step is then redone with more pieces."""
         if t_hi <= t_lo:
             return y.copy()
         rhs = self.models.free(rail_direction, cd_area)
-        pieces = self._pieces(y, cd_area, live, t_hi - t_lo, t_lo)
-        edges = np.linspace(t_lo, t_hi, pieces + 1)
-        for a, b in zip(edges[:-1], edges[1:], strict=True):
-            y = _rk4(rhs, y, float(a), float(b), step)
-        return y
-
-    def _pieces(
-        self, y: np.ndarray, cd_area: np.ndarray | None, live: np.ndarray, dt: float, t: float
-    ) -> int:
-        """How many equal pieces keep `rate * dt` under the limit; one without an open canopy.
-        The rate is read at the start of the step, where the speed through the air is highest."""
         if cd_area is None:
-            return 1
+            return _rk4(rhs, y, t_lo, t_hi, step)
+        dt = t_hi - t_lo
+        pieces = self._check_pieces(
+            math.ceil(self._worst_rate(y, cd_area, live, t_lo) * dt / CANOPY_RATE_DT_LIMIT), dt
+        )
+        with np.errstate(over="ignore", invalid="ignore"):  # a too-coarse piece may blow up
+            while True:
+                flown, worst = self._fly_pieces(rhs, y, cd_area, live, t_lo, t_hi, pieces, step)
+                if flown is not None:
+                    return flown
+                needed = math.ceil(worst * dt / CANOPY_RATE_DT_LIMIT) if math.isfinite(worst) else 0
+                pieces = self._check_pieces(max(2 * pieces, needed), dt)
+
+    def _fly_pieces(
+        self,
+        rhs: StepRHS,
+        y: np.ndarray,
+        cd_area: np.ndarray,
+        live: np.ndarray,
+        t_lo: float,
+        t_hi: float,
+        pieces: int,
+        step: int,
+    ) -> tuple[np.ndarray | None, float]:
+        """Fly the step in `pieces` equal pieces. Returns `(state, 0)`, or `(None, worst rate)` as
+        soon as a piece ends with `rate * piece` over the limit (or in a non-finite state)."""
+        edges = np.linspace(t_lo, t_hi, pieces + 1)
+        piece = (t_hi - t_lo) / pieces
+        for a, b in zip(edges[:-1], edges[1:], strict=True):
+            try:
+                y = _rk4(rhs, y, float(a), float(b), step)
+            except StepFailure:
+                return None, math.inf
+            worst = self._worst_rate(y, cd_area, live, float(b))
+            if not worst * piece <= CANOPY_RATE_DT_LIMIT:  # also true for NaN
+                return None, worst
+        return y, 0.0
+
+    def _worst_rate(self, y: np.ndarray, cd_area: np.ndarray, live: np.ndarray, t: float) -> float:
+        """The largest `rho C_D S V / m` over the live members, `V` the speed through the air."""
         air = self.surroundings.at(t, y[:, 0:3])
         rate = stiffness_rate(
             air_density_at(self.models.sources, air.altitude),
@@ -405,9 +463,12 @@ class _March:
             norm(y[:, 3:6] - air.v_air),
             y[:, 6],
         )
-        pieces = max(
-            1, math.ceil(float(np.max(rate[live], initial=0.0)) * dt / CANOPY_RATE_DT_LIMIT)
-        )
+        return float(np.max(rate[live], initial=0.0))
+
+    @staticmethod
+    def _check_pieces(pieces: int, dt: float) -> int:
+        """`pieces` (at least 1), or `ModelError` if a step of `dt` needs more than the limit."""
+        pieces = max(1, pieces)
         if pieces > MAX_PIECES:
             raise ModelError(
                 f"the canopy is too stiff for the body: a step of {dt:g} s would need {pieces} "
