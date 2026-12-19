@@ -4,6 +4,26 @@ Running log of items deliberately left open during the prose-trimming rewrite pa
 `dev/docs/latex/`. Collected here for a final cross-file "does everything still hold
 together" pass once all sections are done. Not a report — short entries only.
 
+## TARGET STRUCTURE (2026-12-19, user's direction) — applies to every later edit
+
+User's words: "bring back the definitions of forces into the dynamics parts (out of models).
+within models I would try to use solely equations with explanaitons and some explaination (as if
+where it came from) and whta it means with analysis going to separate section."
+
+- [ ] **Dynamics** (`systems/`): defines each force and moment (weight, thrust, aerodynamic) as a
+  vector, then the equations of motion that use them.
+- [ ] **Models** (`models/`): equations only, each with a short note on where it comes from and
+  what it means. No force definitions, no analysis.
+- [ ] **Analysis** (`analysis/`): everything derived from the models, e.g. static stability.
+- [ ] Equations must serve two uses: written so they can be coded and integrated numerically, and
+  in a form that analysis (static stability and similar) can be run on.
+- [ ] Wording: simpler and more human. The user will give details in a later prompt.
+
+The user will lead the full restructure later ("for now do something we will worry about that
+later"). Until then: an interim pass in this direction only. `dev/docs/latex-v2/` on
+`wt/latex-v3` is the user's own draft with the same split (dynamics / models / analysis): use it
+as the reference for order and style, do not edit it.
+
 ## TODO (added 2026-12-19, user request) — reference frames: ECI + launch-site NED
 
 Blocked on: approval of the design in `dev/docs/architecture-eci-frames.md`. Write from the
