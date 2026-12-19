@@ -89,3 +89,47 @@ Informational: the `rhs_point.py` docstring says "the launch is therefore never 
 - `tests/unit/dynamics/test_rail_rhs_holddown.py` (new, 11 tests, no project names; ruff clean; `tests/test_layering.py` passes).
 
 Scratch scripts (not in repo): `scratchpad/ref.py` (reference), `probe.py`, `dump_norail.py`, `mutplug.py`.
+
+---
+
+## Vertical descent fix (commit 041c37b: drag opposes motion when V < 0)
+
+### Кратко (RU)
+
+- Вердикт: PASS. Дефектов blocker/major нет. При V>=0 результаты побитово совпадают с предыдущим коммитом; вертикальный полёт FX27 (90 градусов) завершается и совпадает с моим независимым scipy-эталоном (апогей +0.048 м, касание +0.0003 с, скорость +0.007 м/с).
+- Ограничение шага 0.01 с подтверждено количественно: максимум 0.015 с по времени падения и 0.8 м по дальности при 89.995-89.998 градусов; апогей и скорость удара не затронуты. Новые тесты осмысленные (мутации ловятся). Полный прогон: 403 passed, ruff чисто.
+
+### Results (English)
+
+Verdict: **PASS**. Full suite `403 passed` (93 s); `tests/test_model_docs.py` 20 passed; `ruff check` clean; `ruff format --check` clean (140 files).
+
+1. **Bit-identity for V >= 0**: old `rhs_point.py`/`trajectory.py` taken from `HEAD~1` into a scratch copy of `src` (`scratchpad/old/src`, selected through PYTHONPATH; verified via `rocket_physics.__file__`). `np.array_equal` old vs new: d=1 (ascent, V>0 throughout), d=2 and d=3 (batch of 4 members, 30/60/84/89 deg, full flight incl. descent), FX27 84/60/45 deg with rail (12001 steps): **all True**.
+2. **FX27 at 90 deg** (own integration: scipy DOP853, rtol 1e-11, Cartesian (x,z,vx,vz) form after a 1D rail phase, thrust interpolated from the TOML samples, quadratic drag against the velocity vector, linear mass flow): reference apogee 3428.948 m AGL, impact 54.5536 s, speed 186.681 m/s; library 3428.996 / 54.5540 / 186.688. Differences 0.048 m, 0.0003 s, 0.007 m/s (same 0.05 m RK4 apogee offset as at 84 deg in the previous QA pass). Matches the requested ~3429.0 / ~54.56 / ~186.7.
+3. **Angle sweep** (library minus reference; apogee diff is a constant 0.048 m and speed diff a constant 0.007 m/s for every angle):
+
+   | elevation | ref downrange m | dt_impact s | d_downrange m |
+   |---|---|---|---|
+   | 90 | 0.000 | +0.0003 | 0.000 |
+   | 89.99999 | 0.002 | +0.0003 | 0.000 |
+   | 89.9999 | 0.019 | +0.0003 | 0.000 |
+   | 89.999 | 0.192 | +0.0017 | -0.085 |
+   | 89.998 | 0.383 | +0.0150 | +0.804 |
+   | 89.995 | 0.958 | +0.0097 | +0.766 |
+   | 89.99 | 1.916 | +0.0012 | +0.273 |
+   | 89.985 | 2.875 | +0.0006 | +0.139 |
+   | 89.98 | 3.833 | +0.0004 | +0.062 |
+   | 89.95 / 89.9 | 9.58 / 19.16 | +0.0003 | +0.001 |
+   | 89 | 191.499 | +0.0003 | +0.008 |
+   | 84 | 1128.636 | +0.0003 | +0.045 |
+
+   The limitation is real and bounded: worst case at ~89.998 deg, 0.015 s on impact time (0.03% of 54.5 s), 0.8 m on downrange (the true downrange there is 0.4 m, so a large relative but tiny absolute error: the whole flight is within ~1 m of the pad). Apogee and impact speed are **never** materially wrong. No angle gives a materially wrong flight. Verdict on the limitation: acceptable, documented in the test comment; informational, not a defect (see m-5).
+4. **Dimensions and ensembles**: exactly vertical flight with quadratic drag, d=1, 2, 3 give identical apogee 1695.4876 m (reference 1695.4876) and impact speed 114.694 m/s (reference 114.691; grid-quantised impact time 33.24 vs 33.2366 s). Mixed batch in one `run_flight` call (d=3, angles 90, 89.9999, 89.99, 89, 84, 45): every member **bit-identical** to its single run, all finite, no step failure. (`api.run_simulation` has no ensemble yet: `run_flight` batch used.)
+5. **Mutation check of the new tests** (scratch copies of `src`, not committed): fix reverted (`HEAD~1`) -> 8 of the new tests fail (RHS d=1/2/3, magnitude, terminal-velocity d=1/2/3, exact-vs-near); drag receives signed `v` instead of `abs(v)` -> `test_drag_receives_the_speed_magnitude...` fails; `np.sign(v)*D` instead of `np.where(v<0,...)` -> `test_drag_at_v_zero_is_passed_through_unchanged` fails. Tests are meaningful, not tautological (terminal velocity compared to the analytic `sqrt(mg/k)`).
+6. Docs: `flight.tex` change passes `test_model_docs.py`; `Trajectory.speed` docstring now says V is signed (note for consumers: `abs` needed on exact-vertical descent).
+
+### Defects
+
+- **m-5 (minor, test gap, not fixed)**: no test covers the combination rail phase + exact 90 deg through `api.run_simulation` (my manual run works: exit speed fine, flight completes). The existing tests use `run_flight` without `rail_length`. Suggest a small FX27-like scenario test at `rail_elevation = 90`, asserting completion and `apogee` within a few cm of the analytic/independent value. Not added: it would need a fixed reference value; the independent numbers are given above (3428.948 m AGL, 54.5536 s).
+- Informational: the near-vertical 89.99..89.999 deg window has up to 0.015 s / 0.8 m error from the unresolved theta flip (fixed 0.01 s RK4); no action required.
+
+Scratch (not in repo): `scratchpad/sweep.py` (reference + sweep), `bitid.py` (old-vs-new), `mix.py` (d and ensemble), `mA/`, `mB/` mutants, `old/` previous source.
