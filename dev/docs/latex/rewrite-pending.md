@@ -19,6 +19,22 @@ where it came from) and whta it means with analysis going to separate section."
   in a form that analysis (static stability and similar) can be run on.
 - [ ] Wording: simpler and more human. The user will give details in a later prompt.
 
+Two additions by the user the same evening: "derive the terrain explanation and add todos as to
+what to introduce later. when it comes to corolis effect it can be removed and replaced ith
+frames".
+
+- [ ] **Terrain** (new section). Interpretation, to be confirmed by the user: the ground under the
+  rocket. Derive altitude above sea level vs above ground, `h_AGL = h - h_ground(x, y)`, and the
+  impact condition `h_AGL = 0` on a descending path. Flat ground at site elevation is the current
+  case (post-processed in the metrics; the run itself has no ground stop).
+- [ ] **Terrain, to introduce later** (list as to-dos in the report): sloped ground, elevation
+  map lookup, stopping the run at impact, terrain on the curved Earth, effect on the wind profile
+  near the ground.
+- [ ] **Coriolis: decided.** Remove `systems/noninertial.tex` (Coriolis/centrifugal corrections)
+  and put the frames section in its place: integrate in the fixed frame, convert to the launch-site
+  frame for output. Fix its `\input`, references and any `Implements:` label. This supersedes the
+  "rework or keep as a check" item below.
+
 The user will lead the full restructure later ("for now do something we will worry about that
 later"). Until then: an interim pass in this direction only. `dev/docs/latex-v2/` on
 `wt/latex-v3` is the user's own draft with the same split (dynamics / models / analysis): use it
