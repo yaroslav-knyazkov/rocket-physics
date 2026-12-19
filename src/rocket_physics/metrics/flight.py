@@ -25,12 +25,11 @@ def rail_exit_speed(trajectory: Trajectory, rail_length: float) -> np.ndarray:
     """Speed at the moment the vehicle has travelled `rail_length` of arc length along its own
     heading, per ensemble member -- shape `(N,)`.
 
-    M1 has no rail-constrained phase of its own (that is an M2 feature, §5.4's M2 row): the
-    vehicle's attitude already equals its velocity direction from `t=0` (angle of attack
-    identically zero, §5.4.1), so the arc length travelled -- the trapezoidal integral of speed
-    over time -- is the best available proxy for "distance up the rail" in this model, not an
-    exact rail-exit detection (a real rail-exit *event*, refined via `numerics/events.py`'s
-    bisection, is a later ticket's job once a model actually constrains rail motion). A member
+    A trajectory-only post-hoc proxy: the arc length travelled -- the trapezoidal integral of
+    speed over time -- stands in for "distance up the rail", so it is only sample-accurate.
+    `simulations/flight.py::run_flight` no longer uses it for point-mass runs: those have a real
+    rail phase (`rail.tex` "Simplified") and report the speed at the actual, in-step-refined
+    release instead. This function remains for trajectories that carry no release record. A member
     whose arc length never reaches `rail_length` (e.g. a too-short or no-thrust run) reports the
     speed at its last sample rather than raising -- consistent with §10's "never raise on
     out-of-domain input".

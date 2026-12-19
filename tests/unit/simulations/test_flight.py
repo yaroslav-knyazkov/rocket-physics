@@ -306,3 +306,58 @@ def test_run_flight_from_scenario_decelerates_more_with_nonzero_drag_than_withou
     speed_with_drag = with_drag.trajectory.speed[0, -1]
     speed_without_drag = without_drag.trajectory.speed[0, -1]
     assert speed_with_drag < speed_without_drag
+
+
+# -- vertical descent: drag must oppose the fall, V settles at terminal velocity ------------------
+
+
+@pytest.mark.parametrize("d", [1, 2, 3])
+def test_vertical_flight_descends_to_terminal_velocity_without_step_failure(d: int) -> None:
+    rho, cd, area, mass = 1.225, 0.3, 0.02, 5.5
+    k = 0.5 * rho * cd * area
+    v_terminal = math.sqrt(mass * G / k)
+    layout = point_state(d=d)
+    y0 = np.zeros((1, layout.n_state))
+    y0[0, layout.slices["h"]] = 5000.0
+    y0[0, layout.slices["V"]] = 100.0
+    y0[0, layout.slices["mass"]] = mass
+    if d >= 2:
+        y0[0, layout.slices["theta"]] = math.pi / 2  # exactly vertical
+    t_grid = np.linspace(0.0, 80.0, 8001)
+    result = run_flight(
+        layout,
+        y0,
+        t_grid,
+        **_zero_thrust_drag_vacuum_kwargs(drag=lambda t, v: k * np.asarray(v) ** 2),
+    )
+    speed = result.trajectory.speed[0]
+    assert np.all(np.isfinite(result.trajectory.y))
+    assert speed[-1] == pytest.approx(-v_terminal, rel=1e-3)
+    assert np.all(speed >= -v_terminal * (1 + 1e-9))  # never faster than terminal
+
+
+def test_exactly_vertical_and_nearly_vertical_flights_agree_on_apogee_and_impact() -> None:
+    """theta0 = pi/2 exactly (V goes negative on descent) and pi/2 - 1e-4 (theta flips through
+    the apogee, V stays positive) are the same physical flight: apogee and impact must match."""
+    k = 0.5 * 1.225 * 0.3 * 0.02
+    t_grid = np.linspace(0.0, 60.0, 6001)
+    layout = point_state(d=2)
+    outcome = {}
+    for name, theta0 in (("exact", math.pi / 2), ("near", math.pi / 2 - 1e-4)):
+        y0 = np.zeros((1, layout.n_state))
+        y0[0, layout.slices["h"]] = 1000.0
+        y0[0, layout.slices["V"]] = 150.0
+        y0[0, layout.slices["theta"]] = theta0
+        y0[0, layout.slices["mass"]] = 5.5
+        r = run_flight(
+            layout,
+            y0,
+            t_grid,
+            **_zero_thrust_drag_vacuum_kwargs(drag=lambda t, v: k * np.asarray(v) ** 2),
+        )
+        h = r.trajectory.altitude[0]
+        impact = int(np.argmax((h < 0.0) & (np.arange(h.size) > np.argmax(h))))
+        outcome[name] = (h.max(), t_grid[impact], abs(r.trajectory.speed[0, impact]))
+    # The near-vertical theta flip at apogee happens within ~1e-4 s, far below the 0.01 s step, so
+    # impact time agrees only to a few steps (reported as a known limitation), not to 1e-4.
+    np.testing.assert_allclose(outcome["exact"], outcome["near"], rtol=2e-3)

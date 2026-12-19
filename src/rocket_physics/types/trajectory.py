@@ -81,7 +81,8 @@ class Trajectory:
 
     @property
     def speed(self) -> np.ndarray:
-        """`V` — speed along the velocity vector, shape `(N, K)`."""
+        """`V` — signed speed along the `theta` direction, shape `(N, K)`. Negative on descent
+        of an exactly vertical flight (`theta` stays `pi/2`); use `abs` for the true speed."""
         return self._scalar_field("V")
 
     @property

@@ -69,7 +69,9 @@ $T = \lVert \bm{F}_{\text{thrust}} \rVert$ and $D = \lVert \bm{F}_{\text{aero}} 
     \frac{\mathrm{d}\theta}{\mathrm{d}t} = -\,\frac{g \cos\theta}{V},
 \end{equation}
 %
-with $\theta$ derived kinematically rather than from an independent moment balance. Below a speed
+where drag always opposes the motion: in an exactly vertical flight $\theta$ stays $\pi/2$ and $V$
+turns negative on descent, and then $D$ enters $\mathrm{d}V/\mathrm{d}t$ with the opposite sign
+($T + D$, evaluated at $\lvert V \rvert$). The angle $\theta$ is derived kinematically rather than from an independent moment balance. Below a speed
 threshold $V_{\varepsilon}$ the second equation holds $\theta$ fixed instead of dividing by $V$,
 singular at $V = 0$ -- the state at ignition. At $d = 3$ the heading $\psi$ is held constant at the
 rail azimuth (no side force).

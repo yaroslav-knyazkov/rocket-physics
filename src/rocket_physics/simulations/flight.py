@@ -17,7 +17,9 @@ Scenario-translation judgment calls below belong to RP-008, not to `config/`'s e
   ignition: `V0=0`, `h0=Site.elevation`, `mass0=Rocket.dry_mass+Motor.propellant_mass`,
   `theta0`/`psi0` from `Site.rail_elevation`/`rail_azimuth` (`dynamics/frames.py`). This also
   means every Scenario-driven run starts exactly at the `V->0` singularity `rhs_point.py` must
-  guard -- not a corner case, the normal case.
+  guard -- not a corner case, the normal case. That is why a scenario run always goes through
+  the launch-rail phase (`run_flight`'s `rail_length`, from `Site.rail_length`): M1 is never
+  integrated from rest, so the guard is not what holds the attitude at ignition.
 - **Thrust comes from `Motor.thrust_curve` directly, not the model registry.** `Motor` has no
   `ModelSelection` field for a thrust family (unlike `Environment.atmosphere/wind/gravity`), so
   there is nothing to resolve against `models.registry`'s `"thrust"` entries here -- those exist
@@ -71,6 +73,7 @@ All of the above are RP-008's own judgment calls (the ticket's module boundary e
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -85,7 +88,13 @@ from rocket_physics.dynamics.frames import (
     rail_azimuth_to_heading,
     rail_elevation_to_flight_path_angle,
 )
-from rocket_physics.dynamics.rhs_point import DEFAULT_V_EPS, ModelOutput, make_point_mass_rhs
+from rocket_physics.dynamics.rhs_point import (
+    DEFAULT_V_EPS,
+    ModelOutput,
+    make_point_mass_rail_rhs,
+    make_point_mass_rhs,
+    rail_travel,
+)
 from rocket_physics.dynamics.select import RHSFactory, resolve_dynamics
 from rocket_physics.errors import ModelError
 from rocket_physics.metrics import flight as flight_metrics
@@ -94,6 +103,7 @@ from rocket_physics.models.mass.linear_burn import LinearBurnMass, LinearBurnMas
 from rocket_physics.models.protocols import AeroModel, AtmosphereModel, ControlState, FlowState
 from rocket_physics.models.registry import ModelRegistry
 from rocket_physics.numerics.grid import make_step_grid
+from rocket_physics.numerics.integrator import RHS
 from rocket_physics.numerics.rk4 import FixedStepRK4
 from rocket_physics.progress import NullSink, ProgressSink
 from rocket_physics.types.results import Provenance, SimulationResult
@@ -103,6 +113,89 @@ from rocket_physics.types.trajectory import EventLog, Trajectory
 #: A fixed, generous flight-duration ceiling for `run_flight_from_scenario` -- see this module's
 #: own docstring ("Flight duration is a fixed, generous constant").
 DEFAULT_FLIGHT_DURATION_S = 120.0
+
+
+#: Bisection tolerance (s) of the in-step rail-release time. The release state is re-integrated
+#: with RK4 over the sub-step, so the residual error is this tolerance times the along-rail speed
+#: (~1e-11 m): negligible against the RK4 step error, and independent of the step size.
+RAIL_RELEASE_TIME_TOL_S = 1e-12
+
+
+def _integrate_with_rail(
+    layout: State,
+    free_rhs: RHS,
+    rail_rhs_for: Callable[..., RHS],
+    y0: np.ndarray,
+    t_grid: np.ndarray,
+    rail_length: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Integrate on `t_grid` with a launch-rail phase per member: `rail_rhs_for(origin=...)`
+    until the travel along the rail reaches `rail_length`, then `free_rhs` (M1) for good.
+
+    Release is a per-member flag (`on_rail`, only ever cleared, so a vehicle that comes back
+    near the pad is never re-captured). The step in which a member reaches `rail_length` is split
+    at the exact release time `tau` -- found by bisection on RK4 sub-steps of the rail RHS -- and
+    the remainder `h - tau` is integrated with `free_rhs`; the output grid is unchanged. A
+    member sliding back to the pad within a step is put back on it (`V = 0`, travel 0): that
+    clamp is the only first-order (step-size) approximation of the phase, and only arises after
+    a thrust shortfall. Returns `(t, y, exit_speed)`; `exit_speed[n]` is `V` at member n's
+    release, NaN if it never left the rail."""
+    n_members, n_state = y0.shape
+    slices = layout.slices
+    k = t_grid.shape[0]
+    y = np.empty((n_members, k, n_state), dtype=float)
+    y[:, 0, :] = y0
+    on_rail = np.ones(n_members, dtype=bool)
+    exit_speed = np.full(n_members, np.nan)
+    integrator = FixedStepRK4()
+    rail_rhs = rail_rhs_for(origin=y0)
+
+    def combined(t: float, state: np.ndarray) -> np.ndarray:
+        return np.where(on_rail[:, np.newaxis], rail_rhs(t, state), free_rhs(t, state))
+
+    current = y0
+    for step in range(k - 1):
+        if not on_rail.any():
+            rest = integrator.integrate(free_rhs, current, t_grid[step:])
+            y[:, step + 1 :, :] = rest.y[:, 1:, :]
+            break
+        t_lo, t_hi = float(t_grid[step]), float(t_grid[step + 1])
+        nxt = integrator.integrate(combined, current, t_grid[step : step + 2]).y[:, 1, :].copy()
+        travel = rail_travel(layout, nxt, y0)
+
+        for member in np.flatnonzero(on_rail & (travel < 0.0)):
+            for name in ("h", "x", "y"):  # back on the pad, at rest
+                if name in slices:
+                    nxt[member, slices[name]] = y0[member, slices[name]]
+            nxt[member, slices["V"]] = 0.0
+
+        for member in np.flatnonzero(on_rail & (travel >= rail_length)):
+            origin = y0[member : member + 1]
+            member_rail_rhs = rail_rhs_for(origin=origin)
+            y_lo = current[member : member + 1]
+
+            def rail_step(tau: float) -> np.ndarray:
+                grid = np.array([t_lo, t_lo + tau])
+                return integrator.integrate(member_rail_rhs, y_lo, grid).y[:, 1, :]
+
+            lo, hi = 0.0, t_hi - t_lo
+            while hi - lo > RAIL_RELEASE_TIME_TOL_S:
+                mid = 0.5 * (lo + hi)
+                if rail_travel(layout, rail_step(mid), origin)[0] >= rail_length:
+                    hi = mid
+                else:
+                    lo = mid
+            y_release = rail_step(hi)
+            exit_speed[member] = y_release[0, slices["V"]][0]
+            on_rail[member] = False
+            if t_hi - (t_lo + hi) > 0.0:
+                grid = np.array([t_lo + hi, t_hi])
+                y_release = integrator.integrate(free_rhs, y_release, grid).y[:, 1, :]
+            nxt[member] = y_release[0]
+
+        y[:, step + 1, :] = nxt
+        current = nxt
+    return np.asarray(t_grid, dtype=float), y, exit_speed
 
 
 def run_flight(
@@ -128,6 +221,16 @@ def run_flight(
     `.metrics`) when `rail_length` is given -- the other two metrics (`apogee`, `apogee_time`)
     are always meaningful and always present.
 
+    **Rail phase.** With `rail_length` given and a `"point"` layout, each member starts on the
+    launch rail (`rail.tex` "Simplified"): attitude locked to `y0`'s `theta`/`psi`, motion along
+    the rail only, held on the pad while the along-rail force is not positive, until its travel
+    reaches `rail_length`; then `rhs_factory`'s RHS (M1) takes over with that `V`, permanently
+    (`_integrate_with_rail`). `y0` is the ignition pose (travel is measured from it); a non-rest
+    `V` in `y0` is simply the speed at the start of the rail. The release time inside a step is
+    bisected to `RAIL_RELEASE_TIME_TOL_S`, and `rail_exit_speed` is the speed at that release (a
+    member that never leaves reports its last-sample speed). **Without `rail_length` there is no
+    rail phase and the run is the plain `rhs_factory` integration, exactly as before.**
+
     **Judgment call (§16):** `rhs_factory` defaults to `make_point_mass_rhs` (M1) so every
     existing direct caller of `run_flight` keeps working unchanged. `run_flight_from_scenario`
     resolves `Scenario.dynamics` via `dynamics/select.py::resolve_dynamics` and passes the
@@ -143,15 +246,39 @@ def run_flight(
         mass_flow_rate=mass_flow_rate,
         v_eps=v_eps,
     )
-    integrator_result = FixedStepRK4().integrate(rhs, y0, t_grid)
-    trajectory = Trajectory(t=integrator_result.t, y=integrator_result.y, layout=layout)
+    exit_speed: np.ndarray | None = None
+    if rail_length is not None and layout.kind == "point":
+        # Rail phase (`rail.tex` "Simplified"): rail RHS until travel reaches `rail_length`, then
+        # `rhs` (M1). Needs per-member release memory, hence a stepping loop here.
+        rail_rhs_for = functools.partial(
+            make_point_mass_rail_rhs,
+            layout,
+            gravity_magnitude=gravity_magnitude,
+            thrust=thrust,
+            drag=drag,
+            mass_flow_rate=mass_flow_rate,
+        )
+        t_out, y_out, exit_speed = _integrate_with_rail(
+            layout, rhs, rail_rhs_for, y0, t_grid, rail_length
+        )
+        trajectory = Trajectory(t=t_out, y=y_out, layout=layout)
+    else:
+        integrator_result = FixedStepRK4().integrate(rhs, y0, t_grid)
+        trajectory = Trajectory(t=integrator_result.t, y=integrator_result.y, layout=layout)
     progress_sink.on_step(1.0, "flight complete")
 
     metrics: dict[str, float] = {
         "apogee": float(np.max(flight_metrics.apogee(trajectory))),
         "apogee_time": float(np.max(flight_metrics.apogee_time(trajectory))),
     }
-    if rail_length is not None:
+    if exit_speed is not None:
+        # Speed at the actual (refined) release; a member that never left the rail reports its
+        # speed at the last sample, as `metrics.flight.rail_exit_speed` does.
+        last_speed = trajectory.y[:, -1, layout.slices["V"]].squeeze(-1)
+        metrics["rail_exit_speed"] = float(
+            np.max(np.where(np.isnan(exit_speed), last_speed, exit_speed))
+        )
+    elif rail_length is not None:
         metrics["rail_exit_speed"] = float(
             np.max(flight_metrics.rail_exit_speed(trajectory, rail_length))
         )

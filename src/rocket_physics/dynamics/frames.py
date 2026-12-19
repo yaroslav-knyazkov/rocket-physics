@@ -1,14 +1,14 @@
 """`dynamics/frames.py` -- L2: NED / body / rail frame definitions and transforms (§7).
 
 M1 (§5.4.1) needs exactly one frame fact: the rail's own orientation gives the vehicle's
-*initial* flight-path angle and heading, because M1's attitude already equals its velocity
-direction from the first instant (alpha identically zero by construction) -- there is no
-separate rail-constrained attitude phase for this model (that is an M2 feature, §5.4's M2 row:
-"rail-constrained launch becomes expressible here too", implying it is not yet expressible in
-M1). `Site.rail_elevation`/`rail_azimuth` (degrees, `config/site.py`) and M1's own `theta`/`psi`
-(radians, §5.4.1) use the same physical convention -- both measure "how far above the horizontal"
-and "compass heading" -- so converting between them is a unit conversion, not a model, and that
-is the whole of what this module does for M1.
+*initial* flight-path angle and heading. While the vehicle is on the rail (`rail.tex`
+"Simplified", `rhs_point.py::make_point_mass_rail_rhs`) the attitude is locked to exactly these
+values; once the rail is cleared, M1's attitude equals its velocity direction (alpha identically
+zero by construction) and takes over from them as initial conditions.
+`Site.rail_elevation`/`rail_azimuth` (degrees, `config/site.py`) and M1's own `theta`/`psi`
+(radians, §5.4.1) use the same physical convention -- both measure "how far above the
+horizontal" and "compass heading" -- so converting between them is a unit conversion, not a
+model, and that is the whole of what this module does for M1.
 
 Body-frame axes and a full rail-to-ground(NED) rotation matrix are M2+ scope (`rhs_planar.py`,
 `rhs_6dof.py` need a real attitude to rotate); not built here.
