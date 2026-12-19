@@ -34,16 +34,16 @@ ln(p)-based fractional position used for pressure, not a plain height-based `t`,
 spirit as the forward-compat remarks elsewhere in this family).
 
 **Fallback outside the sounding's own range.** Above the sounding's own top: falls back to
-`IsaTroposphere` for the *whole* `AtmosphereState` (not a partial blend) -- per the spec's §6.3/6.4
-recommendation. ISA's own troposphere-only scope (`models/atmosphere/isa.py`) means this fallback
-is itself approximate above ~11 km even though a real sounding can top out around 16 km -- a
-known, documented limitation, not a bug to fix here.
+`Isa` for the *whole* `AtmosphereState` (not a partial blend) -- per the spec's §6.3/6.4
+recommendation. The fallback is the full standard atmosphere, but it is not matched to the
+sounding: the two differ at the top level by however far the real day is from standard, so the
+state jumps there by that difference (a few percent in density).
 
 **Below the sounding's own bottom (user-confirmed decision):** this adapter clamps -- holds the
 lowest sample's own `(pressure, temperature, mixing_ratio)` constant for any `altitude <
 min(height)`, then runs the SAME humidity-correction/density/speed-of-sound computation on those
 held-constant values as the in-range case (no separate code path for density). An earlier version
-of this module fell back to `IsaTroposphere` symmetrically with the above-top case; the user
+of this module fell back to `Isa` symmetrically with the above-top case; the user
 rejected that after comparing the two at the file's own minimum height (~491 m): the real
 sounding gives T ~0.4 C there while ISA at the same altitude gives ~11.8 C -- an ~11.4 K
 discontinuity right at the boundary. Clamping avoids that jump, trading off unknown accuracy
@@ -59,7 +59,7 @@ from rocket_physics.constants import (
     ISA_DRY_AIR_GAS_CONSTANT_J_KG_K,
     ISA_SPECIFIC_HEAT_RATIO,
 )
-from rocket_physics.models.atmosphere.isa import IsaTroposphere, IsaTroposphereConfig
+from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.models.protocols import AtmosphereState
 
 
@@ -102,7 +102,7 @@ class WyomingSoundingAtmosphere:
         self._pressure_pa = np.asarray(config.pressure_pa, dtype=float)[order]
         self._temperature_k = np.asarray(config.temperature_k, dtype=float)[order]
         self._mixing_ratio = np.asarray(config.mixing_ratio, dtype=float)[order]
-        self._isa = IsaTroposphere(IsaTroposphereConfig())
+        self._isa = Isa(IsaConfig())
 
     def state(self, altitude: np.ndarray) -> AtmosphereState:
         h = np.asarray(altitude, dtype=float)

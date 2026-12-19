@@ -12,7 +12,7 @@ import pytest
 from scipy.integrate import solve_ivp
 
 import rocket_physics.api as api
-from rocket_physics.models.atmosphere.isa import IsaTroposphere, IsaTroposphereConfig
+from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.simulations.flight import run_flight
 from rocket_physics.types.state import point_state
 
@@ -38,7 +38,7 @@ def _fresh_api_registries():
 @pytest.mark.parametrize("km", sorted(ISA_TABLE))
 def test_isa_matches_published_table(km: int) -> None:
     t, p, rho, a = ISA_TABLE[km]
-    s = IsaTroposphere(IsaTroposphereConfig()).state(np.array([km * 1000.0]))
+    s = Isa(IsaConfig()).state(np.array([km * 1000.0]))
     assert s.ambient_temperature[0] == pytest.approx(t, abs=0.01)
     assert s.ambient_pressure[0] == pytest.approx(p, rel=1e-5)
     assert s.density[0] == pytest.approx(rho, rel=1e-3)
