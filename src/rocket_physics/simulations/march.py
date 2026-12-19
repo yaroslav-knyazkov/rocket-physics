@@ -80,8 +80,9 @@ class FlightModels:
 class MarchResult:
     """States `(N, K, 7)` at the `K` samples the run reached, whether each member is on the rail
     at each sample `(N, K)`, each member's rail exit speed `(N,)` (NaN for a member that never was
-    on the rail, its last speed if it never left), the events, and the velocity at touch-down
-    `(N, 3)` (NaN for a member that did not land)."""
+    on the rail, its last speed if it never left), the events, the velocity at touch-down
+    `(N, 3)` (NaN for a member that did not land), and `C_D S` of the open canopies at each
+    sample `(N, K)`, zero while none is open."""
 
     t: np.ndarray
     y: np.ndarray
@@ -89,6 +90,7 @@ class MarchResult:
     exit_speed: np.ndarray
     events: tuple[Event, ...]
     touchdown_velocity: np.ndarray
+    chute_cd_area: np.ndarray
 
     @property
     def landed(self) -> np.ndarray:
@@ -150,6 +152,9 @@ class _March:
         self.y[:, 0, :] = y0
         self.on_rail_log = np.empty((n_members, t_grid.shape[0]), dtype=bool)
         self.on_rail_log[:, 0] = self.on_rail
+        # Column 0 stays zero: a canopy opens at apogee or on the way down through a height, never
+        # before the first step, whatever the start state.
+        self.chute_cd_area_log = np.zeros((n_members, t_grid.shape[0]))
 
     # -- the loop --------------------------------------------------------------------------------
 
@@ -159,6 +164,9 @@ class _March:
             t_lo, t_hi = float(self.t_grid[step]), float(self.t_grid[step + 1])
             self.y[:, step + 1, :] = self._step(step, t_lo, t_hi)
             self.on_rail_log[:, step + 1] = self.on_rail
+            open_canopies = self.deployment.cd_area()
+            if open_canopies is not None:
+                self.chute_cd_area_log[:, step + 1] = open_canopies
             if self.landed.all():
                 last = step + 1
                 break
@@ -170,6 +178,7 @@ class _March:
             exit_speed=self.exit_speed,
             events=tuple(sorted(self.events, key=lambda e: (e.time, e.index))),
             touchdown_velocity=self.touchdown_velocity,
+            chute_cd_area=self.chute_cd_area_log[:, : last + 1],
         )
 
     def _step(self, step: int, t_lo: float, t_hi: float) -> np.ndarray:

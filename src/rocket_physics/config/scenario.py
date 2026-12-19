@@ -16,6 +16,7 @@ import pydantic
 from rocket_physics.config._base import ConfigModel
 from rocket_physics.config._migration_hints import schema_version_hint
 from rocket_physics.config.control import ControlSpec
+from rocket_physics.config.dispersion import Dispersion
 from rocket_physics.config.environment import Environment
 from rocket_physics.config.motor import Motor
 from rocket_physics.config.recovery import Recovery
@@ -42,6 +43,7 @@ class Scenario(ConfigModel):
     dynamics: Literal["point", "planar", "6dof"]
     integration: IntegrationSpec
     recovery: Recovery | None = None  # additive: absent means a ballistic flight
+    dispersion: Dispersion = Dispersion()  # only a Monte Carlo study reads it
     seed: int = pydantic.Field(ge=0)
     schema_version: int = CURRENT_SCHEMA_VERSION
 
