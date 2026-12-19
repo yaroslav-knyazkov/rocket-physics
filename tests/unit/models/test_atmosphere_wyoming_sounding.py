@@ -20,7 +20,7 @@ import numpy as np
 import pydantic
 import pytest
 
-from rocket_physics.models.atmosphere.isa import IsaTroposphere, IsaTroposphereConfig
+from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.models.atmosphere.wyoming_sounding import (
     WyomingSoundingAtmosphere,
     WyomingSoundingAtmosphereConfig,
@@ -84,15 +84,39 @@ def test_wyoming_sounding_interpolates_between_its_first_two_rows() -> None:
 
 def test_wyoming_sounding_falls_back_to_isa_above_its_own_top() -> None:
     # Config's max height is 16078 m; querying above it should delegate the WHOLE state to
-    # IsaTroposphere, not reimplement it -- confirmed by comparing against calling
-    # IsaTroposphere directly, not a literal.
+    # Isa, not reimplement it -- confirmed by comparing against calling
+    # Isa directly, not a literal.
     altitude = np.array([17000.0])
     wyoming_state = _adapter().state(altitude)
-    isa_state = IsaTroposphere(IsaTroposphereConfig()).state(altitude)
+    isa_state = Isa(IsaConfig()).state(altitude)
     np.testing.assert_array_equal(wyoming_state.density, isa_state.density)
     np.testing.assert_array_equal(wyoming_state.ambient_pressure, isa_state.ambient_pressure)
     np.testing.assert_array_equal(wyoming_state.ambient_temperature, isa_state.ambient_temperature)
     np.testing.assert_array_equal(wyoming_state.speed_of_sound, isa_state.speed_of_sound)
+
+
+def test_a_standard_day_sounding_is_continuous_where_it_hands_over_to_isa() -> None:
+    heights = np.arange(0.0, 16001.0, 500.0)
+    standard = Isa(IsaConfig()).state(heights)
+    sounding = WyomingSoundingAtmosphere(
+        WyomingSoundingAtmosphereConfig(
+            height_m=list(heights),
+            pressure_pa=list(standard.ambient_pressure),
+            temperature_k=list(standard.ambient_temperature),
+            mixing_ratio=[0.0] * len(heights),
+        )
+    )
+    below = sounding.state(np.array([16000.0])).density
+    above = sounding.state(np.array([16000.001])).density
+    np.testing.assert_allclose(above, below, rtol=1e-6)
+
+
+def test_the_real_sample_jumps_by_about_one_percent_in_density_at_its_top() -> None:
+    # The sample day is colder than standard at 16 km (210.45 K against 216.65 K): the hand-over
+    # to ISA is not matched to the measurement, so the state jumps by the day's own deviation.
+    below = _adapter().state(np.array([16078.0]))
+    above = _adapter().state(np.array([16078.001]))
+    assert above.density[0] / below.density[0] - 1.0 == pytest.approx(-0.0129, abs=0.001)
 
 
 def test_wyoming_sounding_clamps_to_its_lowest_sample_below_its_own_bottom() -> None:
@@ -134,6 +158,6 @@ def test_wyoming_sounding_supports_a_batch_of_altitudes_spanning_all_three_regim
         state.ambient_temperature[0:3], [273.55, 273.55, 272.81249999999994], rtol=1e-9
     )
 
-    isa_state = IsaTroposphere(IsaTroposphereConfig()).state(altitude[[3]])
+    isa_state = Isa(IsaConfig()).state(altitude[[3]])
     np.testing.assert_array_equal(state.density[[3]], isa_state.density)
     np.testing.assert_array_equal(state.ambient_pressure[[3]], isa_state.ambient_pressure)

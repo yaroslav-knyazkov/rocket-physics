@@ -16,8 +16,7 @@ from scipy.integrate import solve_ivp
 
 import rocket_physics.api as api
 from rocket_physics.dynamics.rhs_point import make_point_mass_rail_rhs, make_point_mass_rhs
-from rocket_physics.errors import ModelError
-from rocket_physics.models.atmosphere.isa import IsaTroposphere, IsaTroposphereConfig
+from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.simulations.flight import run_flight
 from rocket_physics.types.state import point_state
 
@@ -190,11 +189,10 @@ def test_isa_lets_the_rocket_climb_higher_than_sea_level_constant_density() -> N
     assert isa.metrics["apogee"] > sea_level.metrics["apogee"]
 
 
-def test_isa_adapter_refuses_altitudes_where_the_lapse_formula_breaks_down() -> None:
-    isa = IsaTroposphere(IsaTroposphereConfig())
-    assert np.all(np.isfinite(isa.state(np.array([0.0, 11_000.0, 20_000.0])).density))
-    with pytest.raises(ModelError):
-        isa.state(np.array([50_000.0]))
+def test_isa_adapter_stays_finite_far_above_the_old_44_km_limit() -> None:
+    isa = Isa(IsaConfig())
+    density = isa.state(np.array([0.0, 11_000.0, 20_000.0, 50_000.0, 120_000.0])).density
+    assert np.all(np.isfinite(density)) and np.all(density > 0.0)
 
 
 # -- rail phase with the rail at exactly 90 degrees, through the public API ---------------------

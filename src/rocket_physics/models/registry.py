@@ -70,7 +70,7 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
         ConstantAtmosphere,
         ConstantAtmosphereConfig,
     )
-    from rocket_physics.models.atmosphere.isa import IsaTroposphere, IsaTroposphereConfig
+    from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
     from rocket_physics.models.gravity.constant import (
         ConstantGravityMagnitude,
         ConstantGravityMagnitudeConfig,
@@ -78,6 +78,10 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
     from rocket_physics.models.gravity.flat_earth_direction import (
         FlatEarthDirection,
         FlatEarthDirectionConfig,
+    )
+    from rocket_physics.models.gravity.inverse_square import (
+        InverseSquareGravityMagnitude,
+        InverseSquareGravityMagnitudeConfig,
     )
     from rocket_physics.models.thrust.constant import ConstantThrust, ConstantThrustConfig
     from rocket_physics.models.wind.zero import ZeroWind, ZeroWindConfig
@@ -96,10 +100,10 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
         ModelInfo(
             family="atmosphere",
             name="isa",
-            title="ISA troposphere",
+            title="Standard atmosphere (ISA)",
             docs_label="model:atmosphere",
-            config_model=IsaTroposphereConfig,
-            factory=IsaTroposphere,
+            config_model=IsaConfig,
+            factory=Isa,
         )
     )
     registry.register(
@@ -130,6 +134,16 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
             docs_label="model:gravity",
             config_model=ConstantGravityMagnitudeConfig,
             factory=ConstantGravityMagnitude,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="gravity_magnitude",
+            name="inverse-square",
+            title="Gravity weakening with height (flat Earth)",
+            docs_label="model:gravity",
+            config_model=InverseSquareGravityMagnitudeConfig,
+            factory=InverseSquareGravityMagnitude,
         )
     )
     registry.register(
