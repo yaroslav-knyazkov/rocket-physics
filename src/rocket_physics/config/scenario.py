@@ -18,6 +18,7 @@ from rocket_physics.config._migration_hints import schema_version_hint
 from rocket_physics.config.control import ControlSpec
 from rocket_physics.config.environment import Environment
 from rocket_physics.config.motor import Motor
+from rocket_physics.config.recovery import Recovery
 from rocket_physics.config.rocket import Rocket
 from rocket_physics.config.schema_version import CURRENT_SCHEMA_VERSION
 from rocket_physics.config.site import Site
@@ -40,6 +41,7 @@ class Scenario(ConfigModel):
     control: ControlSpec
     dynamics: Literal["point", "planar", "6dof"]
     integration: IntegrationSpec
+    recovery: Recovery | None = None  # additive: absent means a ballistic flight
     seed: int = pydantic.Field(ge=0)
     schema_version: int = CURRENT_SCHEMA_VERSION
 

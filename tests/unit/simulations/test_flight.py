@@ -168,15 +168,9 @@ def reference_landing(*, elevation: float, azimuth: float = 133.0) -> tuple[floa
 
 
 def _landing(result) -> tuple[float, np.ndarray]:
-    """Time and position of the first descending crossing of the pad altitude, by linear
-    interpolation between the two samples around it."""
-    traj = result.trajectory
-    altitude, t = traj.altitude[0], traj.t
-    apogee = int(np.argmax(altitude))
-    after = int(np.flatnonzero(altitude[apogee:] <= FRAME.elevation)[0]) + apogee
-    w = (altitude[after - 1] - FRAME.elevation) / (altitude[after - 1] - altitude[after])
-    pos = (1 - w) * _pos(result)[0, after - 1] + w * _pos(result)[0, after]
-    return float((1 - w) * t[after - 1] + w * t[after]), pos
+    """Time and position (North, East, Down) of the touch-down the run reports."""
+    landing = result.landings[0]
+    return landing.time, np.array([landing.north, landing.east, 0.0])
 
 
 def _reference_at(pieces, t: float) -> np.ndarray:
@@ -233,10 +227,16 @@ def test_release_is_permanent_a_vehicle_returning_through_the_pad_is_not_recaptu
         drag=_no_drag,
         mdot=lambda t: 0.0,
     )
+    landing = result.landings[0]
+    assert landing is not None  # it came back down through the pad and stopped there
+    flying = result.trajectory.t < landing.time
+    t = result.trajectory.t[flying]
     np.testing.assert_allclose(
-        result.trajectory.altitude[0], FRAME.elevation + 10.0 * t - 0.5 * G * t**2, atol=1e-9
+        result.trajectory.altitude[0, flying],
+        FRAME.elevation + 10.0 * t - 0.5 * G * t**2,
+        atol=1e-9,
     )
-    assert result.trajectory.altitude[0, -1] < FRAME.elevation - 10.0
+    assert landing.speed == pytest.approx(math.sqrt(100.0 - 2 * G * 0.0), rel=1e-9)
     assert result.metrics["rail_exit_speed"] == pytest.approx(math.sqrt(100.0 - 2 * G), rel=1e-9)
 
 
@@ -368,10 +368,11 @@ def test_a_constant_extra_force_gives_the_closed_form_sideways_drift() -> None:
         extra_forces=(east,),
     )
     t_release = (10.0 - math.sqrt(100.0 - 2 * G * 1.0)) / G
-    after = t > t_release
+    t = result.trajectory.t
+    after = (t > t_release) & (t < result.landings[0].time)  # it rests after touch-down
     expected = 0.5 * force / mass * (t[after] - t_release) ** 2
     np.testing.assert_allclose(_pos(result)[0, after, 1], expected, atol=1e-9)
-    np.testing.assert_array_equal(_pos(result)[0, ~after, 1], 0.0)
+    np.testing.assert_array_equal(_pos(result)[0, t <= t_release, 1], 0.0)
 
 
 def test_vertical_descent_with_drag_matches_the_closed_form() -> None:
@@ -436,14 +437,15 @@ def test_apogee_stays_above_sea_level_and_apogee_agl_is_above_the_pad() -> None:
     assert result.apogee_agl == (result.metrics["apogee_agl"],)
 
 
-def test_the_landing_is_where_the_descent_crosses_the_pad_altitude() -> None:
+def test_the_landing_is_where_the_member_comes_to_rest_on_the_pad_altitude() -> None:
     result = _run(_grid(0.01, 60.0))
-    t_land, pos_land = _landing(result)
     landing = result.landings[0]
     assert landing is not None
-    assert landing.time == pytest.approx(t_land, abs=1e-9)
-    assert landing.north == pytest.approx(pos_land[0], abs=1e-6)
-    assert landing.east == pytest.approx(pos_land[1], abs=1e-6)
+    (event,) = [e for e in result.events.events if e.kind == "ground_impact"]
+    assert landing.time == event.time
+    rest = _pos(result)[0, -1]
+    assert landing.north == rest[0] and landing.east == rest[1]
+    assert result.trajectory.altitude[0, -1] == FRAME.elevation
     assert landing.ground_range == pytest.approx(math.hypot(landing.north, landing.east))
 
 

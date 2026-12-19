@@ -48,6 +48,7 @@ class ScenarioModels:
     drag: DragFn
     mass_flow_rate: Callable[[Any], ModelOutput]
     air_velocity: AirVelocity
+    air_density: Callable[[np.ndarray], np.ndarray]
     selection: dict[str, str]
 
 
@@ -71,6 +72,7 @@ def resolve_scenario_models(scenario: Scenario, registry: ModelRegistry) -> Scen
             )
         ).flow_rate,
         air_velocity=air_velocity_from_wind(wind),
+        air_density=lambda altitude: np.asarray(atmosphere.state(np.asarray(altitude)).density),
         selection={
             "gravity_magnitude": environment.gravity.magnitude.name,
             "gravity_direction": environment.gravity.direction.name,

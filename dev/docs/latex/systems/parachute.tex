@@ -3,30 +3,43 @@
 \subsection{Recovery and parachute descent}
 \label{sec:systems-parachute}
 
-\notsim{nothing here is coded. After apogee a run falls with the same drag as on the way up.}
+\notsim{the simplified canopy is coded (this subsection); the two-body model below is not.}
 
 \subsubsection{Simplified}
 \label{sec:systems-parachute:simplified}
-The equations of motion stay the same (\S\ref{sec:systems-flight}). The motor is burned out, so
-$\bm{F}_{\text{thrust}} = \bm{0}$, and the canopy adds its drag to the aerodynamic force
-(\S\ref{sec:systems-flight:aero}):
+The equations of motion stay the same (\S\ref{sec:systems-flight}), including the thrust if the motor still burns when
+the canopy opens (the usual case is a spent motor, $\bm{F}_{\text{thrust}} = \bm{0}$). The canopy
+adds its drag to the aerodynamic force (\S\ref{sec:systems-flight:aero}):
 %
-\begin{equation*}
+\begin{equation}
+    \label{eq:parachute:drag}
     D_{\text{chute}} = \bar{q}\, S_{\text{chute}}\, C_{D,\text{chute}},
     \qquad
     \bm{F}_{\text{aero}} = \bm{F}_{\text{aero},\text{veh}}
         - D_{\text{chute}}\, \hat{\bm{v}}_{\text{rel}} ,
-\end{equation*}
+\end{equation}
 %
 with $S_{\text{chute}}$ the canopy reference area and $C_{D,\text{chute}}$ its drag coefficient. In
 steady descent drag balances the weight. Neglecting the drag of the rocket itself, the descent
 speed is
 %
-\begin{equation*}
+\begin{equation}
+    \label{eq:parachute:descent-speed}
     V_{\text{descent}} = \sqrt{\frac{2\, m\, g}{\rho\, S_{\text{chute}}\, C_{D,\text{chute}}}} ,
-\end{equation*}
+\end{equation}
 %
 which is the equation a canopy is sized with.
+
+The code settles three things this section left open. The canopy opens at once: from one instant to
+the next the drag changes from the rocket's to the rocket's plus the canopy's, with no inflation and
+no snatch load. It opens at apogee (after an optional delay) or when the rocket, on the way down,
+passes a given height above the pad; several canopies (drogue and main) each have their own trigger
+and their drags add. And an instant opening makes the equation stiff: with $\rho S C_D V / m$ the
+rate at which the speed is pulled to $V_{\text{descent}}$, an explicit step of length $\Delta t$ is
+only stable while this rate times $\Delta t$ stays below about 2.8 (fourth-order Runge--Kutta), so
+the code cuts the step into pieces to keep the product below $1/4$ at the start and at the end of
+every piece (so also when the speed through the air grows during the step, as at an opening from
+rest), and refuses a case that would need more than ten thousand pieces.
 
 \restodo{a source for $C_{D,\text{chute}}$ and for the opening phase between line stretch and full
 inflation, and a decision whether drogue and main need separate values.}

@@ -37,6 +37,14 @@ item against the code before starting it.
 - [ ] Stop at the ground, and the basic descent events (apogee, impact).
 - [ ] Simplified parachute descent, with a given drag coefficient and area.
 - [ ] Rail friction and reaction force ("Expanded" in the rail section).
+- [ ] Small leftovers of the descent work (`qa-report-descent.md`, round 2):
+  - D6: a horizontal rail (`rail_elevation = 0`) is allowed, but the rocket stops at its end.
+  - D7: `metrics.impact.impact()` is a poor estimate when a canopy opens just before touch-down or
+    the flight has under three samples. `result.landings` is exact.
+  - M1: the "too stiff" error can quote an absurd number of pieces.
+- [ ] Cut the step at burnout. QA of the descent work found an older, small step error in the ascent
+      (apogee about 0.3 ms early at a 0.01 s step). Likely cause, not confirmed: the burn runs on
+      past its end within the last step, leaving the mass about 0.4 g too low.
 
 ### C. Needs the vector form first
 
@@ -52,8 +60,19 @@ item against the code before starting it.
 - [ ] Aerodynamic tables over Mach and incidence: which source.
 - [ ] Parachute opening and drag data; parachute as a second body.
 - [ ] Monte Carlo dispersion: the list of inputs, each with a distribution and a source.
-- [ ] Controller: air brakes for apogee, or steering.
-- [ ] Sensors and actuation: the report has only placeholders.
+
+**Control (user, 2026-12-19).** The two actuators are air brakes and a reaction wheel. Needs a
+design before code. The code has only protocols and config fields, the report only placeholders.
+
+- [ ] Control loop in a run: sensors, then filter, then controller, then actuator, at a fixed
+      sample rate. The controller sees only the estimate, never the true state.
+- [ ] Air brakes: extra drag set by the opening, with a limited opening speed. Works on the point
+      mass. Needs the drag of the brakes against opening and Mach.
+- [ ] Sensors: barometer and accelerometer first (noise, bias, sample rate, delay), then gyro.
+      The gyro needs a model with attitude.
+- [ ] Kalman filter: height and vertical speed first; attitude needs 6DOF (extended filter).
+- [ ] Reaction wheel: torque, speed limit (saturation) and the `omega x h_wheel` term. Roll needs
+      6DOF, pitch needs at least 3DOF. Open question: which axis does the wheel control?
 
 ### E. Not planned
 

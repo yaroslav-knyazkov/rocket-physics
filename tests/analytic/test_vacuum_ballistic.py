@@ -59,10 +59,14 @@ def test_parabolic_vacuum_ballistic_matches_the_closed_form_range_apogee_and_fin
 
     assert result.metrics["apogee"] == pytest.approx(expected_apogee, rel=ANALYTIC.rtol)
     trajectory = result.trajectory
-    assert trajectory.downrange[0, -1] == pytest.approx(expected_range, rel=ANALYTIC.rtol)
-    assert trajectory.flight_path_angle[0, -1] == pytest.approx(
-        expected_final_angle, rel=ANALYTIC.rtol
-    )
+    landing = result.landings[0]
+    assert landing is not None
+    assert landing.ground_range == pytest.approx(expected_range, rel=ANALYTIC.rtol)
+    assert landing.time == pytest.approx(t_total, rel=ANALYTIC.rtol)
+    assert landing.speed == pytest.approx(v0, rel=ANALYTIC.rtol)
+    # The member rests after touch-down; the sample before it is one grid step short of the
+    # landing, where the path angle is still -theta0 to within g*dt/v.
+    assert trajectory.flight_path_angle[0, -2] == pytest.approx(expected_final_angle, abs=1e-3)
 
 
 def test_a_flight_from_rest_at_ignition_completes_without_nan() -> None:

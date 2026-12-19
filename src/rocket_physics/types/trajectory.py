@@ -121,9 +121,10 @@ class Trajectory:
 
     @property
     def flight_path_angle(self) -> np.ndarray:
-        """The velocity's angle above the horizontal (radians), shape `(N, K)`; NaN at rest.
-        Kinematic, not a rotational state: it differs from a future `pitch` by the angle of
-        attack."""
+        """The velocity's angle above the horizontal (radians), shape `(N, K)`; NaN at rest
+        (the angle is undefined there), which includes every sample of a landed member after
+        touch-down: use `np.nanmax`/`np.nanmean`. Kinematic, not a rotational state: it differs
+        from a future `pitch` by the angle of attack."""
         velocity = self.velocity_site
         speed = np.linalg.norm(velocity, axis=-1)
         safe_speed = np.where(speed < REST_SPEED_EPS, 1.0, speed)
@@ -147,7 +148,7 @@ class Trajectory:
 
 # Produced by the integrator's event machinery, not re-derived downstream (§5.2).
 EVENT_KINDS = frozenset(
-    {"rail_exit", "burnout", "apogee", "max_q", "ground_impact", "airbrake_open"}
+    {"rail_exit", "burnout", "apogee", "max_q", "ground_impact", "airbrake_open", "parachute_open"}
 )
 
 

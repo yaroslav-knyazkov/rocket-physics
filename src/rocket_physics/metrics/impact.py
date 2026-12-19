@@ -6,16 +6,21 @@ of each member, so `h_AGL = h - h_0`. Pass `ground_height` to use another level.
 
 Impact is the first time after apogee that `h_AGL` goes from above zero to zero or below, found
 between two neighbouring samples by linear interpolation. Samples before apogee never count, so
-the pad at the start is not an impact. The run is not stopped at impact: samples after it are
-not meaningful. A member that is still in the air at the end of the run, or never rose above the
-ground, has **NaN** in every impact field (`Impact.landed` is False for it).
+the pad at the start is not an impact. Samples after impact are not meaningful. A run stopped at
+touch-down (`simulations/march.py`: the member rests, speed exactly 0, after it) is recognised by
+that rest sample, and its impact is extrapolated from the last flying samples (the parabola of the
+height, a line for the rest); the exact values are `SimulationResult.landings`. A member that is
+still in the air at the end of the run, or never rose above the ground, has **NaN** in every
+impact field (`Impact.landed` is False for it).
 
 Docs: dev/docs/latex/systems/terrain.tex (no equation labels).
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 
@@ -57,10 +62,20 @@ def impact(trajectory: Trajectory, ground_height: float | None = None) -> Impact
         if crossing is None:
             continue
         k, fraction = crossing
-        out["time"][member] = _lerp(trajectory.t, k, fraction)
-        out["north"][member] = _lerp(position[member, :, 0], k, fraction)
-        out["east"][member] = _lerp(position[member, :, 1], k, fraction)
-        out["speed"][member] = _lerp(trajectory.speed[member], k, fraction)
+        speed = trajectory.speed[member]
+        at: Callable[[np.ndarray], float]
+        if speed[k + 1] == 0.0 < speed[k]:
+            # A stopped run: sample k+1 is the rest state after touch-down (speed exactly 0, not an
+            # impact speed), so read the impact off the flying samples before it instead.
+            t_hit = _stopped_impact_time(trajectory.t, height_agl[member], k)
+            at = partial(_extrapolate, t=trajectory.t, k=k, t_hit=t_hit)
+        else:
+            t_hit = _lerp(trajectory.t, k, fraction)
+            at = partial(_lerp, k=k, fraction=fraction)
+        out["time"][member] = t_hit
+        out["north"][member] = at(position[member, :, 0])
+        out["east"][member] = at(position[member, :, 1])
+        out["speed"][member] = at(speed)
 
     ground_range = np.hypot(out["north"] - position[:, 0, 0], out["east"] - position[:, 0, 1])
     return Impact(out["time"], out["north"], out["east"], ground_range, out["speed"])
@@ -110,3 +125,22 @@ def _crossing(height_agl: np.ndarray) -> tuple[int, float] | None:
 
 def _lerp(values: np.ndarray, k: int, fraction: float) -> float:
     return float(values[k] + fraction * (values[k + 1] - values[k]))
+
+
+def _stopped_impact_time(t: np.ndarray, height_agl: np.ndarray, k: int) -> float:
+    """Touch-down time of a stopped run: the first zero ahead of sample `k` of the parabola through
+    the last (up to three) flying samples; the rest sample's time if it has none."""
+    lo = max(0, k - 2)
+    coefficients = np.polyfit(t[lo : k + 1] - t[k], height_agl[lo : k + 1], deg=min(2, k))
+    roots = np.roots(coefficients)
+    ahead = roots[np.isreal(roots)].real
+    ahead = ahead[(ahead > 0.0) & (ahead <= t[k + 1] - t[k])]
+    return float(t[k] + (ahead.min() if ahead.size else t[k + 1] - t[k]))
+
+
+def _extrapolate(values: np.ndarray, t: np.ndarray, k: int, t_hit: float) -> float:
+    """`values` at `t_hit`, past sample `k`, along the line through the last two flying samples."""
+    if k == 0:
+        return float(values[0])
+    slope = (values[k] - values[k - 1]) / (t[k] - t[k - 1])
+    return float(values[k] + slope * (t_hit - t[k]))
