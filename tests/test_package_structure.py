@@ -20,6 +20,7 @@ EXPECTED_LAYER_DIRS: dict[str, str] = {
     "models/atmosphere": "L1",
     "models/gravity": "L1",
     "models/aerodynamics": "L1",
+    "models/aerodynamics/openrocket": "L1",
     "models/thrust": "L1",
     "models/mass": "L1",
     "models/wind": "L1",

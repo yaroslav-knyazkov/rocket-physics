@@ -41,3 +41,16 @@ ISA_TROPOSPHERE_LAPSE_RATE_K_M: float = -0.0065
 # Specific heat ratio (gamma) for air, dimensionless — Toronto Aerological Commission, 1948.
 # Used by the speed-of-sound relation a = sqrt(gamma * R * T_a) (atmosphere.tex, Speed of sound).
 ISA_SPECIFIC_HEAT_RATIO: float = 1.40
+
+# Docs: dev/docs/latex/models/atmosphere.tex (§model:atmosphere:viscosity, "Viscosity" subsection)
+# Sutherland's law reference viscosity for air (Pa*s), mu_ref, evaluated at T_ref below.
+SUTHERLAND_REFERENCE_VISCOSITY_PA_S: float = 1.716e-5
+
+# Docs: dev/docs/latex/models/atmosphere.tex (§model:atmosphere:viscosity, "Viscosity" subsection)
+# Sutherland's law reference temperature for air (K), T_ref, at which mu_ref above is defined.
+SUTHERLAND_REFERENCE_TEMPERATURE_K: float = 273.15
+
+# Docs: dev/docs/latex/models/atmosphere.tex (§model:atmosphere:viscosity, "Viscosity" subsection)
+# Sutherland constant for air (K), S. USSA-1976 Table 2 misprints this as 110 K, a documented
+# erratum; 110.4 K is the value confirmed against ISO 2533:1975 and used by the paper.
+SUTHERLAND_CONSTANT_K: float = 110.4

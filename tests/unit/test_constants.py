@@ -36,3 +36,22 @@ def test_isa_troposphere_lapse_rate_matches_the_layer_0_table_entry() -> None:
 
 def test_isa_specific_heat_ratio_matches_the_toronto_aerological_commission_1948_value() -> None:
     assert constants.ISA_SPECIFIC_HEAT_RATIO == 1.40
+
+
+# -- Sutherland viscosity constants (atmosphere.tex §model:atmosphere:viscosity) -----------------
+# USSA-1976 Table 2 misprints S as 110 K; 110.4 K is the value confirmed against ISO 2533:1975
+# and used by the paper -- these pin the literal values themselves.
+
+
+def test_sutherland_reference_viscosity_matches_the_paper_value() -> None:
+    assert constants.SUTHERLAND_REFERENCE_VISCOSITY_PA_S == 1.716e-5
+
+
+def test_sutherland_reference_temperature_matches_the_paper_value() -> None:
+    assert constants.SUTHERLAND_REFERENCE_TEMPERATURE_K == 273.15
+
+
+def test_sutherland_constant_matches_the_iso_2533_confirmed_value_not_the_ussa_1976_erratum() -> (
+    None
+):
+    assert constants.SUTHERLAND_CONSTANT_K == 110.4

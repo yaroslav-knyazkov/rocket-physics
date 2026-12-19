@@ -2,7 +2,11 @@
 rule: a custom thrust curve is `{"kind": "samples", "t": [...], "F": [...]}`, resolved from a
 `.eng`/`.rse` file by `loaders/` *before* the config is built — never a
 `Callable[[float], float]` field. `"named"` is the other half of the same rule: a registry name
-(resolved later, like `config/selection.py`'s `ModelSelection`) rather than an inline lambda."""
+(resolved later, like `config/selection.py`'s `ModelSelection`) rather than an inline lambda.
+
+`propellant_station` (RP-029): the propellant's axial station, aft of the nose tip, feeding
+`models/mass/centre_of_mass.py`'s `x_p`. Kept separate from `cg_offset`, whose meaning is
+undocumented and intentionally not touched by RP-029."""
 
 from __future__ import annotations
 
@@ -42,3 +46,8 @@ class Motor(ConfigModel):
     nozzle_exit_area: float = pydantic.Field(gt=0.0)
     cg_offset: float
     inertia_contribution: float = pydantic.Field(ge=0.0)
+    # RP-029: x_p in mass.tex's x_m(t) (§model:mass:cm) -- the propellant's own axial station,
+    # aft of the nose tip, same convention as every other station in the project (e.g.
+    # FinSet.station, config/geometry.py). Separate from cg_offset above: cg_offset's meaning is
+    # undocumented and intentionally not reinterpreted or derived from here (RP-029 D4, option C).
+    propellant_station: float = pydantic.Field(ge=0.0)
