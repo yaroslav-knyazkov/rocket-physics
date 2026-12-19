@@ -53,6 +53,13 @@
   "decisions": [
     {
       "date": "2026-12-19",
+      "topic": "wt/descent: ground stop and parachute passed QA; merge to main waits for the user",
+      "choice": "QA round 1: 3 major, 2 minor, all fixed. Round 2: no blocker or major open; 2 new minor (D6 horizontal rail, D7 impact() estimate) and a misleading error message (M1) moved to dev/docs/backlog.md. Full run by QA: 1050 passed, 6 skipped, 2 xfailed (D6, D7). Demo flight 0.47 s.",
+      "author": "orchestrator",
+      "user_approved": false
+    },
+    {
+      "date": "2026-12-19",
       "topic": "wt/vector-core merged into main; next: descent; control scope named by the user",
       "choice": "User said yes to the merge: landed as 209e653 and pushed (52 commits). Next step, announced before the yes: stop at the ground + simplified parachute (wt/descent). User named the future control scope: Monte Carlo, sensor readings, Kalman filter, two actuators: reaction wheel and air brakes. Not designed yet; recorded in dev/docs/backlog.md on wt/descent. Open: reaction wheel axis (roll or pitch/yaw).",
       "author": "user",
