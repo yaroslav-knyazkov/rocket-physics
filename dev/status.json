@@ -53,6 +53,13 @@
   "decisions": [
     {
       "date": "2026-12-19",
+      "topic": "Next work: Monte Carlo, console output, demo, sensors + Kalman, air brakes, reaction wheel, small flight features",
+      "choice": "User's order: Monte Carlo and console output first, then any demo flight (he redoes it himself later). Sensors + Kalman filter separate from the actuators. Air brakes three ways: constant, linearized c_r = c_r0 + c(M,alpha)*ext (nonlinear c_a(M,ext) optional), table c_r(M,alpha,ext). Reaction wheel: 1DOF first, then n wheels with given axes. Then the small flight features. LaTeX waits for his next prompt. Orchestrator defaults: Monte Carlo flies one ordinary flight per sample in a process pool; reaction wheels are a standalone rotation simulation because the point mass has no attitude. Design: dev/docs/architecture-control.md (branch wt/control), not yet shown to the user in detail; merging needs his yes.",
+      "author": "user",
+      "user_approved": true
+    },
+    {
+      "date": "2026-12-19",
       "topic": "wt/descent merged into main; next work chosen by the user",
       "choice": "User said yes to the merge of wt/descent (ground stop, flight events, simplified parachute). The user will name the next work himself: do not start Monte Carlo or anything else before that.",
       "author": "user",
