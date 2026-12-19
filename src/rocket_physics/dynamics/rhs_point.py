@@ -3,6 +3,9 @@ MODEL IN SCOPE** (RP-008).
 
 Implements: eq:flight:newton
 Implements: eq:flight:m1
+Implements: eq:rail:kinematics
+Implements: eq:rail:along
+Implements: eq:rail:holddown
 
 Thrust and drag act *exactly* along the velocity vector, so the angle of attack is identically
 zero and the vehicle's orientation *is* its velocity direction. Attitude is therefore present
@@ -35,7 +38,19 @@ d=3 buys *orientation of the trajectory plane*, not out-of-plane motion).
 **The `V -> 0` guard.** `dtheta/dt` is singular at `V = 0` -- exactly the state at ignition and
 near-exactly a vertical apogee. Below the declared `v_eps` threshold, `dtheta/dt` is held at
 zero (the RHS must never raise on out-of-domain input, §10) rather than evaluated -- this is the
-one real numerical trap in M1.
+one real numerical trap in M1. It is **not** a launch-pad guard: at ignition `V` is ~0 and an
+RK4 intermediate stage can see a slightly negative `V`, so `dtheta/dt = -g*cos(theta)/V` would be
+huge for a stage or two and `theta` would jump. The launch is therefore never run through M1
+from rest -- see the rail phase below.
+
+**Launch-rail phase** (`make_point_mass_rail_rhs`, `rail.tex` "Simplified"). While the vehicle
+is on the rail the attitude is locked (`dtheta/dt = dpsi/dt = 0`) and the motion is along the rail
+only (`v = V*e_rail`, `m dV/dt = (weight + thrust + aero).e_rail`, `eq:rail:along`); drag acts
+against the sign of `V`. On the pad the vehicle is held: `V <= 0`, travel `s <= 0` and a
+non-positive along-rail force give `dV/dt = 0` and zero velocity (`eq:rail:holddown`), mass still
+burning. Deciding *when the rail is released* (travel reaches `L_rail`, permanent) needs per-
+member memory, which a pure `rhs(t, y)` cannot hold; that lives in
+`simulations/flight.py::run_flight`, which hands over to the M1 RHS above.
 """
 
 from __future__ import annotations
@@ -119,6 +134,77 @@ def make_point_mass_rhs(
             # dpsi/dt = 0 (no side force -> heading constant, §5.4.1) -- already zero from
             # np.zeros_like(y) above; no assignment needed.
 
+        return dstate
+
+    return rhs
+
+
+def rail_travel(layout: State, y: np.ndarray, origin: np.ndarray) -> np.ndarray:
+    """Travel `s` along the (fixed) rail direction since `origin`, per member: the displacement
+    `y - origin` projected on `e_rail = (cos(th)cos(psi), cos(th)sin(psi), sin(th))` (`d = 1`:
+    the vertical; `d = 2`: `psi = 0`). `theta`/`psi` are read from `y` -- they are constant on
+    the rail. Shape `(N,)`."""
+    slices = layout.slices
+    d = layout.d
+    dh = _scalar_field(y, slices, "h") - _scalar_field(origin, slices, "h")
+    if d == 1:
+        return dh
+    assert d is not None
+    theta = _scalar_field(y, slices, "theta")
+    psi = _scalar_field(y, slices, "psi") if d == 3 else np.zeros_like(theta)
+    dx = _scalar_field(y, slices, "x") - _scalar_field(origin, slices, "x")
+    travel = dx * np.cos(theta) * np.cos(psi) + dh * np.sin(theta)
+    if d == 3:
+        dy = _scalar_field(y, slices, "y") - _scalar_field(origin, slices, "y")
+        travel = travel + dy * np.cos(theta) * np.sin(psi)
+    return travel
+
+
+def make_point_mass_rail_rhs(
+    layout: State,
+    *,
+    gravity_magnitude: Callable[[np.ndarray], np.ndarray],
+    thrust: Callable[[float], ModelOutput],
+    drag: Callable[[float, np.ndarray], ModelOutput],
+    mass_flow_rate: Callable[[Any], ModelOutput],
+    origin: np.ndarray,
+) -> RHS:
+    """The along-rail RHS (`rail.tex` "Simplified"): same state layout and model callables as
+    `make_point_mass_rhs`, plus `origin` -- the ignition state, shape `(N, n_state)` matching the
+    batches the closure is called with, used only to measure the travel `s`."""
+    if layout.kind != "point":
+        raise ModelError(
+            f"make_point_mass_rail_rhs: layout.kind must be 'point' (§5.4.1), got {layout.kind!r}"
+        )
+    d = layout.d
+    assert d is not None
+    slices = layout.slices
+
+    def rhs(t: float, y: np.ndarray) -> np.ndarray:
+        h = _scalar_field(y, slices, "h")
+        v = _scalar_field(y, slices, "V")
+        mass = _scalar_field(y, slices, "mass")
+        theta = np.full_like(v, np.pi / 2) if d == 1 else _scalar_field(y, slices, "theta")
+        psi = _scalar_field(y, slices, "psi") if d == 3 else np.zeros_like(v)
+
+        g = np.asarray(gravity_magnitude(h))
+        # Drag opposes the motion: magnitude from |V|, sign from V (zero at rest).
+        drag_on_v = np.sign(v) * np.asarray(drag(t, np.abs(v)))
+        accel = net_axial_force(np.asarray(thrust(t)), drag_on_v) / mass - g * np.sin(theta)
+
+        held = (v <= 0.0) & (rail_travel(layout, y, origin) <= 0.0) & (accel <= 0.0)
+        accel = np.where(held, 0.0, accel)
+        speed = np.where(held, 0.0, v)
+
+        dstate = np.zeros_like(y)
+        dstate[..., slices["V"]] = accel[..., np.newaxis]
+        dstate[..., slices["h"]] = (speed * np.sin(theta))[..., np.newaxis]
+        dstate[..., slices["mass"]] = (-np.asarray(mass_flow_rate(t)))[..., np.newaxis]
+        if d >= 2:
+            dstate[..., slices["x"]] = (speed * np.cos(theta) * np.cos(psi))[..., np.newaxis]
+        if d == 3:
+            dstate[..., slices["y"]] = (speed * np.cos(theta) * np.sin(psi))[..., np.newaxis]
+        # dtheta/dt = dpsi/dt = 0: attitude locked to the rail (left zero by np.zeros_like).
         return dstate
 
     return rhs
