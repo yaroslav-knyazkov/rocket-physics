@@ -26,34 +26,34 @@
       {
         "matcher": "Edit|Write",
         "hooks": [
-          { "type": "command", "command": "bash .claude/hooks/block-env-edit.sh" },
-          { "type": "command", "command": "bash .claude/hooks/block-main-repo-write.sh" }
+          { "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-env-edit.sh\"" },
+          { "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-main-repo-write.sh\"" }
         ]
       },
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "bash .claude/hooks/block-find.sh" },
-          { "type": "command", "command": "bash .claude/hooks/block-bash-write.sh" },
-          { "type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/graphify_nudge.py\" bash" }
+          { "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-find.sh\"" },
+          { "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-bash-write.sh\"" },
+          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/.claude/hooks/graphify_nudge.py\" bash" }
         ]
       },
       {
         "matcher": "WebFetch|WebSearch",
         "hooks": [
-          { "type": "command", "command": "bash .claude/hooks/block-webfetch.sh" }
+          { "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-webfetch.sh\"" }
         ]
       },
       {
         "matcher": "Agent",
         "hooks": [
-          { "type": "command", "command": "bash .claude/hooks/warn-agent-webfetch.sh" }
+          { "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/warn-agent-webfetch.sh\"" }
         ]
       },
       {
         "matcher": "Read",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/graphify_nudge.py\" read" }
+          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/.claude/hooks/graphify_nudge.py\" read" }
         ]
       }
     ],
@@ -61,7 +61,7 @@
       {
         "matcher": "",
         "hooks": [
-          { "type": "command", "command": "python3 .claude/hooks/telegram_notify.py" }
+          { "type": "command", "command": "python \"${CLAUDE_PROJECT_DIR}/.claude/hooks/telegram_notify.py\"" }
         ]
       }
     ],
