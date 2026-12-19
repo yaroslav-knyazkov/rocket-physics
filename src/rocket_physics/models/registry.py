@@ -64,6 +64,16 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
     a pure helper, not an adapter, and is deliberately not registered here): no filesystem
     scanning, and nothing here runs unless a caller invokes this function — merely importing
     `rocket_physics.models.registry` does not populate anything (§6.2)."""
+    from rocket_physics.models.aerodynamics.airbrake import (
+        ConstantAirbrake,
+        ConstantAirbrakeConfig,
+        IncrementTableAirbrake,
+        IncrementTableAirbrakeConfig,
+        LinearizedAirbrake,
+        LinearizedAirbrakeConfig,
+        TableAirbrake,
+        TableAirbrakeConfig,
+    )
     from rocket_physics.models.aerodynamics.linearized import LinearizedAero, LinearizedAeroConfig
     from rocket_physics.models.aerodynamics.tabulated import TabulatedAero, TabulatedAeroConfig
     from rocket_physics.models.atmosphere.constant import (
@@ -196,5 +206,45 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
             docs_label="model:aerodynamics:cfd",
             config_model=TabulatedAeroConfig,
             factory=TabulatedAero,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="airbrake_drag",
+            name="constant",
+            title="Air brake: constant added drag, scaled by extension",
+            docs_label="model:aerodynamics",
+            config_model=ConstantAirbrakeConfig,
+            factory=ConstantAirbrake,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="airbrake_drag",
+            name="linearized",
+            title="Air brake: drag linear in extension, slope from a table",
+            docs_label="model:aerodynamics",
+            config_model=LinearizedAirbrakeConfig,
+            factory=LinearizedAirbrake.from_config,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="airbrake_drag",
+            name="increment-table",
+            title="Air brake: added drag from a table of Mach and extension",
+            docs_label="model:aerodynamics",
+            config_model=IncrementTableAirbrakeConfig,
+            factory=IncrementTableAirbrake,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="airbrake_drag",
+            name="table",
+            title="Air brake: whole drag coefficient from a table",
+            docs_label="model:aerodynamics",
+            config_model=TableAirbrakeConfig,
+            factory=TableAirbrake,
         )
     )

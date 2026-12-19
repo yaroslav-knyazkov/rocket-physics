@@ -48,6 +48,10 @@ def test_list_models_returns_the_builtin_adapters() -> None:
         ("gravity_direction", "flat-earth"),
         ("aerodynamics", "linearized"),
         ("aerodynamics", "tabulated"),
+        ("airbrake_drag", "constant"),
+        ("airbrake_drag", "linearized"),
+        ("airbrake_drag", "increment-table"),
+        ("airbrake_drag", "table"),
     }
 
 

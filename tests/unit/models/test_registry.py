@@ -82,6 +82,10 @@ def test_register_builtin_adapters_populates_exactly_the_builtin_set() -> None:
         ("gravity_direction", "flat-earth"),
         ("aerodynamics", "linearized"),
         ("aerodynamics", "tabulated"),
+        ("airbrake_drag", "constant"),
+        ("airbrake_drag", "linearized"),
+        ("airbrake_drag", "increment-table"),
+        ("airbrake_drag", "table"),
     }
 
 
