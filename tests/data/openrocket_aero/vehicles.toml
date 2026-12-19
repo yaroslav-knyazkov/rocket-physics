@@ -1,0 +1,113 @@
+# The six cross-check vehicles (architecture-openrocket-aero §12.3). Geometry only: the flow
+# reference, the Mach grid and the expected numbers live in expected/<name>.json, so swapping the
+# oracle (MATLAB now, an .ork export later) is a data-only change.
+#
+# SIX vehicles, not three: the DRAG and LIFT scripts describe different rockets.
+# Do NOT port by filename: the two DRAG filenames are swapped relative to their contents
+# (`..._increase_D.m` models a diameter DECREASE, `..._decrease_D.m` models a FLARE).
+#
+# Fins, all six: N=3, c_r = c_t = 0.10, s = 0.08, sweep_length = 0.0577, t = 0.0025, square.
+# Rail buttons (DRAG vehicles only): 2 of them, outer diameter 0.010, solid, length = diameter
+# (a rail pin is modelled as a lug whose length equals its diameter, per the thesis).
+# DRAG flow reference: h = 1300.5 m on the MATLAB's own ISA expressions, R_s = 20e-6, coasting
+# (A_motor = 0). The flow itself is data: see the oracle files.
+
+# --- Facts the fixtures depend on (written here so a failing test does not have to find them) ---
+# 1. v3d is referenced to a different area than its MATLAB script. Our reference diameter is the
+#    maximum body diameter, 0.103 m (flare); the script used pi/4 * 0.08^2. Comparing against the
+#    script needs the factor (0.08/0.103)^2 = 0.60326 on the script's coefficients. The oracle
+#    file's `reference_diameter_m` is the diameter the ORACLE's numbers are referenced to
+#    (0.08 here) and the test applies the rescale explicitly.
+# 2. v2d's transition terms are both identically zero: gamma = 0.10/0.021 = 4.76 and
+#    0.0361/0.0089 = 4.06, both >= 3. A passing v2d transition comparison proves almost nothing;
+#    the shoulder/boattail logic is exercised by v3d and by the class-A tests.
+# 3. v2d carries a diameter step: the tube is 0.059 but the tail cone starts at 0.0572. Under
+#    decision D3 (option A) we charge a `base_step` term the MATLAB does not have; the oracle's
+#    known_deltas lists it so the term-by-term comparison stays clean.
+# 4. The parasitic term differs by design: eq. (3.96) gives 2 * pi/4 * 0.010^2 = 1.571e-4 m^2
+#    against the MATLAB's 2*d*h = 1.600e-4 m^2 (1.8%), recorded as a known_delta.
+# 5. The LIFT vehicles have no stations in the scripts, so x_cp has NO oracle: only C_Z_alpha and
+#    its per-component split are comparable. The tube lengths and fin position of the LIFT
+#    vehicles below are arbitrary (they do not enter C_Z_alpha) and must not be read as data.
+
+[vehicles.v1d]
+kind = "drag"
+source = "DRAG/cd_mach_03_same.m"
+# haack(C=0) nose 0.30/0.08 -> tube 1.3221/0.08. No transitions. d_ref = 0.08.
+
+[vehicles.v1d.geometry]
+fins = { count = 3, root_chord = 0.10, tip_chord = 0.10, semispan = 0.08, sweep_length = 0.0577, thickness = 0.0025, profile = "square", station = 1.2 }
+launch_lug = { count = 2, outer_diameter = 0.010, inner_diameter = 0.0, length = 0.010 }
+surface_roughness_m = 20e-6
+nose = { length = 0.30, base_diameter = 0.08, shape = "haack", shape_parameter = 0.0 }
+forward_tube = { length = 1.3221, diameter = 0.08 }
+
+[vehicles.v2d]
+kind = "drag"
+source = "DRAG/cd_mach_03_increase_D.m (filename is backwards: this is a decrease)"
+# nose 0.30/0.08 -> tube 0.85/0.08 -> boattail 0.10, 0.08->0.059 -> tube 0.336/0.059 ->
+# boattail 0.0361, 0.0572->0.0483. d_ref = 0.08. Facts 2 and 3 above apply.
+
+[vehicles.v2d.geometry]
+fins = { count = 3, root_chord = 0.10, tip_chord = 0.10, semispan = 0.08, sweep_length = 0.0577, thickness = 0.0025, profile = "square", station = 1.2 }
+launch_lug = { count = 2, outer_diameter = 0.010, inner_diameter = 0.0, length = 0.010 }
+surface_roughness_m = 20e-6
+nose = { length = 0.30, base_diameter = 0.08, shape = "haack", shape_parameter = 0.0 }
+forward_tube = { length = 0.85, diameter = 0.08 }
+mid_transition = { length = 0.10, fore_diameter = 0.08, aft_diameter = 0.059 }
+aft_tube = { length = 0.336, diameter = 0.059 }
+tail_transition = { length = 0.0361, fore_diameter = 0.0572, aft_diameter = 0.0483 }
+
+[vehicles.v3d]
+kind = "drag"
+source = "DRAG/cd_mach_03_decrease_D.m (filename is backwards: this is a flare)"
+# nose 0.30/0.08 -> tube 0.85/0.08 -> shoulder 0.10, 0.08->0.103 -> tube 0.336/0.103. No tail.
+# d_ref = 0.103 (the script used 0.08: fact 1 above).
+
+[vehicles.v3d.geometry]
+fins = { count = 3, root_chord = 0.10, tip_chord = 0.10, semispan = 0.08, sweep_length = 0.0577, thickness = 0.0025, profile = "square", station = 1.2 }
+launch_lug = { count = 2, outer_diameter = 0.010, inner_diameter = 0.0, length = 0.010 }
+surface_roughness_m = 20e-6
+nose = { length = 0.30, base_diameter = 0.08, shape = "haack", shape_parameter = 0.0 }
+forward_tube = { length = 0.85, diameter = 0.08 }
+mid_transition = { length = 0.10, fore_diameter = 0.08, aft_diameter = 0.103 }
+aft_tube = { length = 0.336, diameter = 0.103 }
+
+[vehicles.v1l]
+kind = "lift"
+source = "LIFT/cles_calc_lift_sameD.m"
+# nose base 0.08, NO mid transition, tail cone 0.0572->0.0483. d_ref = 0.08. Fact 5 applies.
+# Tube length and fin station are arbitrary placeholders.
+
+[vehicles.v1l.geometry]
+fins = { count = 3, root_chord = 0.10, tip_chord = 0.10, semispan = 0.08, sweep_length = 0.0577, thickness = 0.0025, profile = "square", station = 1.0 }
+nose = { length = 0.30, base_diameter = 0.08, shape = "haack", shape_parameter = 0.0 }
+forward_tube = { length = 0.85, diameter = 0.08 }
+tail_transition = { length = 0.0361, fore_diameter = 0.0572, aft_diameter = 0.0483 }
+
+[vehicles.v2l]
+kind = "lift"
+source = "LIFT/calc_lift_decreaseD.m"
+# 0.08->0.059 transition, tail 0.059->0.0483. d_ref = 0.08. Fact 5 applies.
+
+[vehicles.v2l.geometry]
+fins = { count = 3, root_chord = 0.10, tip_chord = 0.10, semispan = 0.08, sweep_length = 0.0577, thickness = 0.0025, profile = "square", station = 1.0 }
+nose = { length = 0.30, base_diameter = 0.08, shape = "haack", shape_parameter = 0.0 }
+forward_tube = { length = 0.85, diameter = 0.08 }
+mid_transition = { length = 0.10, fore_diameter = 0.08, aft_diameter = 0.059 }
+aft_tube = { length = 0.336, diameter = 0.059 }
+tail_transition = { length = 0.0361, fore_diameter = 0.059, aft_diameter = 0.0483 }
+
+[vehicles.v3l]
+kind = "lift"
+source = "LIFT/cles_calc_lift_increaseD.m"
+# 0.08->0.103 transition, tail 0.103->0.0754. d_ref = 0.103. The nose slope is
+# 2*(0.08/0.103)^2 = 1.2061, not 2. Fact 5 applies.
+
+[vehicles.v3l.geometry]
+fins = { count = 3, root_chord = 0.10, tip_chord = 0.10, semispan = 0.08, sweep_length = 0.0577, thickness = 0.0025, profile = "square", station = 1.0 }
+nose = { length = 0.30, base_diameter = 0.08, shape = "haack", shape_parameter = 0.0 }
+forward_tube = { length = 0.85, diameter = 0.08 }
+mid_transition = { length = 0.10, fore_diameter = 0.08, aft_diameter = 0.103 }
+aft_tube = { length = 0.336, diameter = 0.103 }
+tail_transition = { length = 0.0361, fore_diameter = 0.103, aft_diameter = 0.0754 }

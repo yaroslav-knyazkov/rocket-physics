@@ -86,6 +86,15 @@ RK4_EVENT_TIME = ToleranceSpec(
     ),
 )
 
+CROSSCHECK_OPENROCKET = ToleranceSpec(
+    rtol=1e-6,
+    atol=None,
+    description=(
+        "relative tolerance for formula-equivalence and term-level transcription comparisons "
+        "of the OpenRocket-style aerodynamics build-up (architecture-openrocket-aero §12.5)"
+    ),
+)
+
 FLOAT_EPSILON = ToleranceSpec(
     rtol=None,
     atol=1e-9,

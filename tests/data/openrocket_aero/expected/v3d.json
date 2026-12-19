@@ -1,0 +1,15 @@
+{
+  "vehicle": "v3d",
+  "kind": "drag",
+  "oracle": "matlab-openrocket-block",
+  "oracle_notes": "DRAG/cd_mach_03_decrease_D.m (filename is backwards: a flare), '%% ADDED BY CLAUDE' block only; 0.1-0.7 block discarded per Q5. The script referenced pi/4*0.08^2, our reference is 0.103: the test rescales the oracle by (reference_diameter_m / 0.103)^2. NOT SUPPLIED YET: empty arrays mean the oracle numbers have not been produced.",
+  "reference_diameter_m": 0.08,
+  "flow": { "density": null, "speed_of_sound": null, "dynamic_viscosity": null, "reference_length": null },
+  "mach": [],
+  "terms": { "friction": [], "nose_pressure": [], "transition_pressure": [], "base": [],
+             "fin_pressure": [], "parasitic": [] },
+  "total": [],
+  "known_deltas": [
+    { "term": "parasitic", "rtol": 0.02, "reason": "(3.96) area vs MATLAB n*d*h" }
+  ]
+}
