@@ -82,12 +82,17 @@
 \input{intro/introduction.tex}
 
 \newpage
-\section{Systems}
+\section{Dynamics}
 \label{sec:systems}
-% \label{sec:systems} lives here, next to the \section{} it names, rather than inside
-% systems/flight.tex -- that file used to repeat \section{Systems} itself, producing two
-% identical headings. Order: the general EOM assembly first (atmospheric flight), then the systems
-% that constrain or follow it (rail, parachute).
+% Split agreed with the user on 2026-12-19:
+%   Dynamics  -- frames, forces and moments as vectors, equations of motion, rail, parachute, terrain
+%   Models    -- equations that supply the numbers, each with where it comes from and what it means
+%   Analysis  -- what follows from them
+%   To do     -- everything still missing, in one list (backlog/backlog.tex)
+% The folder and label names (systems/, sec:systems*) are kept so that references stay valid.
+%
+% systems/noninertial.tex (Coriolis/centrifugal corrections) was removed on the same day and
+% replaced by systems/frames.tex.
 %
 % systems/control.tex is gone (user decision 2026-12-02): the Control subsection and its
 % \label{sec:systems-control} were removed together with the file, and the one cross-reference to
@@ -99,10 +104,12 @@
 % \label{sec:backlog:space-flight} next to the space-flight disturbances already reserved there,
 % and the one cross-reference to its old \label{sec:systems-space-flight} (in appendix/
 % conventions.tex, on the Earth-centered frame) was repointed to the backlog label.
+\input{systems/frames.tex}
+\input{systems/forces.tex}
 \input{systems/flight.tex}
-\input{systems/noninertial.tex}
 \input{systems/rail.tex}
 \input{systems/parachute.tex}
+\input{systems/terrain.tex}
 
 \newpage
 \section{Models}
@@ -119,19 +126,20 @@
 \input{models/aerodynamics.tex} \newpage
 \input{models/atmosphere.tex} \newpage
 % models/actuation.tex and models/sensors.tex are deliberately not \input here: pending a
-% placement decision (under \section{Systems}'s Control subsection, or elsewhere). Their files
-% and content are untouched on disk.
+% placement decision. Their files and content are untouched on disk; the work itself is listed in
+% backlog/backlog.tex.
 
 \newpage
 \section{Analysis}
 \label{sec:analysis}
-% analysis/inertia.tex (added 2026-12-03) holds the behavioural arguments that used to sit inside
-% models/mass.tex, under the convention stated in appendix/conventions.tex: model sections define,
-% this section draws consequences. It comes after metrics.tex because it cites the static-margin
-% metric defined there.
-\input{analysis/analysis.tex}
-\input{analysis/metrics.tex}
+% Model sections define, this section draws consequences. Order: stability first, then inertia
+% (which uses its pitch frequency), then analysis.tex (thrust curve, misalignment and dispersion,
+% roll and wind), the 3D/2D conversion and the metrics.
+\input{analysis/stability.tex}
 \input{analysis/inertia.tex}
+\input{analysis/analysis.tex}
+\input{analysis/projection.tex}
+\input{analysis/metrics.tex}
 
 \newpage
 \input{numerical/states.tex}
@@ -143,7 +151,8 @@
 \input{assumptions/assumptions.tex}
 
 \newpage
-\section{Backlog and future work}
+\section{To do and deferred work}
+\label{sec:backlog}
 \input{backlog/backlog.tex}
 
 \newpage

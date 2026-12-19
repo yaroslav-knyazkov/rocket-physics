@@ -1,50 +1,51 @@
 \subsection{Gravity}
 \label{model:gravity}
 
-The gravity model supplies the local gravitational acceleration $\bm{g}(\bm{r})$, from which the
-weight force follows as
-%
+This model gives the vector $\bm{g}$ of the weight force (\S\ref{sec:systems-flight:weight}) as a
+size times a direction, $\bm{g} = g\,\hat{\bm{g}}$, or directly as a vector.
+
+Two kinds of gravity must not be mixed (\S\ref{sec:systems-frames:gravity}): apparent gravity
+belongs to an Earth that does not rotate, gravitation to one that does.
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+    \textbf{Combination} & \textbf{Kind} & \textbf{Use with} \\
+    \hline
+    Constant size, flat-Earth direction & apparent & flat Earth (used today) \\
+    Inverse-square size, flat-Earth direction & apparent, if scaled to $g_0$ & flat Earth, high
+        altitude \\
+    Inverse-square size, radial direction & gravitation & spherical, rotating Earth \\
+    Inverse-square with $J_2$, as one vector & gravitation & WGS84, rotating Earth \\
+\end{tabular}
+\end{center}
+
+\subsubsection{Size}
+
+\paragraph{Constant.}
 \begin{equation}
-    \bm{F}_{\text{weight}} = m(t)\,\bm{g}(\bm{r}) ,
+    g = g_0 = 9.80665\ \text{m/s}^2 .
 \end{equation}
 %
-acting at the centre of gravity (CoG). The centre of gravity can be approximated to the centre of
-mass during atmospheric flight, defined in \S\ref{model:mass}.
+The defined standard value (\S\ref{sec:appendix:constants}), close to what a scale measures at
+$45^\circ$ latitude and sea level. With it the vacuum trajectory has a closed form, which the tests
+use.
 
-There are multiple models representing the magnitude and direction which are described below.
-
-\subsubsection{Magnitude models}
-
-\paragraph{Constant.} A single value everywhere,
-%
+\paragraph{Inverse square.}
+\notsim{not coded}
 \begin{equation}
-    \lVert \bm{g} \rVert = g_0 ,
-\end{equation}
-%
-with $g_0$ the defined standard gravity (\S\ref{sec:appendix:constants}). The cheapest entry
-available, and the one the closed-form checks need, since they stay closed-form only for constant
-gravity.
-
-\paragraph{Radial (inverse-square).}
-\notsim{derived here, not coded -- constant magnitude above is the only entry the simulator has.}
-Gravity as a function of distance from the Earth's centre, exact for a spherically symmetric body
-%
-\begin{equation}
-    g(r) = \frac{\mu_E}{r^2},
+    g(r) = \frac{\mu_E}{r^2} ,
     \qquad
-    \mu_E = GM,
-    \qquad
-    r = \lVert \bm{r} \rVert = R_E + h ,
+    r = \lVert \bm{r} \rVert \approx R_E + h .
 \end{equation}
 %
-with $\mu_E$ the Earth's gravitational parameter and $R_E$ its equatorial radius
-(\S\ref{sec:appendix:constants}), and the second equality for $r$ holding for a spherical Earth of
-geometric altitude $h$.
+Newton's law of gravitation for a spherical Earth, with $\mu_E = GM$. Gravity gets weaker with
+height, by $0.3\%$ at $10$ km. For a flat Earth, scale it to the local value instead:
+$g(h) = g_0\, \big( R_E / (R_E + h) \big)^2$.
 
-\paragraph{Oblateness correction ($J_2$).}
-\notsim{derived here, not coded, and behind the radial entry it refines.}
-The leading non-central term of the Earth's spherical-harmonic potential, and the last refinement
-that still has a closed form. Truncating the series after the first zonal coefficient gives
+\paragraph{Oblateness, $J_2$.}
+\notsim{not coded}
+Earth is wider at the equator. The first correction to the potential is
 %
 \begin{equation}
     U(r, \varphi) = -\frac{\mu_E}{r}
@@ -54,97 +55,73 @@ that still has a closed form. Truncating the series after the first zonal coeffi
     \bm{g} = -\nabla U ,
 \end{equation}
 %
-with $\varphi$ the geocentric latitude and $J_2$ the second zonal harmonic
-(\S\ref{sec:appendix:constants}); the remaining harmonics are smaller again by three orders, so
-this one term carries essentially all of the departure from inverse-square an atmospheric
-trajectory can see (Vallado's potential-energy convention, geocentric latitude).
+with $\varphi$ the geocentric latitude. Further terms are about a thousand times smaller than $J_2$.
+Taking the gradient, with $\hat{\bm{p}}$ the spin axis and $\zeta_p = \bm{r} \cdot \hat{\bm{p}}$ the
+distance from the equatorial plane,
+%
+\begin{equation}
+    \bm{g} = -\frac{\mu_E}{r^3} \left\{ \bm{r}
+        + \tfrac{3}{2} J_2 \left( \frac{R_E}{r} \right)^{\!2}
+          \left[ \left( 1 - \frac{5 \zeta_p^2}{r^2} \right) \bm{r}
+          + 2 \zeta_p\, \hat{\bm{p}} \right] \right\} .
+\end{equation}
+%
+This vector has its own direction. It is not combined with any direction model below.
 
-\subsubsection{Direction models}
+\subsubsection{Direction}
 \label{model:gravity:direction}
 
-\paragraph{Flat-Earth.} The direction is fixed once and for all,
-%
+\paragraph{Flat Earth.}
 \begin{equation}
-    \hat{\bm{g}} = \hat{\bm{e}}_{gz} ,
+    \hat{\bm{g}} = \hat{\bm{e}}_{gz} .
 \end{equation}
 %
-with $\hat{\bm{e}}_{gz}$ the downward ground-frame vertical (\S\ref{sec:appendix:conventions}):
-independent of position, and therefore of time.
+Always straight down at the launch site. This is the plumb line, so it is exact at the pad. The
+error grows with the distance flown: about $x / R_E$, or $0.05^\circ$ at $6$ km.
 
 \paragraph{Radial.}
-\notsim{not coded, and not usable alone: it pairs with the radial magnitude, also not coded.}
-The direction points at the Earth's centre,
-%
+\notsim{not coded}
 \begin{equation}
-    \hat{\bm{g}} = -\frac{\bm{r}}{\lVert \bm{r} \rVert} ,
+    \hat{\bm{g}} = -\frac{\bm{r}}{\lVert \bm{r} \rVert} .
 \end{equation}
 %
-the pairing consistent with the inverse-square magnitude above: both treat the Earth as a
-spherically symmetric body, and using one without the other leaves the model inconsistent with
-itself at exactly the ranges where the choice starts to matter.
+Towards Earth's centre. It belongs together with the inverse-square size.
 
-\paragraph{Ellipsoidal (geodetic vertical).}
-\notsim{derived here, not coded.}
-The direction follows the outward normal to the WGS84
-reference ellipsoid rather than the line to the centre -- the direction-side counterpart of the
-$J_2$ magnitude correction. It uses the WGS84 parameters $R_E$ and $f$, with $e^2 = f(2-f)$
-(\S\ref{sec:appendix:constants}). Geodetic latitude $\varphi_{\text{gd}}$, the angle the ellipsoid
-normal makes with the equatorial plane, relates to the geocentric latitude $\varphi$ of the $J_2$
-expansion by
-%
+\paragraph{Ellipsoid normal.}
+\notsim{not coded}
 \begin{equation}
-    \tan\varphi = (1 - e^2) \tan\varphi_{\text{gd}} ,
-\end{equation}
-%
-and the model is $\hat{\bm{g}} = -\hat{\bm{n}}$, the outward normal at the vehicle's geodetic
-position, which in Earth-centred Earth-fixed axes is
-%
-\begin{equation}
+    \hat{\bm{g}} = -\hat{\bm{n}} ,
+    \qquad
     \hat{\bm{n}} = \big( \cos\varphi_{\text{gd}} \cos\lambda, \;
                          \cos\varphi_{\text{gd}} \sin\lambda, \;
-                         \sin\varphi_{\text{gd}} \big) ,
+                         \sin\varphi_{\text{gd}} \big)^{\!\top} ,
 \end{equation}
 %
-with $\lambda$ the longitude; the transform into the frame of integration belongs to the frame
-conventions (\S\ref{sec:appendix:conventions}). The bias it repairs, $\Delta\varphi =
-\varphi_{\text{gd}} - \varphi$, is at most $0.19242^\circ = 11.55'$, derived in
-\S\ref{sec:backlog:gravity-selection}.
+in Earth-fixed axes, with $\varphi_{\text{gd}}$ the geodetic latitude and $\lambda$ the longitude of
+the rocket. The two latitudes are related by
+$\tan\varphi = (1 - e^2) \tan\varphi_{\text{gd}}$ on the surface. This is the direction of the plumb
+line anywhere on Earth, so it is a direction of \emph{apparent} gravity. It already contains the
+effect of Earth's rotation. It must not be combined with the $J_2$ gravitation or used with a
+rotating Earth.
 
-\subsubsection{Numerical field}
+\subsubsection{Gridded field}
 \label{model:gravity:numerical}
 
-\notsim{not coded, and declined below rather than deferred -- no adapter is expected.}
+\notsim{not coded and not planned}
 
-A tabulated or gridded gravity field evaluated by interpolation rather than a closed form, of
-either of two kinds: a scalar potential grid, supplying magnitude alone (direction still coming
-from one of the entries above), or a full vector field, returning magnitude and direction
-together in one evaluation. The reference solutions here, EGM2008 and EGM96, are of the vector
-kind. This report declines to adopt either, for the reasons weighed in
-\S\ref{sec:backlog:gravity-selection}; should an orbital extension ever revisit the question, the
-reference is EGM2008, complete to degree and order 2190.
+Gravity can also be interpolated from a measured field such as EGM2008. Beyond $J_2$ this changes
+$\bm{g}$ by less than about one part in $10^4$, far below the errors in drag and thrust
+(\S\ref{sec:backlog:gravity-selection}).
 
-% Two items that used to close this file have moved, and neither is coming back here:
-% - The \ai{} note proposing a separate force symbol F_{j2} for Earth oblateness. The user's
-%   2026-12-02 restructuring answers it: J2 is a magnitude model inside this section, so the
-%   oblateness term enters through \bm{g} like every other entry and no separate force symbol is
-%   reserved.
-% - The "Reserved: gravity gradient" paragraph, holding F_{gg} and M_{gg}. Those names now live
-%   with the other space-flight reservations in backlog/backlog.tex, which is also where the
-%   crossover-band analysis and the J2 sign check went (user decision 2026-12-02: this file is
-%   definitions and equations, deferred reasoning belongs in the backlog).
-
+\nomenclature[H]{$\bm{g}$, $g$, $\hat{\bm{g}}$}{Gravitational acceleration: vector, size
+(m/s\textsuperscript{2}) and direction}
 \nomenclature[H]{$g_0$}{Standard gravity, the defined reference value (m/s\textsuperscript{2})}
 \nomenclature[H]{$\mu_E$}{Earth's gravitational parameter, $GM$
-(m\textsuperscript{3}/s\textsuperscript{2}); subscripted for the body, leaving bare $\mu$ for
-dynamic viscosity (\S\ref{model:atmosphere})}
-\nomenclature[H]{$R_E$}{Earth equatorial radius (m): the WGS84 semi-major axis, and the reference
-radius of the harmonic expansion -- one symbol for both, since WGS84 and EGM96 share the value}
-\nomenclature[H]{$J_2$}{Second zonal harmonic, the Earth-oblateness coefficient
-(dimensionless)}
-\nomenclature[H]{$f$, $e^2$}{WGS84 flattening and eccentricity-squared (dimensionless); $f$ is
-defining, $e^2 = f(2-f)$ is derived from it}
+(m\textsuperscript{3}/s\textsuperscript{2})}
+\nomenclature[H]{$R_E$}{Earth's equatorial radius, the WGS84 semi-major axis (m)}
+\nomenclature[H]{$J_2$}{Oblateness coefficient of Earth's gravity field (dimensionless)}
+\nomenclature[H]{$f$, $e^2$}{WGS84 flattening and eccentricity squared (dimensionless),
+$e^2 = f(2-f)$}
 \nomenclature[D]{$\varphi$}{Geocentric latitude (rad)}
-\nomenclature[D]{$\varphi_{\text{gd}}$, $\lambda$}{Geodetic latitude and longitude (rad);
-unsubscripted $\varphi$ is geocentric, and the two differ by up to $0.19^\circ$}
-\nomenclature[D]{$\Delta\varphi$}{Difference between geodetic and geocentric latitude (rad), the
-angle between the geodetic vertical and the geocentric radial}
+\nomenclature[D]{$\varphi_{\text{gd}}$, $\lambda$}{Geodetic latitude and longitude (rad)}
+\nomenclature[A]{$\zeta_p$}{Distance from the equatorial plane, $\bm{r}\cdot\hat{\bm{p}}$ (m)}

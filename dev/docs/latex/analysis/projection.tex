@@ -1,0 +1,149 @@
+% No \section{} here: main.tex owns \section{Analysis}. Added 2026-12-19 (user request).
+
+\subsection{From 3D to 2D and back}
+\label{sec:analysis:projection}
+
+\notsim{not coded}
+
+A controller for the apogee can use a 2D point mass, while the flight is 3D. And 2D coefficients
+(from a formula or a table in one plane) are often all there is for a 3D model. This subsection
+gives both conversions.
+
+\subsubsection{States}
+\label{sec:analysis:projection:states}
+
+Take the vertical plane that contains the current velocity. With the launch-site components
+$v_N$, $v_E$ and the upward speed $v_{\text{up}}$,
+%
+\begin{equation}
+    V_h = \sqrt{v_N^2 + v_E^2} ,
+    \qquad
+    V = \sqrt{V_h^2 + v_{\text{up}}^2} ,
+    \qquad
+    \theta = \operatorname{atan2}(v_{\text{up}}, V_h) ,
+    \qquad
+    \psi = \operatorname{atan2}(v_E, v_N) .
+\end{equation}
+%
+The 2D state is $(h, V, \theta, m)$. Nothing is approximated in $h$, $V$ and $\theta$. Only the
+heading $\psi$ is dropped.
+
+\paragraph{Why this plane.} Project the acceleration on the unit vectors of
+\S\ref{sec:systems-flight:m1}:
+%
+\begin{equation}
+    m \frac{\mathrm{d}V}{\mathrm{d}t} = \hat{\bm{e}}_V \cdot \sum\bm{F} ,
+    \qquad
+    m V \frac{\mathrm{d}\theta}{\mathrm{d}t} = \hat{\bm{e}}_\theta \cdot \sum\bm{F} ,
+    \qquad
+    m V \cos\theta\, \frac{\mathrm{d}\psi}{\mathrm{d}t} = \hat{\bm{e}}_\psi \cdot \sum\bm{F} .
+\end{equation}
+%
+A force across the plane changes only $\psi$. So the 2D equations for $V$ and $\theta$ stay exact
+at every moment, as long as the forces in the plane are right. The plane of the rail does not have
+this property: if the rocket drifts sideways with $v_c$, projecting on the rail plane loses $v_c$
+and gives a speed that is too small.
+
+\paragraph{Limits.}
+\begin{itemize}
+    \item $\psi$ is undefined in vertical flight, $V_h = 0$. The 2D state is still fine.
+    \item $\int V_h\, \mathrm{d}t$ is the length of the path over the ground. It equals the distance
+          from the pad only if the heading is constant.
+    \item Drag needs the velocity relative to the air. With wind, $\bm{v}_{\text{rel}}$ does not lie
+          in this plane in general, and the 2D model misses part of the wind.
+\end{itemize}
+
+\subsubsection{Angle of attack}
+\label{sec:analysis:projection:incidence}
+
+The two angles $\alpha_z$ and $\alpha_y$ can be replaced by one total angle and a direction. With
+$(u, v, w)$ the relative velocity in rocket axes,
+%
+\begin{equation}
+    \alpha_t = \operatorname{atan2}\!\left( \sqrt{v^2 + w^2},\; u \right) ,
+    \qquad
+    \phi = \operatorname{atan2}(v, w) .
+\end{equation}
+%
+$\alpha_t$ is the angle between the rocket axis and the flow, never negative. $\phi$ says on which
+side the flow meets the rocket. From the definitions,
+%
+\begin{equation}
+    \tan\alpha_z = \frac{w}{u} = \tan\alpha_t \cos\phi ,
+    \qquad
+    \tan\alpha_y = \frac{v}{u} = \tan\alpha_t \sin\phi ,
+\end{equation}
+%
+for $u > 0$. In pure pitch with the nose up, $\phi = 0$ and $\alpha_t = \alpha_z$.
+
+\subsubsection{Coefficients}
+\label{sec:analysis:projection:coefficients}
+
+\paragraph{2D to 3D.} In the plane of $\alpha_t$ there is an axial coefficient $C_X$ and a normal
+coefficient $C_N$. The normal force points against the sideways flow $(v, w)$, so it splits with the
+same angle $\phi$:
+%
+\begin{equation}
+    C_X = C_X(\mathit{Ma}, \alpha_t) ,
+    \qquad
+    C_Z = C_N(\mathit{Ma}, \alpha_t) \cos\phi ,
+    \qquad
+    C_Y = C_N(\mathit{Ma}, \alpha_t) \sin\phi .
+\end{equation}
+%
+For small angles and $C_N = C_{Z_\alpha} \alpha_t$ this is the linear model of
+\S\ref{model:aerodynamics:linearized}.
+
+\paragraph{Moments.} Let $C_m^{\text{2D}}(\mathit{Ma}, \alpha_t)$ be the pitch coefficient about the
+centre of mass in the plane, negative for a stable rocket. Its arm part is
+$-\mathit{SM}\, C_N$. Insert $C_Z$ and $C_Y$ into the arm term of
+\S\ref{sec:systems-flight:moments}:
+%
+\begin{equation}
+    C_l = 0 ,
+    \qquad
+    C_m = C_m^{\text{2D}} \cos\phi ,
+    \qquad
+    C_n = -\,C_m^{\text{2D}} \sin\phi .
+\end{equation}
+%
+The minus sign in yaw comes from the axes: with $\hat{\bm{e}}_{rz}$ pointing down, a positive yaw
+turns the nose to starboard, while a positive pitch turns it up, away from $\hat{\bm{e}}_{rz}$. The
+moment is restoring in every direction $\phi$.
+
+\paragraph{3D to 2D.}
+\begin{equation}
+    C_N = \sqrt{C_Y^2 + C_Z^2} .
+\end{equation}
+
+\paragraph{When this holds.} The rocket has $n_f \geq 3$ identical, evenly spaced fins without cant.
+Turning it by $360^\circ / n_f$ then changes nothing. The first term of $C_Y$ and $C_Z$ that depends
+on the roll position is of order $\alpha_t^{\,n_f - 1}$: quadratic for three fins, cubic for four. At
+small angles the split is therefore exact to first order, and at large angles it is not. It also fails for canted
+fins, which give a roll moment, and for parts on one side only, such as a single air brake. With two
+fins the slopes of $C_Y$ and $C_Z$ are already different.
+
+\subsubsection{Drag of a point mass}
+\label{sec:analysis:projection:drag}
+
+Drag is the part of the force against $\hat{\bm{v}}_{\text{rel}}$. In rocket axes
+$\hat{\bm{v}}_{\text{rel}} = (\cos\alpha_t, \sin\alpha_t \sin\phi, \sin\alpha_t \cos\phi)^{\!\top}$, so
+%
+\begin{equation}
+    C_D = C_X \cos\alpha_t + C_N \sin\alpha_t
+        \;\approx\; C_{X_0} + C_{Z_\alpha}\, \alpha_t^2 .
+\end{equation}
+%
+The last form is for small angles and neglects the change of $C_X$ itself, since $C_{Z_\alpha}$ is
+usually much larger than $C_{X_0}$. A point mass has $\alpha_t = 0$ and leaves the second term out.
+It therefore has too little drag and flies too high. With $C_{Z_\alpha} = 9$ and an average angle of
+$5^\circ$ the missing part is $0.07$, next to a $C_{X_0}$ of around $0.4$. A controller that uses the
+2D model must allow for this.
+
+\nomenclature[C]{$V_h$, $v_{\text{up}}$, $v_N$, $v_E$}{Horizontal speed, upward speed, and the North
+and East components of the velocity over the ground (m/s)}
+\nomenclature[D]{$\alpha_t$, $\phi$}{Total angle of attack, and the roll angle of the plane it lies in
+(rad)}
+\nomenclature[F]{$C_N$, $C_D$}{Normal force coefficient in the plane of $\alpha_t$, and drag
+coefficient along $\bm{v}_{\text{rel}}$ (dimensionless)}
+\nomenclature[F]{$C_l$}{Roll moment coefficient (dimensionless)}

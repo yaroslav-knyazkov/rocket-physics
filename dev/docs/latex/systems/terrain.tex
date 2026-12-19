@@ -1,0 +1,95 @@
+% No \section{} here -- main.tex owns \section{Dynamics}.
+% Added 2026-12-19 (user request: "derive the terrain explanation"). "Terrain" is read here as the
+% shape of the ground under the rocket. Its effect on the wind is in models/atmosphere.tex, Wind.
+
+\subsection{Terrain and impact}
+\label{sec:systems-terrain}
+
+\notsim{a run knows nothing about the ground. It integrates for a fixed time and passes through
+the surface. The impact below has to be read from the finished run.}
+
+\subsubsection{Two heights}
+\label{sec:systems-terrain:heights}
+
+The state gives the altitude $h$ above sea level. Let $h_{\text{ground}}(x, y)$ be the height of the
+surface above sea level at the point under the rocket. The height above ground is
+%
+\begin{equation}
+    h_{\text{AGL}} = h - h_{\text{ground}}(x, y) .
+\end{equation}
+%
+Each height has its own use:
+%
+\begin{itemize}
+    \item $h$, above sea level: air density, pressure, temperature and gravity;
+    \item $h_{\text{AGL}}$, above ground: impact, parachute opening and the wind close to the
+          surface (\S\ref{model:wind}).
+\end{itemize}
+%
+A reported apogee must say which of the two it is. The code reports $h$, so the launch-site height
+$h_0$ is included.
+
+\subsubsection{Impact}
+\label{sec:systems-terrain:impact}
+
+The rocket hits the ground when it comes down to it from above:
+%
+\begin{equation}
+    h_{\text{AGL}} = 0
+    \qquad \text{and} \qquad
+    \frac{\mathrm{d}h_{\text{AGL}}}{\mathrm{d}t} < 0 .
+\end{equation}
+%
+The second condition is needed because $h_{\text{AGL}} = 0$ also holds at launch. With the chain
+rule,
+%
+\begin{equation}
+    \frac{\mathrm{d}h_{\text{AGL}}}{\mathrm{d}t}
+      = \frac{\mathrm{d}h}{\mathrm{d}t}
+      - \frac{\partial h_{\text{ground}}}{\partial x} \frac{\mathrm{d}x}{\mathrm{d}t}
+      - \frac{\partial h_{\text{ground}}}{\partial y} \frac{\mathrm{d}y}{\mathrm{d}t} .
+\end{equation}
+%
+On flat ground the last two terms are zero, and the condition says that the rocket is falling. On a
+slope they matter: a rocket flying towards a hill can hit it while it still climbs.
+
+\subsubsection{Current case: flat ground}
+\label{sec:systems-terrain:flat}
+
+The ground is flat at the height of the launch site:
+%
+\begin{equation}
+    h_{\text{ground}}(x, y) = h_0
+    \qquad \Longrightarrow \qquad
+    h_{\text{AGL}} = h - h_0 .
+\end{equation}
+%
+Impact is then found after the run. Take the first two neighbouring samples $k$ and $k+1$ after
+apogee with $h_{\text{AGL},k} > 0 \geq h_{\text{AGL},k+1}$, and interpolate between them,
+%
+\begin{equation}
+    t_{\text{impact}} = t_k + \frac{h_{\text{AGL},k}}{h_{\text{AGL},k} - h_{\text{AGL},k+1}}
+        \left( t_{k+1} - t_k \right) .
+\end{equation}
+%
+Position and speed at impact come from the same interpolation. Everything in the stored run after
+$t_{\text{impact}}$ has no meaning.
+
+\subsubsection{To introduce later}
+\label{sec:systems-terrain:later}
+
+\simtodo{everything in this list}
+\begin{itemize}
+    \item an impact metric in the library: landing point, time and speed;
+    \item stopping the run at impact;
+    \item sloped ground, $h_{\text{ground}} = h_0 + a x + b y$;
+    \item an elevation map, looked up and interpolated at $(x, y)$;
+    \item ground on the curved Earth, with $h$ measured along the ellipsoid normal
+          (\S\ref{sec:systems-frames});
+    \item parachute opening at a given $h_{\text{AGL}}$;
+    \item the wind profile in $h_{\text{AGL}}$, with a surface roughness per terrain type
+          (\S\ref{model:wind}).
+\end{itemize}
+
+\nomenclature[A]{$h_{\text{ground}}$, $h_{\text{AGL}}$}{Height of the ground above sea level, and
+height of the rocket above the ground (m)}

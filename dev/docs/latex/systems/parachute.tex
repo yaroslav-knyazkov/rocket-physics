@@ -1,15 +1,15 @@
-% No \section{} here -- main.tex owns \section{Systems} (see systems/flight.tex's header note).
+% No \section{} here -- main.tex owns \section{Dynamics} (see systems/flight.tex's header note).
 
 \subsection{Recovery and parachute descent}
 \label{sec:systems-parachute}
 
+\notsim{nothing here is coded. After apogee a run falls with the same drag as on the way up.}
+
 \subsubsection{Simplified}
 \label{sec:systems-parachute:simplified}
-The rocket's equations of motion are unchanged; only the drag model changes. The phase reuses
-whichever dynamics model of \S\ref{sec:systems-flight} is otherwise in use, with the motor burned
-out, so that
-$\bm{F}_{\text{thrust}} = \bm{0}$, and the canopy enters as one more contribution to the same
-aerodynamic total $\bm{F}_{\text{aero}}$ of \S\ref{model:aerodynamics}:
+The equations of motion stay the same (\S\ref{sec:systems-flight}). The motor is burned out, so
+$\bm{F}_{\text{thrust}} = \bm{0}$, and the canopy adds its drag to the aerodynamic force
+(\S\ref{sec:systems-flight:aero}):
 %
 \begin{equation*}
     D_{\text{chute}} = \bar{q}\, S_{\text{chute}}\, C_{D,\text{chute}},
@@ -18,21 +18,24 @@ aerodynamic total $\bm{F}_{\text{aero}}$ of \S\ref{model:aerodynamics}:
         - D_{\text{chute}}\, \hat{\bm{v}}_{\text{rel}} ,
 \end{equation*}
 %
-with $S_{\text{chute}}$ the canopy reference area and $C_{D,\text{chute}}$ a coefficient supplied
-by a model, in the same way as the body coefficients $C_X$ and $C_Z$ are
-(\S\ref{model:aerodynamics:force}). Steady descent is the balance of that total against the
-weight, which is what fixes the descent speed a canopy is sized for.
+with $S_{\text{chute}}$ the canopy reference area and $C_{D,\text{chute}}$ its drag coefficient. In
+steady descent drag balances the weight. Neglecting the drag of the rocket itself, the descent
+speed is
+%
+\begin{equation*}
+    V_{\text{descent}} = \sqrt{\frac{2\, m\, g}{\rho\, S_{\text{chute}}\, C_{D,\text{chute}}}} ,
+\end{equation*}
+%
+which is the equation a canopy is sized with.
 
-\restodo{The canopy drag model itself: $C_{D,\text{chute}}$ as a function of deployment state and
-Reynolds number, the opening-shock transient between line stretch and full inflation, and whether
-drogue and main need separate coefficients. No correlation or source is adopted here.}
+\restodo{a source for $C_{D,\text{chute}}$ and for the opening phase between line stretch and full
+inflation, and a decision whether drogue and main need separate values.}
 
 \subsubsection{Parachute as a separate body}
 \label{sec:systems-parachute:twobody}
-The canopy can instead be carried as a body of its own: two point masses -- the vehicle, index
-$\text{veh}$, and the canopy, index $\text{chute}$ -- joined by the riser, modelled as a
-spring-damper along the instantaneous line between them. Each body has weight and an aerodynamic
-force; neither has thrust, the motor being burned out by the recovery phase. For
+The canopy can instead be a body of its own. Two point masses, the rocket (index $\text{veh}$) and
+the canopy (index $\text{chute}$), are joined by the riser, a spring and damper along the line
+between them. Each has weight and an aerodynamic force. For
 $i \in \{\text{veh}, \text{chute}\}$,
 %
 \begin{equation*}

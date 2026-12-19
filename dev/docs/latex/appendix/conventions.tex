@@ -22,14 +22,39 @@ Three things follow from it rather than being free choices:
     \item $\alpha_y$ is positive nose-to-port of the relative wind.
 \end{itemize}
 %
-Both angles are therefore the conventional angle of attack and sideslip of flight dynamics
-(\S\ref{model:aerodynamics}), each paired with the force component carrying its own subscript, and
-signed to match (\S\ref{model:aerodynamics:angles} states the sign of the coefficients themselves,
-which this triad does not settle).
+Yaw rate and yawing moment are positive nose-to-starboard, roll rate and rolling moment positive
+right side down. These are the usual angles and signs of flight dynamics. The sign of the force
+coefficients is a separate choice (\S\ref{sec:systems-flight:aero}).
 
-\restodo{Still owed: the transforms between the rocket frame, the ground (NED) frame and the
-launch-rail frame; the remaining moment signs; and a units policy (SI throughout every
-derivation, with conversions confined to configuration I/O and reports).}
+\paragraph{From the rocket frame to NED.} The attitude quaternion is
+$\bm{q} = (q_0, q_1, q_2, q_3)$ with the scalar part first and length one. A vector with the rocket
+components $\bm{a}^{\,r}$ has the NED components $\bm{a} = \bm{R}(\bm{q})\, \bm{a}^{\,r}$, where
+%
+\begin{equation}
+    \bm{R}(\bm{q}) = \begin{pmatrix}
+        1 - 2(q_2^2 + q_3^2) & 2(q_1 q_2 - q_0 q_3) & 2(q_1 q_3 + q_0 q_2) \\
+        2(q_1 q_2 + q_0 q_3) & 1 - 2(q_1^2 + q_3^2) & 2(q_2 q_3 - q_0 q_1) \\
+        2(q_1 q_3 - q_0 q_2) & 2(q_2 q_3 + q_0 q_1) & 1 - 2(q_1^2 + q_2^2)
+    \end{pmatrix} .
+\end{equation}
+%
+Its first column is the rocket axis $\hat{\bm{e}}_{rx}$ in NED components. The way back is the
+transpose. The frames around NED are in \S\ref{sec:systems-frames}.
+
+\paragraph{The rail.} With the elevation $\theta_0$ above the horizon and the azimuth $\psi_0$
+clockwise from North, the rail direction in NED components is
+%
+\begin{equation}
+    \hat{\bm{e}}_{\text{rail}} = \big( \cos\theta_0 \cos\psi_0,\;
+        \cos\theta_0 \sin\psi_0,\; -\sin\theta_0 \big)^{\!\top} .
+\end{equation}
+
+\paragraph{Units.} SI everywhere, angles in radians. Other units appear only in input files and
+printed results.
+
+\nomenclature[D]{$\bm{R}$}{Rotation from rocket components to NED components}
+\nomenclature[D]{$\hat{\bm{e}}_{\text{rail}}$, $\theta_0$, $\psi_0$}{Rail direction, its elevation and
+its azimuth clockwise from North (rad)}
 
 \subsection{Notation}
 \label{sec:appendix:notation}
@@ -53,13 +78,14 @@ A further set of symbol-specific conventions, settled alongside the three rules 
           quaternion $\bm{q}$ is bold, hence a vector by rule 3 and not the pitch rate.
     \item Static margin is $\mathit{SM}$, in calibers of reference diameter $d_{\text{ref}}$.
     \item Rocket-frame components carry a superscript $r$ ($\bm{F}^{\,r}_{\text{aero}}$); an
-          unmarked vector is in the local NED frame.
+          unmarked vector is in the NED frame, except $\bm{\omega}$, $\bm{I}$ and the positions
+          $\bm{r}_m$, $\bm{r}_t$, $\bm{r}_p$ on the rocket, which are always in the rocket frame.
     \item Derivatives use an upright $\mathrm{d}$; an overdot is reserved for $\dot{m}$.
 \end{itemize}
 
 \paragraph{Station.} Every point of application is given as a station -- the distance measured
 aft along the body axis from the nosecone tip, which is $x = 0$ and carries no symbol of its own.
-$x_e$, $x_{\text{cp}}$ and $x_m(t)$ are all non-negative and order themselves along the vehicle; a
+$x_t$, $x_{\text{cp}}$ and $x_m(t)$ are all non-negative and order themselves along the vehicle; a
 difference of two is a lever arm positive aft. Stations increase aft while $\hat{\bm{e}}_{rx}$
 points forward, so for a point $P$ at station $x_P$,
 %
@@ -67,8 +93,7 @@ points forward, so for a point $P$ at station $x_P$,
     \bm{r}_P = -\,x_P\, \hat{\bm{e}}_{rx} ,
 \end{equation}
 %
-with any transverse offset added unchanged. A vector moment such as
-$\left( \bm{r}_{\text{cp}} - \bm{r}_m \right) \times \bm{F}^{\,r}_{\text{aero}}$
-(\S\ref{model:aerodynamics}) takes this form directly; a scalar one written as a station
-difference -- the thrust moment of \S\ref{model:thrust}, the static margin -- carries the
-resulting sign where it is defined instead.
+and sideways offsets are subtracted in the same way. The signs that follow for the moments are worked
+out in \S\ref{sec:systems-flight:moments}. The position of the centre of pressure is $\bm{r}_p$ and
+its station $x_{\text{cp}}$; everything about the propellant carries the subscript
+$\text{prop}$.

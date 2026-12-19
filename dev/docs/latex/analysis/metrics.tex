@@ -1,88 +1,37 @@
 \subsection{Metrics}
 \label{sec:analysis:metrics}
 
-\notsim{coded in part: apogee altitude, the time it occurs, and speed at rail exit -- the three a
-point-mass trajectory can support. Apogee and its time are computed from the trajectory rather
-than located as events (\S\ref{sec:numerical:integration}); the rail-exit speed is the speed at
-the release of the launch-rail constraint (\S\ref{sec:systems-rail:simplified}), located inside
-the step. Maximum Mach number and dynamic pressure need an
-air state no run reads (\S\ref{model:atmosphere}); the static-margin history (below), the load
-cases and the landing point need models the simulator does not have at all.}
+Numbers read from a finished run. Each one needs a model that contains the quantity.
 
-\restodo{Define each quantity extracted from a computed trajectory, as a formula rather than as
-a procedure: apogee altitude and the time at which it occurs, speed at rail exit, maximum Mach
-number and maximum dynamic pressure, structural load cases, and the landing point and its
-dispersion. The load and dispersion metrics are only meaningful once the models that produce
-attitude and wind response are in use, so state for each metric which dynamics model it
-presupposes.}
+\begin{center}
+\small
+\begin{tabular}{llll}
+    \textbf{Metric} & \textbf{Definition} & \textbf{Needs} & \textbf{Coded} \\
+    \hline
+    Apogee & $\max_t h(t)$ & point mass & yes \\
+    Time of apogee & the $t$ of that maximum & point mass & yes \\
+    Rail exit speed & $V$ when $s = L_{\text{rail}}$ & point mass & yes \\
+    Largest Mach number & $\max_t \mathit{Ma}(t)$ & speed of sound & no \\
+    Largest dynamic pressure & $\max_t \bar{q}(t)$ & density & no \\
+    Largest acceleration & $\max_t \lVert \mathrm{d}\bm{v}/\mathrm{d}t - \bm{g} \rVert$ &
+        point mass & no \\
+    Landing point & $(x, y)$ at impact & terrain (\S\ref{sec:systems-terrain}) & no \\
+    Smallest static margin & $\min_t \mathit{SM}(t)$ & $x_m(t)$, $x_{\text{cp}}$
+        (\S\ref{sec:analysis:stability}) & no \\
+    Largest angle of attack & $\max_t \alpha_t(t)$ & 3DOF, wind & no \\
+\end{tabular}
+\end{center}
 
-\subsubsection{Static margin history}
-\label{sec:analysis:metrics:static-margin}
+\paragraph{Apogee.} $h$ is measured from sea level, so the code's apogee includes the height of the
+launch site. The height above the pad is $\max_t h(t) - h_0$. Apogee and its time are the highest
+stored sample. They are exact to one time step: near the top the height error is at most
+$\tfrac12 g\, (\Delta t / 2)^2$, below a millimetre for $\Delta t = 0.01$ s.
 
-\notsim{defined here, not coded: the metric reads a centre-of-mass history, which no run produces
-(\S\ref{model:mass}), and a centre of pressure, which no run has either
-(\S\ref{model:aerodynamics}).}
+\paragraph{Rail exit speed.} The moment of release is found inside the time step, so this value does not
+depend on the step grid.
 
-The history $\mathit{SM}(t) = \big( x_{\text{cp}} - x_{\text{cm}}(t) \big) / d_{\text{ref}}$ in
-calibers, and the number reported from it is $\min_t \mathit{SM}(t)$ together with the time at
-which that minimum occurs. The metric presupposes the baseline aerodynamic treatment, in which
-$x_{\text{cp}}$ is a fixed reference station and not a time history
-(\S\ref{model:aerodynamics}); with $x_{\text{cp}}$ fixed the margin inherits all of its time
-dependence from the centre-of-mass history derived in \S\ref{model:mass:cm} and none of its own,
-%
-\begin{equation*}
-    \frac{\mathrm{d}\mathit{SM}}{\mathrm{d}t}
-      = -\,\frac{1}{d_{\text{ref}}}\, \frac{\mathrm{d}x_{\text{cm}}}{\mathrm{d}t} ,
-\end{equation*}
-%
-so the margin is constant outside the burn and the minimum is attained within it -- at one end of
-the burn or the other whenever that history is monotone.
+\paragraph{Acceleration.} $\bm{g}$ is subtracted because an accelerometer does not feel gravity. This is
+the load that the structure and the payload carry.
 
-% Moved here from models/mass.tex, under the convention of \S\ref{sec:appendix:conventions}: the
-% monotonicity and the excursion-break argument below are consequences of the centre-of-mass
-% history \S\ref{model:mass:cm} defines, not part of that definition.
-With $x_p$ fixed, that history is in fact monotone and bounded: the centre of mass lies between
-$x_s$ and $x_p$ at all times and approaches $x_s$ as the propellant runs out, never crossing $x_p$
-(\S\ref{model:mass:cm}), so $\mathrm{d}x_{\text{cm}}/\mathrm{d}t$ never changes sign and the whole
-excursion over the burn is attained monotonically,
-%
-\begin{equation}
-    x_{\text{cm}}(0) - x_{\text{cm}}(t_b) = \frac{m_{\text{prop},0}}{m_0}\, (x_p - x_s)
-        = \zeta\, (x_p - x_s) ,
-\end{equation}
-%
-in calibers, the whole change in static margin over the burn,
-$\Delta \mathit{SM} = \zeta (x_p - x_s)/d_{\text{ref}}$. A travelling $x_p$ is the only thing that
-can break the monotonicity, by making the propellant's own motion inside the vehicle oppose the
-station-vacating term part-way through the burn.
-
-There are two causes of $x_{\text{cm}}(t)$'s motion (\S\ref{model:mass:cm}), and only one matters
-below: propellant leaving the vehicle from a station that is not the current centre of mass. The
-other --
-the remaining propellant's own centre of mass travelling inside the vehicle as the grain burns back
--- vanishes for a grain that burns symmetrically about its own mid-plane and is the whole story for
-an end burner; neither case changes the sign argument that follows.
-
-A motor aft of the centre of mass drives $\mathit{SM}$ up through the burn: the centre of mass
-moves away from the station the propellant is leaving, which with stations counted aft
-(\S\ref{sec:appendix:conventions}) means forward, so its distance to a fixed $x_{\text{cp}}$ grows.
-A tank ahead of the centre of mass drives it down, by the same argument with the sign reversed.
-Which case a vehicle is in is fixed for the whole burn and not only at ignition, because
-$x_{\text{cm}}(t)$ stays between $x_s$ and $x_p$ and never crosses $x_p$
-(\S\ref{model:mass:cm}): the sign of $x_p - x_{\text{cm}}$ cannot flip part-way through.
-
-The second case is the one the metric exists for: a vehicle with adequate margin at ignition can
-cross into $\mathit{SM} < 0$ before burnout. No \emph{event} marks that crossing. Rail exit,
-burnout and apogee are each a threshold on an integrated state, locatable in a trajectory by a
-model that has no stability in it at all; static margin is not a state in any model of this report,
-so the crossing is found by evaluating the history and in no other way. A model that integrates
-attitude (\S\ref{sec:systems-flight:m2}, \S\ref{sec:systems-flight:m3}) does show a consequence --
-the pitch oscillation stops being an oscillation and the attitude diverges -- but that is a symptom
-appearing after the fact, and the point-mass model shows nothing whatever.
-
-\restodo{Which of the two cases above the report's reference vehicle is cannot be answered yet:
-this project has no reference-vehicle configuration, only a generic test fixture explicitly
-disclaimed as not modelling anything real. The question, and the worked excursion
-$\zeta (x_p - x_s)/d_{\text{ref}}$ that goes with it, is held in \S\ref{sec:backlog:mass-open}
-rather than guessed at here, since a result for an invented vehicle would read as one about a real
-one.}
+\restodo{define the structural load cases: which forces on which part, and at which moment of the
+flight.}

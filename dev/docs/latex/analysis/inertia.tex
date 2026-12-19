@@ -1,94 +1,51 @@
-\subsection{Inertia history}
+\subsection{Inertia during the burn}
 \label{sec:analysis:inertia}
 
-% Moved here from models/mass.tex on 2026-12-03, under the convention stated in
-% \S\ref{sec:appendix:conventions}: the model sections define, the analysis section draws
-% consequences. The definitions these three subsubsections consume are \S\ref{model:mass:inertia}
-% (the reduced-mass inertia history, with "cause 1" and "cause 2" labelled on its equation) and
-% \S\ref{model:thrust:grain} (the grain's own inertia). Nothing is restated here.
+\notsim{nothing here is coded}
 
-\notsim{nothing in this subsection is coded, for the same reason the inertia history itself is not:
-no run integrates a moment equation (\S\ref{sec:systems-flight:m1}), so there is no $I_{yy}(t)$ or
-$\bm{I}(t)$ for any of the arguments below to be evaluated against.}
+The equations are in \S\ref{model:mass:inertia} and \S\ref{model:thrust:grain}.
 
-Three questions about the inertia history of \S\ref{model:mass:inertia}, each of which the
-equations there raise and none of which they answer: which way the history runs over a burn, how
-much the answer depends on getting the inertia right, and which of the two grain-inertia forms of
-\S\ref{model:thrust:grain} is worth evaluating on which axis.
-
-\subsubsection{The two causes act together, and the exception is nameable}
+\subsubsection{Which way it goes}
 \label{sec:analysis:inertia:causes}
 
-The two causes are labelled on the reduced-mass form in \S\ref{model:mass:inertia}: the grain's own
-inertia is the first, the moving axis the second. The reduced mass $\mu$ is monotone increasing in
-$m_{\text{prop}}$, so as propellant depletes the second cause falls to zero and the vehicle ends
-the burn at
-$I_{yy} = I_{yy,s} + I_{yy,p}(t_b) = I_{yy,s}$. The first cause falls too, for every grain geometry
-of \S\ref{model:thrust:grain}. For a propellant at a fixed station the two therefore always act in
-the same direction and $I_{yy}(t)$ decreases monotonically through the burn -- the caution that they
-need not is true, but only through $x_p - x_s$ changing, which happens for one geometry and not the
-others: an end burner, whose remaining grain's own centre of mass retreats toward the unburnt end,
-can lengthen that separation while $I_{yy,p}$ shrinks, and only then can the two oppose.
+In \eqref{eq:mass:inertia-yy} two terms change: the propellant's own inertia, and
+$\mu\, (x_{\text{prop}} - x_s)^2$. Both fall to zero as the propellant burns, since $\mu$ goes to zero
+with $m_{\text{prop}}$. For propellant at a fixed station $I_{yy}$ therefore only decreases, and ends
+at $I_{yy,s}$. The one exception is a grain whose remaining propellant moves away from $x_s$, which an end
+burner can do: $\lvert x_{\text{prop}} - x_s \rvert$ grows, and for a while that can win.
 
-\subsubsection{Sensitivity of the pitch natural frequency}
+\subsubsection{Effect on the pitch frequency}
 \label{sec:analysis:inertia:omega-n}
 
-$I_{yy}$ is the denominator under the square root of $\omega_n$
-(\S\ref{sec:analysis:stability}), so
+$\omega_n$ contains $1/\sqrt{I_{yy}}$ (\S\ref{sec:analysis:stability:oscillation}), so for small
+errors
 %
-\begin{equation*}
-    \frac{\delta \omega_n}{\omega_n} = -\,\frac{1}{2}\, \frac{\delta I_{yy}}{I_{yy}} ,
-\end{equation*}
+\begin{equation}
+    \frac{\delta \omega_n}{\omega_n} = -\,\frac{1}{2}\, \frac{\delta I_{yy}}{I_{yy}} .
+\end{equation}
 %
-a half-power, which is the mildest sensitivity an input can have: a $10\%$ error in the inertia
-moves the frequency by $5\%$. The conclusion to draw from that is not that $I_{yy}$ can be
-estimated carelessly, but that the \emph{history} matters more than the accuracy. Over a burn
-$I_{yy}$ falls by the whole of its two burn-dependent terms (\S\ref{model:mass:inertia}) while
-$\bar{q}$ and $\mathit{SM}$ both rise, and every one of those three pushes $\omega_n$ the same way,
-so the short-period frequency climbs through the burn by substantially more than any plausible
-error in its inputs. A single quoted $\omega_n$ for a vehicle is the error worth avoiding here; the
-quantity is a history, like the static margin it contains
-(\S\ref{sec:analysis:metrics:static-margin}).
+An error of $10\%$ in the inertia changes the frequency by only $5\%$. The change over the burn
+matters more. With the motor at the back, $I_{yy}$ falls and $\mathit{SM}$ grows, and both raise
+$\omega_n$. So does $\bar{q}$, until it reaches its maximum. One single value of $\omega_n$ for a
+flight is therefore misleading. It has to be given over time.
 
-\subsubsection{Which grain-inertia approximation is accurate enough, and for which axis}
+\subsubsection{How exact the grain must be}
 \label{sec:analysis:inertia:grain}
 
-The answer differs between the two axes, and the difference is large enough to be worth stating as
-a rule rather than left to be checked case by case.
-
-For \emph{pitch and yaw}, the grain's own inertia is a small correction to a term that dominates
-it. Comparing the two propellant contributions of \S\ref{model:mass:inertia}, their ratio is
+\paragraph{Pitch and yaw: a solid cylinder is enough.} For a propellant mass much smaller than
+$m_s$, $\mu \approx m_{\text{prop}}$. The two propellant terms then compare as
 %
-\begin{equation*}
-    \frac{\text{axis-shift term}}{\text{grain's own } I_{yy,p}}
-      \;\approx\; \frac{\left( x_p - x_s \right)^2}
-                       {\;\dfrac{r_o^2 + r_i^2}{4} + \dfrac{\ell_{\text{gr}}^2}{12}\;} ,
-\end{equation*}
+\begin{equation}
+    \frac{\text{shift term}}{\text{own inertia}}
+      \approx \frac{\left( x_{\text{prop}} - x_s \right)^2}
+                   {\dfrac{r_o^2 + r_i^2}{4} + \dfrac{\ell_{\text{gr}}^2}{12}} .
+\end{equation}
 %
-taking the reduced mass as near $m_{\text{prop}}$ for a propellant load well under the inert mass.
-On a slender vehicle the separation $x_p - x_s$ is a sizeable fraction of the body length while the
-grain is a short cylinder of small radius, so the denominator is dominated by
-$\ell_{\text{gr}}^2/12$ and the ratio is of order $12 (x_p - x_s)^2 / \ell_{\text{gr}}^2$ -- an
-order of magnitude or two. For a $0.3$~m grain of $25$~mm radius mounted $0.4$~m from the inert
-centre of mass, the grain's own transverse inertia is about $5\%$ of the propellant's total
-contribution to $I_{yy}$, and less again of the vehicle's. The choice between a solid and a hollow
-cylinder moves that $5\%$ by at most a factor of two, since $r_o^2 + r_i^2$ is bounded between
-$r_o^2$ and $2 r_o^2$. So \textbf{a solid cylinder at the instantaneous propellant mass is adequate
-for $I_{yy}$ and $I_{zz}$} at any fidelity this report reaches, and the core radius need not be
-tracked for them at all.
+For a grain of $0.3$ m length and $25$ mm radius, $0.4$ m away from the inert centre of mass, the own
+inertia is only $5\%$ of the sum. Most of that is the length term, so the core radius hardly
+matters.
 
-For \emph{roll} the conclusion inverts, and for one structural reason: the grain is centred on the
-body axis, so the transfer tensor of \S\ref{model:mass:inertia} has no axial entry and the roll
-inertia gets no transfer term at all. The grain's own $I_{xx,p}$ is therefore the \emph{entire}
-propellant contribution to roll inertia, with nothing dominating it, and the solid-cylinder and
-hollow-cylinder forms differ by the full factor of two as the web burns out
-($\tfrac{1}{2} m r_o^2$ against $m r_o^2$ in the limit $r_i \to r_o$). So \textbf{the
-hollow-cylinder form at the instantaneous core radius is the one to use for $I_{xx}$}, and the
-relation for $r_i^2(t)$ in \S\ref{model:thrust:grain} is what supplies it.
-
-That split is also a schedule. Roll inertia enters only the three-axis rotational equation
-(\S\ref{sec:systems-flight:m3}), so the hollow-cylinder refinement is needed exactly when that
-model arrives and not before; the pitch-plane model (\S\ref{sec:systems-flight:m2}) needs $I_{yy}$
-alone, for which the solid cylinder suffices. Nothing here is blocked on data the project does not
-have -- unlike the aerodynamic coefficient tables (\S\ref{sec:backlog:aero-tables}), this needs
-only the grain's outer radius, length and density, which a motor's own dimensions give.
+\paragraph{Roll: the hollow cylinder is needed.} The shift term is zero in roll, so the own inertia
+is everything the propellant adds. Between a solid cylinder ($r_i = 0$) and a thin shell
+($r_i \to r_o$) of the same mass it differs by a factor of two. Roll exists only in the 6DOF model, so
+this can wait until then.

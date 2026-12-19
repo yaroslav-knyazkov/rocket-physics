@@ -1,331 +1,342 @@
-\subsection{Overview}
+% The one list of everything still missing (user decision 2026-12-19). Sources: dev/docs/backlog.md,
+% the \restodo, \simtodo and \notsim markers in the report, the comments in the user's own draft
+% (latex-v2), and the 2026-12-19 pass. Update this list when a marker elsewhere is resolved.
+
+\subsection{To-do list}
 \label{sec:backlog:overview}
 
-\restodo{Collect the deferred work: physics derived in this report but not yet simulated, known
-gaps in the models, and candidate directions beyond the current scope -- among them the
-multi-motor thrust generalisation (\S\ref{model:thrust}) and the space-flight disturbances
-reserved below. The backlog of the previous edition of this report is the starting point, and
-needs rewriting rather than copying.}
+Everything the report or the code still needs, in one place. ``Coded'' here means that a run can
+select it. Status of 2026-12-19.
 
-\subsection{Deferred analysis: gravity model selection}
+\subsubsection{In progress on other branches}
+\label{sec:backlog:progress}
+
+Not part of this version of the code.
+%
+\begin{itemize}
+    \item Air density at the rocket's current altitude, not at the launch site
+          (\S\ref{model:atmosphere}).
+    \item Selecting the ISA or a measured profile for a run (\S\ref{model:atmosphere:profiles}).
+    \item Aerodynamics built up from all parts of the rocket: friction, pressure and base drag, normal
+          force, centre of pressure (\S\ref{model:aerodynamics}). The equations must then be added to
+          this report.
+    \item Viscosity and Reynolds number (\S\ref{model:atmosphere:viscosity}).
+    \item Centre of mass over time, $x_m(t)$ (\S\ref{model:mass:cm}).
+\end{itemize}
+
+\subsubsection{Written as code, but no run can use it}
+\label{sec:backlog:unused}
+
+\begin{itemize}
+    \item Thrust corrected for ambient pressure (\S\ref{model:thrust:magnitude}). To fix first: the
+          correction must stop at burnout. It also needs a pressure, so an atmosphere with one.
+    \item Propellant flow from the thrust curve (\S\ref{model:thrust:depletion}).
+    \item Barrowman's method: call it from a run, and add transitions and the fin station
+          (\S\ref{model:aerodynamics:coefficients}).
+    \item Coefficient table over Mach number: needs an atmosphere with a speed of sound. Until then a
+          run must refuse it, not return not-a-number (\S\ref{model:aerodynamics:cfd}).
+    \item Event search: use it for burnout, apogee and impact (\S\ref{sec:numerical:integration}).
+\end{itemize}
+
+\subsubsection{Equations are here, only the code is missing}
+\label{sec:backlog:ready}
+
+\begin{itemize}
+    \item Moment of inertia over time: pitch value, full tensor, grain
+          (\S\ref{model:mass:inertia}, \S\ref{model:thrust:grain}).
+    \item Static margin over time, then the stability analysis: frequency and damping
+          (\S\ref{sec:analysis:stability}).
+    \item Gravity that weakens with height. Then $J_2$, only together with a rotating Earth
+          (\S\ref{model:gravity}).
+    \item Impact on flat ground and stopping the run there (\S\ref{sec:systems-terrain:flat}).
+    \item Simple parachute descent with a given drag coefficient and area
+          (\S\ref{sec:systems-parachute:simplified}).
+    \item Rail reaction and friction (\S\ref{sec:systems-rail:friction}).
+    \item More metrics: Mach number, dynamic pressure, acceleration, landing point
+          (\S\ref{sec:analysis:metrics}).
+\end{itemize}
+
+\subsubsection{Vector equations and what needs them}
+\label{sec:backlog:vector}
+
+\begin{itemize}
+    \item Point mass in vector form, with one shared force sum for all models
+          \eqref{eq:flight:m1-vector}. Check: with no wind it must give the same flight as the scalar
+          form.
+    \item Wind: first constant, then changing with height (\S\ref{model:wind}).
+    \item 3DOF: attitude, lift, moment, pitch damping (\S\ref{sec:systems-flight:m2}).
+    \item 6DOF: quaternion, full inertia, roll (\S\ref{sec:systems-flight:m3}).
+    \item Angles of attack from attitude and wind (\S\ref{model:aerodynamics:angles}).
+    \item Thrust misalignment and thrust noise (\S\ref{model:thrust:direction},
+          \S\ref{model:thrust:noise}).
+    \item Several motors, stages: one thrust, one mass and one nozzle position per motor
+          (\S\ref{sec:systems-flight:thrust}).
+\end{itemize}
+
+\subsubsection{Frames and rotating Earth}
+\label{sec:backlog:frames}
+
+Postponed by the user. Design: \texttt{dev/docs/architecture-eci-frames.md}.
+%
+\begin{itemize}
+    \item The transforms between NED$_0$ and NED$(t)$ (\S\ref{sec:systems-frames:transforms}).
+    \item Gravitation with $J_2$, start speed $\bm{\Omega} \times \bm{r}_0$, air moving with the
+          Earth, and the moving rail. These four must be switched on together. One without the
+          others is wrong.
+    \item Altitude above the ellipsoid.
+    \item In a prototype the rotation moved the landing point of the reference flight by about $10$ m
+          and the apogee by about $2$ m, less than wind or air density do.
+\end{itemize}
+
+\subsubsection{Terrain}
+\label{sec:backlog:terrain}
+
+\begin{itemize}
+    \item Sloped ground, an elevation map, ground on the curved Earth
+          (\S\ref{sec:systems-terrain:later}).
+    \item A source for elevation data.
+    \item Terrain roughness in the wind profile (\S\ref{model:wind}).
+    \item Landing area: where the rocket can come down, for all wind directions and random inputs.
+\end{itemize}
+
+\subsubsection{From 3D to 2D}
+\label{sec:backlog:projection}
+
+\begin{itemize}
+    \item Code the conversion of states and coefficients (\S\ref{sec:analysis:projection}).
+    \item Decide how a 2D controller allows for the drag from the angle of attack
+          (\S\ref{sec:analysis:projection:drag}).
+\end{itemize}
+
+\subsubsection{Needs a decision or data from the user}
+\label{sec:backlog:decisions}
+
+\begin{itemize}
+    \item Wind near the ground: which terrain table, up to which height (\S\ref{model:wind}).
+    \item Measured or forecast wind and atmosphere: which source.
+    \item Aerodynamic tables: which source (\S\ref{sec:backlog:aero-tables}).
+    \item Parachute: drag coefficient, opening, one or two canopies; parachute as a second body
+          (\S\ref{sec:systems-parachute}).
+    \item Monte Carlo: the list of inputs, each with a distribution and a source
+          (\S\ref{sec:analysis:dispersions:inputs}).
+    \item Controller: air brakes for apogee, or steering.
+    \item Sensors: ideal, or with bias, scale error and noise. Actuators: ideal, or with delay and rate
+          limit. The report has only placeholders for both.
+    \item A reference rocket for worked examples (\S\ref{sec:backlog:mass-open}).
+\end{itemize}
+
+\subsubsection{Output}
+\label{sec:backlog:output}
+
+\begin{itemize}
+    \item Readable console output from one place, as a summary and in detail, with the same numbers
+          available to scripts.
+    \item Drag, Mach number and coefficients over time in the result. They are not stored today.
+    \item Runs with many rockets at once, sweeps and optimisation.
+\end{itemize}
+
+\subsubsection{Missing in the report itself}
+\label{sec:backlog:report}
+
+\emph{Sections to write}
+\begin{itemize}
+    \item Introduction (\S\ref{sec:intro:overview}) and the list of assumptions
+          (\S\ref{sec:assumptions:overview}).
+    \item Time integration: the Runge--Kutta scheme, its error and the step size; events
+          (\S\ref{sec:numerical:integration}). Time grids (\S\ref{sec:numerical:sampled}).
+    \item The studies: target apogee, air brake size, choice of motor, dispersion
+          (\S\ref{sec:analysis:studies}).
+    \item Sensors, actuation and control, including control surfaces.
+\end{itemize}
+%
+\emph{Derivations}
+\begin{itemize}
+    \item Leaving the rail: turning about the last button (\S\ref{sec:systems-rail:tipoff}). Load on
+          each button. Is the rail long enough for the static margin and wind of the day?
+    \item Damping and roll coefficients from the shape (\S\ref{model:aerodynamics:damping}).
+    \item Jet damping (\S\ref{sec:systems-flight:application}).
+    \item Centre of mass beside the axis: its effect in 3D (\S\ref{sec:backlog:com-misalignment}).
+    \item Roll resonance in numbers (\S\ref{sec:analysis:roll}).
+    \item Barrowman: transitions, fin station, other nose shapes
+          (\S\ref{model:aerodynamics:coefficients}).
+    \item Opening of the parachute. Structural loads (\S\ref{sec:analysis:metrics}).
+    \item Reaction wheels, from the user's draft.
+\end{itemize}
+%
+\emph{Figures} (the report has none)
+\begin{itemize}
+    \item The frames: Earth, NED$_0$, NED$(t)$, rocket axes.
+    \item Forces, their points of application, and the stations $x_m$, $x_{\text{cp}}$, $x_t$.
+    \item The angles $\vartheta$, $\theta$, $\chi$, $\alpha$; and $\alpha_t$, $\phi$ seen from the nose.
+    \item The rail with reaction and friction. Altitude above sea level and above ground.
+    \item Static margin, inertia and pitch frequency during a burn.
+\end{itemize}
+%
+\emph{Sources}
+\begin{itemize}
+    \item Sutton and Biblarz, \emph{Rocket Propulsion Elements}: edition and chapter for impulse and
+          grain names. Named from memory, to be checked (\S\ref{model:thrust:grain}).
+    \item Still without a source: the angle limit of the linear model, the minimum static margin,
+          rail friction, parachute drag, the spread of every dispersion input.
+    \item Davenport (1960) is quoted from a secondary source. The logarithmic wind profile needs one.
+    \item The base temperatures and pressures of the ISA layers come from secondary sources
+          (\S\ref{sec:appendix:constants:atmosphere}).
+    \item A bibliography. Sources are written out in the text now.
+\end{itemize}
+%
+\emph{Clean-up}
+\begin{itemize}
+    \item One notation in the report and in the user's draft.
+    \item Derivations in the vehicle sections to be read once more by the user. Text that came with
+          this pass is not reviewed yet.
+\end{itemize}
+
+\subsubsection{Not planned}
+\label{sec:backlog:not-planned}
+
+\begin{itemize}
+    \item Gridded gravity field (\S\ref{model:gravity:numerical}).
+    \item Liquid and hybrid motors (\S\ref{sec:backlog:liquid-tankage}).
+    \item Space flight (\S\ref{sec:backlog:space-flight}). Only names are reserved.
+\end{itemize}
+
+\subsection{Deferred analysis: which gravity model is enough}
 \label{sec:backlog:gravity-selection}
 
-Why the gravity models of \S\ref{model:gravity} stop where they do. The first four paragraphs are
-bands: each is the range over which one entry is indistinguishable from the next one up, which is
-the only honest reason to use the simpler of the two. Two of the four turn out not to be altitude
-bands at all. The analysis sits here rather than with the models because it justifies a choice
-already made and is needed to evaluate none of them.
+How large the error of each simpler model of \S\ref{model:gravity} is.
 
-\emph{Constant versus radial magnitude.} Expanding the inverse-square law about the surface,
+\paragraph{Constant or inverse square.} For small $h / R_E$,
 %
-\begin{equation*}
+\begin{equation}
     \frac{g(R_E + h)}{g(R_E)} = \left( 1 + \frac{h}{R_E} \right)^{\!-2}
-        = 1 - \frac{2h}{R_E} + O\!\left( \frac{h^2}{R_E^2} \right) ,
-\end{equation*}
+        \approx 1 - \frac{2h}{R_E} .
+\end{equation}
 %
-so the constant model's fractional error grows linearly in altitude at $2/R_E \approx 3.1 \times
-10^{-4}$ per kilometre: $0.031\%$ at 1 km, $0.31\%$ at 10 km, $0.93\%$ at 30 km and $3.1\%$ at 100
-km. The dropped quadratic term is worth under $3\%$ of the deviation itself even at 100 km, so the
-linear estimate is the one to reason with, and inverting it gives the band directly -- constant
-magnitude stays within $0.01\%$ of inverse-square below $0.32$ km, within $0.1\%$ below $3.2$ km
-and within $1\%$ below $32$ km. This is the one genuine altitude band of the four, and it is also
-the reason the radial model is the recommended default: the error it removes is the largest of the
-corrections on either list, and it costs one division to remove.
+The error grows by $0.031\%$ per km: $0.31\%$ at $10$ km and $3.1\%$ at $100$ km. It stays below
+$0.1\%$ up to $3.2$ km and below $1\%$ up to $32$ km.
 
-\emph{Radial versus $J_2$ magnitude.} The oblateness term's relative size is set by $J_2
-(R_E/r)^2$, and the radial component picks up a further factor of three and the latitude
-polynomial, so it runs from $-1.6 \times 10^{-3}$ over the equator to $+3.2 \times
-10^{-3}$ over the poles, with a transverse component reaching $1.6 \times 10^{-3}$ near
-$45^\circ$. The altitude behaviour is the opposite of the previous case: $(R_E/r)^2$ falls by only
-$3.1\%$ between the surface and 100 km, so this is a \emph{floor} of a few parts in $10^3$ present
-at every sub-orbital altitude, not a deviation that shrinks as the rocket descends. There is no
-band over which the radial model converges on the $J_2$ one, which makes the choice a tolerance
-question rather than an altitude question: below roughly $0.2\%$ of $g$, $J_2$ is needed
-everywhere in the regime; above it, nowhere in it.
+\paragraph{Inverse square or $J_2$.} At a fixed distance from Earth's centre the $J_2$ term makes
+gravitation $0.16\%$ stronger over the equator and $0.32\%$ weaker over the poles, and near $45^\circ$
+it adds a sideways part of $0.16\%$. This hardly changes with altitude in our range. Most of it
+is a fixed offset at the launch site, which a measured local $g$ removes.
 
-Two things put a sounding rocket on the "nowhere" side. The term's leading part is a static offset
-at the launch latitude, indistinguishable from having chosen a better local $g$ than $g_0$; what a
-short flight actually sees is only the \emph{variation} of that offset along a trajectory spanning
-a fraction of a degree of latitude and a thousandth of a radius. And over long propagation the
-same term stops averaging out and accumulates secularly -- nodal regression and apsidal precession
-of several degrees per day in low orbit -- which is why $J_2$ is mandatory for orbital work while
-remaining marginal for a flight measured in minutes.
+\paragraph{Check of the $J_2$ equation.} The vector equation of \S\ref{model:gravity} gives
+$9.814$ m/s$^2$ on the equator and $9.832$ m/s$^2$ at the pole, which is $21$ km closer to the centre.
+Minus the acceleration $\Omega^2 R_E = 0.0339$ m/s$^2$ of the turning ground, the equator has $9.780$
+m/s$^2$. These are the standard WGS84 surface values. Of the $0.53\%$ difference between pole and
+equator, $0.18\%$ comes from the shape and $0.35\%$ from the rotation.
 
-\emph{Flat versus radial direction.} The angle between the launch-site vertical and the geocentric
-radial at the vehicle is $\arctan\!\big(x/(R_E+h)\big) \approx x/R_E$ in downrange distance $x$:
-$0.54'$ at 1 km downrange, $5.4'$ at 10 km, $0.45^\circ$ at 50 km and $0.90^\circ$ at 100 km. So
-the flat-Earth direction is bounded by a \emph{downrange} band, not an altitude one -- a vertical
-sounding flight can reach any apogee the airframe allows without the fixed direction ever becoming
-the limiting error, and it is range, not height, that retires the model.
+\paragraph{Flat or radial direction.} The vertical turns by $x / R_E$ over the distance $x$: $0.09^\circ$
+at $10$ km and $0.9^\circ$ at $100$ km. Distance limits the flat Earth, not altitude.
 
-\emph{Radial versus ellipsoidal direction.} This band is a constant: the geodetic vertical and the
-geocentric radial differ by at most $0.19^\circ$, at mid-latitudes, independent of altitude and of
-range (derived below). Set against the previous paragraph, the two
-direction errors are equal at about $21$ km downrange. Below that the flat-Earth direction is the
-\emph{more} accurate of the two, because the launch-site vertical is the geodetic vertical and so
-starts with no bias at all, while the geocentric radial carries the full $0.19^\circ$ from the
-first second of flight. The ellipsoidal entry is therefore not a refinement of the flat-Earth
-direction; it is a repair to the radial one, and only reachable by adopting that first.
-
-\emph{The geodetic--geocentric angle.} The difference $\Delta\varphi = \varphi_{\text{gd}} -
-\varphi$ follows from the latitude relation of \S\ref{model:gravity:direction} as
+\paragraph{Radial direction or plumb line.} These two differ by
 %
-\begin{equation*}
-    \tan \Delta\varphi
+\begin{equation}
+    \tan (\varphi_{\text{gd}} - \varphi)
         = \frac{e^2 \tan\varphi_{\text{gd}}}{1 + (1 - e^2)\tan^2\varphi_{\text{gd}}} ,
-\end{equation*}
+\end{equation}
 %
-which vanishes at the equator and the poles and is stationary where $\tan\varphi_{\text{gd}} =
-(1-e^2)^{-1/2}$, that is at $\varphi_{\text{gd}} = 45.096^\circ$, giving
-%
-\begin{equation*}
-    \Delta\varphi_{\max} = \arctan \frac{e^2}{2\sqrt{1 - e^2}}
-        = 0.19242^\circ = 11.55' .
-\end{equation*}
-%
-It is above $10'$ across the whole mid-latitude span from $30^\circ$ to $60^\circ$ and falls to
-about $5.8'$ by $15^\circ$ or $75^\circ$. A gravity vector mis-pointed by $\Delta\varphi$ puts
-$g_0 \sin \Delta\varphi = 0.0329$ m/s$^2$ across the local vertical, $3.4 \times 10^{-3}$ of $g$ --
-an order larger than the whole $J_2$ magnitude correction, which is the asymmetry worth noticing:
-on an oblate Earth the cheaper error is in the direction, not the magnitude.
+which is largest near $45^\circ$, with $0.192^\circ$. That is a sideways pull of $0.033$ m/s$^2$ if the
+wrong one is used. About half comes from $J_2$ and half from the rotation. A flat Earth does not have
+this error, because its vertical is the plumb line from the start. Compared with a radial
+direction, the flat one is better up to about $21$ km from the pad.
 
-\emph{Verifying the $J_2$ sign convention.} The sign of the expansion in
-\S\ref{model:gravity} is worth confirming rather than trusting, because the familiar surface
-result appears to contradict it. Taking $\bm{g} = -\nabla U$ gives the radial component
-%
-\begin{equation*}
-    g_r = -\frac{\mu_E}{r^2}
-        \left[ 1 - 3 J_2 \left( \frac{R_E}{r} \right)^{\!2}
-        \frac{3\sin^2\varphi - 1}{2} \right] ,
-\end{equation*}
-%
-which at \emph{fixed} $r$ is weaker over the poles by $3J_2$ and stronger over the equator by
-$\tfrac32 J_2$ -- correct for a body whose excess mass sits in an equatorial bulge, and the
-reverse of what is measured at the surface. The surface result then falls out of the geometry
-rather than the potential: evaluated at the polar semi-minor axis, $6356752.3$ m, this
-gives $9.832$ m/s$^2$, and at the equatorial $R_E$ it gives $9.814$ m/s$^2$, the smaller polar
-radius more than repaying the weaker polar field. Subtracting the equatorial centrifugal term of
-$0.0339$ m/s$^2$ leaves $9.780$ m/s$^2$, and $9.832$ against $9.780$ are the standard WGS84
-theoretical values -- which is the check that the convention has been transcribed correctly. It
-also apportions the $0.53\%$ pole-to-equator spread in measured surface gravity: oblateness
-accounts for $0.18\%$ of it and Earth rotation for the remaining $0.35\%$, so a non-rotating model
-that adds $J_2$ reproduces only the smaller share.
+\paragraph{Gridded field.} What remains beyond $J_2$ is less than about $10^{-4}$ of $g$. The errors
+of drag and thrust are around one percent or more. \restodo{a source for the size of local gravity
+anomalies.}
 
-\emph{Numerical field versus $J_2$.} Why \S\ref{model:gravity:numerical} declines a tabulated
-field such as EGM2008 or EGM96 rather than adopting it: beyond the $J_2$ truncation, such a field
-refines $g$ by only a few parts in $10^6$, two orders below the percent-level accuracy of this
-report's aerodynamic, propulsive and atmospheric terms. The refinement is real but swamped by
-every other error source at this report's scope, which is what makes the decision a scope
-question rather than an accuracy one.
-
-\subsection{Deferred analysis: atmosphere model selection}
+\subsection{Deferred analysis: which atmosphere is enough}
 \label{sec:backlog:atmosphere-selection}
 
-Why the atmosphere data-source models of \S\ref{model:atmosphere} stop where they do, mirroring
-\S\ref{sec:backlog:gravity-selection} above: the analysis sits here rather than with the models
-because it would justify a choice already made and is needed to evaluate none of them.
+From the ISA equations (\S\ref{model:atmosphere:profiles}) density falls near the ground as
+%
+\begin{equation}
+    \frac{1}{\rho} \frac{\mathrm{d}\rho}{\mathrm{d}h}
+      = -\,\frac{1}{T_{\text{a}}} \left( \frac{g_0}{R} + L \right)
+      \approx -\,9.6 \times 10^{-5}\ \text{m}^{-1} .
+\end{equation}
+%
+That is $1\%$ for every $100$ m. At $1$ km density is $9\%$ lower, at $3$ km $26\%$ and at $10$ km
+$66\%$. Constant density is therefore only good for flights of a few hundred metres, or for tests with a
+closed-form solution.
 
-\restodo{For each data-source entry of \S\ref{model:atmosphere} (constant, ISA, experimental,
-projected), state the altitude band over which it is indistinguishable from the next one up,
-since that crossover is the whole justification for using a simpler profile. The constant model
-is the one that keeps the vacuum-ballistic closed form available as a check on the point-mass
-equations (\S\ref{sec:systems-flight:m1}).}
+\restodo{the same for ISA against a measured profile: compare one summer and one winter balloon with
+the ISA.}
 
-\subsection{Deferred: aerodynamic coefficient tables}
+\subsection{Deferred: aerodynamic tables}
 \label{sec:backlog:aero-tables}
 
-The tabulated tier of \S\ref{model:aerodynamics:cfd} is written there as a tier and not
-as a model, because everything that would make it one is a decision about data this report does
-not have yet. Unlike the two lower tiers, nothing here is settled by reading a source: a citation
-can say what interpolation schemes exist, not which one this vehicle's coefficients should be read
-with. Four things are owed, and the first decides the other three rather than being independent of
-them:
-
+Four decisions for \S\ref{model:aerodynamics:cfd}. The first one decides most of the others.
+%
 \begin{enumerate}
-    \item[(a)] \emph{A source.} Wind-tunnel measurements, a computational run, or a
-        semi-empirical code -- each delivers a different set of coefficients, over a different
-        range of Mach number and incidence, with a different declared reference area, reference
-        diameter and moment reference station. The last of those is the one most easily got wrong:
-        a table of moment coefficients is meaningless without the station they were taken about,
-        and that station is not in general the centre of pressure.
-    \item[(b)] \emph{A dimensionality per coefficient, not per table.} $C(\mathit{Ma})$ alone
-        already buys the transonic drag rise, which is the largest effect no lower tier has;
-        $C(\mathit{Ma}, \alpha_z)$ adds pitch-plane incidence; the full
-        $C(\mathit{Ma}, \alpha_y, \alpha_z)$ is worth its size only once out-of-plane behaviour is
-        being asked about. There is no reason for the axial and the transverse coefficients to
-        make the same choice.
-    \item[(c)] \emph{An interpolation scheme.} Linear interpolation is continuous but not
-        differentiable at the nodes, which an implicit integrator's Jacobian notices; a spline is
-        smooth but can overshoot a monotone column and invent a local extremum the data does not
-        have. The choice interacts with the grid spacing, so it is made against a real table and
-        not in advance of one.
-    \item[(d)] \emph{A behaviour outside the table's support.} Clamping and extrapolation differ
-        in whether they can produce a divergent moment, which matters more than their accuracy: a
-        clamped coefficient is wrong by a bounded amount, while an extrapolated one can be wrong
-        without bound and can cross zero, turning a restoring moment into a divergent one at
-        exactly the conditions -- very high incidence, very low speed -- where a run is already in
-        trouble.
+    \item \emph{Source.} Wind tunnel, CFD or another program. Each comes with its own reference area,
+          length and moment point. The moment point is easy to get wrong: it is usually not the
+          centre of pressure.
+    \item \emph{Variables, for each coefficient.} Mach number alone gives the drag rise near the speed
+          of sound. The angle of attack is needed for lift. Two angles are needed only when
+          \S\ref{sec:analysis:projection:coefficients} no longer holds.
+    \item \emph{Interpolation.} Linear has kinks at the table points. A spline is smooth but can
+          overshoot between them.
+    \item \emph{Outside the table.} Keeping the last value gives a limited error. Extrapolating can
+          change the sign of a moment and make a stable rocket unstable.
 \end{enumerate}
+%
+A table can also contain $x_{\text{cp}}$ over Mach number. It moves near the speed of sound, which a
+fixed $x_{\text{cp}}$ and the subsonic Barrowman method cannot show.
 
-The centre of pressure rides on the same decisions. Under this tier $x_{\text{cp}}$ can itself be
-carried as a function of Mach number and incidence rather than the single fixed station tiers 1
-and 2 treat it as, which puts a second source of variation into the static margin alongside
-$x_{\text{cm}}(t)$ -- the transonic forward shift of the centre of pressure being the case that
-matters, and precisely the one Barrowman's subsonic method cannot produce at all. It is the same
-item under another name: the same source supplies it, and (b), (c) and (d) apply to it unchanged.
-
-\subsection{Deferred analysis: static stability}
-\label{sec:backlog:static-stability}
-
-A combined static-stability analysis now exists at \S\ref{sec:analysis:stability}, tying together
-the three pieces that used to sit unconnected in three files: the static-margin history
-(\S\ref{sec:analysis:metrics:static-margin}), the pitch natural frequency and its sensitivity to
-$I_{yy}$ (\S\ref{sec:analysis:inertia:omega-n}), and the damping coefficients that decide whether
-the resulting oscillation decays (\S\ref{model:aerodynamics:damping}). What that synthesis gives is
-qualitative: the sign condition on $\mathit{SM}$ that decides whether $\omega_n$ is a real
-frequency at all, the separate sign condition on $C_{m_q}$ that decides whether the oscillation it
-describes decays, and the direction every input moves through a burn. What is still owed is the
-single further step of combining them quantitatively for a real vehicle -- whether $\mathit{SM}$
-actually crosses zero before burnout, and what numeric $\omega_n$ and decay rate that vehicle would
-show -- which needs the reference-vehicle configuration \S\ref{sec:backlog:mass-open} already
-defers, and nothing further to derive.
-
-\subsection{Deferred: misalignment analysis}
-\label{sec:backlog:misalignment-analysis}
-
-Beyond the thrust-misalignment moment of \S\ref{sec:analysis:dispersions} and its still-open
-question of a credible tolerance magnitude, no quantitative treatment exists of what that moment
-costs in flight: a trim angle under a given wind, or the control authority a gimbal needs to null
-it. Both need the six-degree-of-freedom model and a control law, neither of which this report has
-yet (\S\ref{sec:systems-flight:m3}).
-
-\subsection{Deferred: radial centre-of-mass misalignment and static stability}
+\subsection{Deferred: centre of mass beside the axis}
 \label{sec:backlog:com-misalignment}
 
-\restodo{Stub, not an analysis: the centre of mass $\bm{r}_m(t)$ (\S\ref{model:mass:cm}) is
-defined with radial components $y_m, z_m$ alongside the axial station $x_m(t)$, carrying the
-possibility of a built vehicle's true centre of mass sitting off the body axis. What that offset
-does to the static margin and to the stability direction -- a once-off-axis $\bm{r}_m$ changes
-which plane a restoring moment acts in, and by how much -- is not yet worked out. It belongs with
-the static-margin and stability discussion once that section is ready to take it on
-(\S\ref{sec:analysis:stability}, \S\ref{sec:analysis:metrics:static-margin}), not here.}
+The thrust moment from $z_m$ is in \S\ref{sec:analysis:misalignment}.
+\restodo{the rest of it: the effect of $y_m$ and $z_m$ together with roll, and whether they change the
+static margin.}
 
-\subsection{Deferred: the two open items in the mass model}
+\subsection{Deferred: open points of the mass model}
 \label{sec:backlog:mass-open}
 
-The mass model (\S\ref{model:mass}) is derived in full, and three things it cannot settle by
-derivation are held here -- the second of them about the motor subsections it reads its
-propellant histories from, the third an idealisation inside the model itself. None blocks the
-model; each blocks one sentence of it.
+\paragraph{A reference rocket.} Whether the static margin of a real rocket grows or shrinks, and by how
+much, needs three numbers: $m_{\text{prop},0}/m_0$, $x_{\text{prop}} - x_s$ and $d_{\text{ref}}$. The
+project has only a made-up test rocket. The user has to choose a real one.
 
-\emph{A reference vehicle.} The direction the centre of mass travels over a burn is decided by one
-sign, that of $x_p - x_{\text{cm}}$, and which way a particular vehicle falls is a fact about the
-vehicle rather than about the physics. The project has no reference-vehicle configuration to read
-that from: the only configuration in it is a generic fixture, declared by its own authors not to
-model anything real, and a worked $\zeta (x_p - x_s) / d_{\text{ref}}$ computed from an invented
-vehicle would be read as a result about a real one. So the question is held rather than answered,
-and it is held as a decision and not as research -- no source can supply it. Once a reference
-vehicle exists, three numbers settle every quantitative statement the mass model defers: the
-propellant mass fraction $\zeta$, the inert-to-propellant station separation $x_p - x_s$, and the
-reference diameter. All three are known before any trajectory is computed.
+\paragraph{Parts that shift inside the rocket.} Avionics and recovery gear can move a little under
+acceleration. This is neglected. Propellant changes the centre of mass much more, and there is no
+source for the size of the shift.
 
-\emph{Citations to verify against the primary sources.} Two references are named in
-\S\ref{model:thrust:depletion} and \S\ref{model:thrust:grain} -- the two subsections the mass model
-reads its propellant histories from -- from standing knowledge rather than from the documents
-themselves, because the sources were not reachable when they were written, and both need checking
-before the report is circulated. Sutton and Biblarz, \emph{Rocket Propulsion Elements}, is cited for
-the definitions of total and specific impulse and for the core-burner / end-burner / whole-surface
-grain terminology; the authors and title are certain, the edition and the chapter are not, and the
-citation currently pins neither. Separately, Niskanen's \emph{OpenRocket Technical Documentation}
--- already cited in \S\ref{model:aerodynamics:coefficients} for Barrowman's method -- is the
-obvious place to check the solid-cylinder-versus-hollow-cylinder question against an independent
-implementation, and is deliberately \emph{not} cited for it in
-\S\ref{sec:analysis:inertia:grain}: the conclusion there rests on the magnitude comparison derived
-in place, which stands on its own, and no claim is made about what any other simulator does.
-Confirming or contradicting it from that document is worth doing and is not load-bearing.
-
-\emph{Inner-component shift.} The centre-of-mass history (\S\ref{model:mass:cm}) treats every
-part of the vehicle other than the propellant as fixed relative to the airframe. In reality,
-avionics bays, recovery hardware and anything else not bonded to the structure can shift slightly
-under acceleration and vibration over a flight, moving the true centre of mass by an amount this
-report does not model. Not pursued: the propellant's own depletion already dominates the
-centre-of-mass history by a wide margin, and no source gives a credible magnitude for the
-non-propellant shift to compare it against.
-
-\subsection{Reserved: liquid and hybrid propellant tankage}
+\subsection{Reserved: liquid and hybrid motors}
 \label{sec:backlog:liquid-tankage}
 
-The two depletion models (\S\ref{model:thrust:depletion}) hold for any chemical rocket, because
-$\dot{m} = T/(g_0 I_{\text{sp}})$ is a rearrangement of the definition of specific impulse and
-carries no assumption about the propellant's phase; a constant flow rate is likewise only an
-assumption about the rate's shape, and one that a pressure-fed liquid at a fixed operating point
-satisfies more nearly than a solid grain does. Holding $I_{\text{sp}}$ at its burn average is also
-the milder approximation for a liquid, whose chamber pressure is held where a solid's rises and
-falls with the burning area. Everything downstream of the mass history does not. The report represents the propellant as one rigid body of mass $m_{\text{prop}}(t)$ at a
-station $x_p$ that moves only as a grain burns back (\S\ref{model:mass:cm}), with an inertia taken
-from a burning cylinder (\S\ref{model:thrust:grain}) -- a solid-motor idealisation throughout.
+The flow equations of \S\ref{model:thrust:depletion} hold for any rocket. The rest of the mass model
+is for solid motors.
 
-\restodo{Liquid and hybrid vehicles need a different treatment of the same three histories, and it
-is reserved rather than approximated here because the difference is structural and not a matter of
-coefficients: propellant in two tanks rather than one grain, so $m_{\text{prop}}(t)$ splits into
-fuel and oxidiser histories with their own stations and their own mixture ratio; a continuously
-travelling $x_p$ as each tank drains, which is the case the monotonicity argument of
-\S\ref{model:mass:cm} explicitly excludes; and a free liquid surface, for which propellant slosh is
-a dynamic degree of freedom with its own frequency rather than an inertia term -- the rigid
-``frozen propellant'' inertia being a first-order stand-in whose validity would itself have to be
-stated. None of it is needed while the report covers solid motors, and none of it should be
-inferred from the solid-motor expressions by analogy.}
+\restodo{for liquids: two tanks with their own mass and station, stations that move all the time as the
+tanks drain, and sloshing, which is a motion of its own and not just an inertia term.}
 
-\subsection{Reserved: space-flight dynamics}
+\subsection{Reserved: space flight}
 \label{sec:backlog:space-flight}
 
-\notsim{not coded and not derived: a reserved name, whose scope has not been set.}
+\notsim{not coded and not derived}
 
-\restodo{The motion of the vehicle once it is outside the atmosphere, which none of the three
-atmospheric models of \S\ref{sec:systems-flight} covers. Those three assume an air-filled medium
-and a launch-site-fixed frame, so this is a separate equation of motion rather than a refinement of
-theirs -- orbital elements and a conic reference solution in place of a gravity turn, an inertial
-frame in place of the local one, and a time base in which the rotation of the Earth is no longer a
-detail. Set the scope before deriving anything: a ballistic exoatmospheric coast arc is a small
-extension of the point-mass equations (\S\ref{sec:systems-flight:m1}), while orbit insertion and
-orbital perturbation analysis are a model family in their own right. Whichever is chosen, the
-right-hand side needs the disturbance forces and torques reserved in
-\S\ref{sec:backlog:reserved} below, the gravity-gradient force and torque among them -- those
-reservations are the inventory this entry would have to derive, and are not re-listed here.}
+Outside the atmosphere the frames of \S\ref{sec:systems-frames} and gravitation with $J_2$ still hold.
+A short coast outside the air needs nothing else. Orbits are a separate model family.
+\restodo{decide which of the two is wanted.}
 
-\subsection{Reserved names: space-flight disturbances}
+\subsection{Reserved names: forces in space}
 \label{sec:backlog:reserved}
 
-The following act on a vehicle outside the atmosphere and have no model family in this report.
-None of them appears in any equation; the names are reserved so the symbols stay unambiguous if a
-future orbital model needs them.
+These appear in no equation of this report. The names are kept free for later.
 
 \begin{description}
     \item[$\bm{F}_{\text{srp}}$ -- solar radiation pressure.]
-        \restodo{Reserve the solar radiation pressure force: momentum transfer from incident
-        sunlight, scaling as the illuminated area times the solar flux over $c$, with a
-        reflectivity coefficient and an eclipse/shadow function. Needs a source for the solar
-        constant and a decision on the surface model (cannonball vs faceted) before it can be
-        written down.}
-    \item[$\bm{M}_{\text{mag}}$ -- magnetic torque from the residual dipole.]
-        \restodo{Reserve the magnetic disturbance as a \emph{torque} on a residual magnetic
-        dipole, $\bm{M}_{\text{mag}} = \bm{m}_{\text{res}} \times \bm{B}$, not as a Lorentz force
-        on a charged body: for an uncharged metal airframe the net-charge Lorentz force is
-        negligible outside electrodynamic tethers and strongly charging plasma environments,
-        whereas the residual-dipole torque is the routinely dominant magnetic disturbance in
-        attitude control. Needs a geomagnetic field model (IGRF or a dipole approximation) and a
-        residual-dipole estimate for the vehicle.}
+        The push of sunlight: proportional to the lit area and the solar flux divided by the speed of
+        light. \restodo{source for the solar flux, and a surface model.}
+    \item[$\bm{M}_{\text{mag}}$ -- magnetic torque.]
+        $\bm{M}_{\text{mag}} = \bm{m}_{\text{res}} \times \bm{B}$, from the small leftover magnetism of
+        the vehicle in Earth's field. \restodo{a field model and a value for
+        $\bm{m}_{\text{res}}$.}
     \item[$\bm{F}_{\text{gg}}$, $\bm{M}_{\text{gg}}$ -- gravity gradient.]
-        \restodo{Reserve the gravity-gradient force and torque: the effect of $\bm{g}$
-        (\S\ref{model:gravity}) varying across the vehicle's own length instead of being uniform
-        over it. An effect of $\bm{g}$ rather than a separate mechanism, but out of scope with the
-        gravity models all the same, and the torque form $\bm{M}_{\text{gg}} = 3\mu_E
-        r^{-3}\,(\hat{\bm{r}} \times \bm{I}\hat{\bm{r}})$ needs the full inertia tensor, so it is
-        M3-shaped at the earliest (\S\ref{sec:systems-flight:m3}) and meaningless for a point
-        mass.}
+        Gravity differs slightly between the two ends of the vehicle:
+        $\bm{M}_{\text{gg}} = 3\mu_E r^{-3}\,(\hat{\bm{r}} \times \bm{I}\hat{\bm{r}})$, with
+        $\hat{\bm{r}}$ the direction from Earth's centre. Needs the 6DOF model.
+    \item[$\bm{F}_{\text{3body}}$ -- pull of the Sun and the Moon.]
+        Matters above low orbits. \ai{A proposal, not yet confirmed by the user.}
 \end{description}
-
-\ai{One further name is worth reserving here, as a proposal rather than part of the intended
-scope: the third-body perturbation $\bm{F}_{\text{3body}}$ -- the Sun's and Moon's differential
-pull, conventionally the next term after Earth oblateness for anything above low orbit. Needs
-confirming before anything is derived under it.}
