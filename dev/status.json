@@ -52,6 +52,20 @@
   ],
   "decisions": [
     {
+      "date": "2026-12-19",
+      "topic": "Reference frames: integrate in ECI, report in launch-site NED; flat Earth as the simple case",
+      "choice": "User's direction: integrate against a fixed frame (ECI) and derive relative quantities instead of adding Coriolis/centrifugal terms. Two launch-site frames: NED0 (site at ignition, frozen in ECI) and NED(t) (site now, rotating with Earth; rail, altitude, downrange, landing point). Flat Earth = same code with no rotation and constant gravity, must reproduce current results. Design must cover: initial velocity Omega x r0, air-relative velocity (co-rotating atmosphere) for drag and pointing, pure gravitation (not 9.80665, which already includes the centrifugal part), rail moving in ECI, state position/velocity/mass instead of V/theta/psi. APPROVED: architect writes the design AFTER the rail-phase fix (wt/rail-phase) is done. NOT approved yet: the design itself and any code change.",
+      "author": "user",
+      "user_approved": true
+    },
+    {
+      "date": "2026-12-19",
+      "topic": "Launch bug: rail phase for the point-mass model (wt/rail-phase), ahead of RP-028",
+      "choice": "FX27 example (cles-fx27/simulation-3) exposed a spurious flight-path-angle jump 84.0 -> 87.87 deg in the first RK4 step: V goes slightly negative at zero initial thrust and dtheta/dt divides by V. Fix: the simplified rail phase already specified in dev/docs/latex/systems/rail.tex plus a hold-down. Developer in progress, then QA; landing needs the user's yes.",
+      "author": "user",
+      "user_approved": true
+    },
+    {
       "date": "2026-12-09",
       "topic": "Full latex-vs-code model coverage audit (gravity/mass/thrust/aerodynamics/atmosphere/wind/sensors/actuation)",
       "choice": "User asked for a full audit after stage 3 landed. Report: dev/docs/model-coverage-audit.md (committed 1acf13d, wt/model-audit, docs-only tree, not landed -- kept as a standalone reference, no code/latex changed by this ticket). Per-family coded counts: gravity 2/6, mass 2/3 (0 registered -- mass has no ModelSelection field), thrust 5/9 (1 registered), aerodynamics 5/7 (2 registered, barrowman.py deliberately unregistered as a pure helper), atmosphere 5/7 (1 registered -- ISA/Wyoming coded+tested but deliberately unregistered, blocked on rhs_point.py's drag callable taking no altitude arg). Wind: fully settled, no loose end (wind.tex/atmosphere.tex/model-inventory.tex agree). Found: stale \\notsim markers in aerodynamics.tex (:4/117/144/167) and atmosphere.tex (:110/162/168) claiming 'not coded' for things now coded+wired; mass.tex's centre-of-mass subsection has NO marker at all despite being uncoded (the one unmarked gap).",
