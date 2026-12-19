@@ -18,6 +18,7 @@ are listed as derived rather than as either.
     $J_2$   & $1.08263 \times 10^{-3}$     & --        & Measured; EGM96, adopted by WGS84 \\
     $f$     & $1/298.257223563$            & --        & Defined; WGS84 flattening \\
     $e^2$   & $6.694380 \times 10^{-3}$    & --        & Derived; $e^2 = f(2-f)$ \\
+    $\Omega$ & $7.292115 \times 10^{-5}$   & rad/s     & Defined; WGS84 rotation rate \\
 \end{tabular}
 \end{center}
 
@@ -51,10 +52,11 @@ Standard gravity is the one entry whose status is worth stating in prose, becaus
 mistaken for a measurement. $g_0 = 9.80665$ m/s$^2$ is \emph{defined}, exactly, by the 3rd General
 Conference on Weights and Measures (1901) and restated in ISO 80000-3; it is a conventional
 reference value for the acceleration at the Earth's surface, not the local acceleration at any
-particular place. No point on the ellipsoid has exactly this acceleration, and the spread across
-latitudes is about $0.53\%$ -- from roughly $9.780$ m/s$^2$ at the equator to $9.832$ m/s$^2$ at
-the poles. Reproducing that variation is what the latitude-dependent gravity model
-(\S\ref{model:gravity}) is for; $g_0$ is for unit conversions, for the constant-magnitude model,
+particular place. The measured value at sea level is close to it near $45^\circ$ latitude, and the
+spread across latitudes is about $0.53\%$ -- from roughly $9.780$ m/s$^2$ at the equator to $9.832$ m/s$^2$ at
+the poles. Like every measured value it contains the effect of Earth's rotation
+(\S\ref{sec:systems-frames:gravity}). To get the variation with latitude, use $J_2$ gravitation
+together with the rotation; $g_0$ is for unit conversions, for the constant-magnitude model,
 and for the closed-form checks that need gravity to be a constant.
 
 \subsubsection{Atmosphere (ISO 2533:1975 / USSA-1976)}

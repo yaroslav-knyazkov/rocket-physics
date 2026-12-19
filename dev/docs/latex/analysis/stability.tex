@@ -1,0 +1,135 @@
+% No \section{} here: main.tex owns \section{Analysis}.
+% Static margin moved here from models/aerodynamics.tex and analysis/metrics.tex (2026-12-19).
+
+\subsection{Static stability}
+\label{sec:analysis:stability}
+
+\notsim{the stability analysis (frequency and damping) is not coded: it needs $x_m(t)$, $I_{yy}(t)$
+and the slope $C_{Z_\alpha}$ in one place. The static margin itself is coded on another branch
+(\S\ref{sec:backlog:progress}).}
+
+A rocket is statically stable if the air turns the nose back into the flow after a disturbance. The
+moment equation answers this without a simulation.
+
+\subsubsection{Static margin}
+\label{sec:analysis:metrics:static-margin}
+
+\begin{equation}
+    \label{eq:aero:static-margin}
+    \mathit{SM}(t) = \frac{x_{\text{cp}} - x_m(t)}{d_{\text{ref}}} .
+\end{equation}
+%
+\notsim{coded on the stage 4 branch (a metric over arrays of $x_{\text{cp}}$ and $x_m$). It is not
+yet used by a run.}
+
+The distance from the centre of mass back to the centre of pressure, in body diameters. It comes
+from the definition of the centre of pressure
+(\S\ref{model:aerodynamics:coefficients}). Divide the
+arm term of \S\ref{sec:systems-flight:moments} by $\bar{q} S_{\text{ref}} d_{\text{ref}}$ to get the
+moment coefficients
+%
+\begin{equation}
+    C_m = -\,\mathit{SM}\, C_Z = -\,\mathit{SM}\, C_{Z_\alpha}\, \alpha_z ,
+    \qquad
+    C_{\text{yaw}} = +\,\mathit{SM}\, C_Y = +\,\mathit{SM}\, C_{Z_\alpha}\, \alpha_y .
+\end{equation}
+%
+Take $\mathit{SM} > 0$.
+%
+\begin{itemize}
+    \item Nose above the flow, $\alpha_z > 0$: $C_m < 0$, the nose goes down, back to the flow.
+    \item Nose to port of the flow, $\alpha_y > 0$: $C_{\text{yaw}} > 0$, the nose goes to starboard, back to the
+          flow.
+\end{itemize}
+%
+So $\mathit{SM} > 0$ is stable in both planes, and $\mathit{SM} < 0$ is unstable in both. The signs
+of $C_m$ and $C_{\text{yaw}}$ differ only because of the direction of the axes.
+
+\subsubsection{Change during the burn}
+\label{sec:analysis:stability:burn}
+
+With a fixed $x_{\text{cp}}$ only the centre of mass changes the margin. For propellant at a fixed
+station, \S\ref{model:mass:cm} gives over the whole burn
+%
+\begin{equation}
+    x_m(0) - x_m(t_b) = \frac{m_{\text{prop},0}}{m_0} \left( x_{\text{prop}} - x_s \right) ,
+    \qquad
+    \Delta \mathit{SM} = \frac{m_{\text{prop},0}}{m_0}\,
+                         \frac{x_{\text{prop}} - x_s}{d_{\text{ref}}} .
+\end{equation}
+%
+$x_m$ always lies between $x_s$ and $x_{\text{prop}}$ and moves towards $x_s$ the whole time.
+%
+\begin{itemize}
+    \item Motor at the back, $x_{\text{prop}} > x_s$: the centre of mass moves forward and the margin
+          grows. The smallest margin is at ignition.
+    \item Propellant in front, $x_{\text{prop}} < x_s$: the margin shrinks. A rocket that leaves the
+          rail stable can become unstable before burnout.
+\end{itemize}
+%
+If $x_{\text{prop}}$ itself moves, as in an end burner, the trend has to be checked again: the two
+motions can work against each other. The number to report is the smallest margin, $\min_t \mathit{SM}(t)$, and its time. If $x_{\text{cp}}$ depends on
+Mach number, that has to be included too.
+
+\subsubsection{Oscillation}
+\label{sec:analysis:stability:oscillation}
+
+Use the 3DOF equations (\S\ref{sec:systems-flight:m2}) for small $\alpha$, no wind, and speed, mass
+and air density constant over one oscillation. Gravity only bends the path slowly and is left out.
+The force across the path turns the flight path,
+%
+\begin{equation}
+    m V \frac{\mathrm{d}\theta}{\mathrm{d}t}
+      = \left[ T + \bar{q} S_{\text{ref}} \left( C_{Z_\alpha} - C_{X_0} \right) \right] \alpha ,
+\end{equation}
+%
+and with $\alpha = \vartheta - \theta$ the two equations become
+%
+\begin{equation}
+    \frac{\mathrm{d}\alpha}{\mathrm{d}t} = q - Z\, \alpha ,
+    \qquad
+    \frac{\mathrm{d}q}{\mathrm{d}t} = -\,\omega_n^2\, \alpha - K\, q ,
+\end{equation}
+%
+\begin{equation}
+    \omega_n^2 = \frac{\bar{q}\, S_{\text{ref}}\, d_{\text{ref}}\, C_{Z_\alpha}\, \mathit{SM}}
+                      {I_{yy}} ,
+    \qquad
+    Z = \frac{T + \bar{q} S_{\text{ref}} ( C_{Z_\alpha} - C_{X_0} )}{m V} ,
+    \qquad
+    K = -\,\frac{\bar{q}\, S_{\text{ref}}\, d_{\text{ref}}^2\, C_{m_q}}{2 V I_{yy}} .
+\end{equation}
+%
+Eliminating $q$ gives a spring with damping,
+%
+\begin{equation}
+    \frac{\mathrm{d}^2\alpha}{\mathrm{d}t^2} + (Z + K)\, \frac{\mathrm{d}\alpha}{\mathrm{d}t}
+      + \left( \omega_n^2 + Z K \right) \alpha = 0 .
+\end{equation}
+%
+What it says:
+%
+\begin{itemize}
+    \item $\omega_n$ is the pitch frequency in rad/s. $Z K$ is usually small next to $\omega_n^2$.
+          For $\mathit{SM} < 0$ the spring pushes away from zero and $\alpha$ grows without
+          oscillating, once $\omega_n^2 + ZK < 0$.
+    \item The oscillation dies out as $\mathrm{e}^{-(Z+K)t/2}$. $K$ comes from the damping moment.
+          $Z$ is there even without it, because the lift turns the flight path towards the nose.
+    \item $\omega_n$ grows with speed. It is usually lowest at rail exit, and the rocket is slowest to
+          correct there.
+\end{itemize}
+%
+This result is also the check for a future 3DOF code: a small disturbance must give this frequency
+and this decay.
+
+\restodo{a source for the minimum static margin used in practice, and a worked example for a real
+rocket (\S\ref{sec:backlog:mass-open}).}
+
+\nomenclature[F]{$\mathit{SM}$}{Static margin, $(x_{\text{cp}} - x_m)/d_{\text{ref}}$, in body
+diameters}
+\nomenclature[F]{$C_m$, $C_{\text{yaw}}$}{Pitch and yaw moment coefficients about the centre of mass
+(dimensionless). The yaw one is not called $C_n$, to keep it apart from the normal force coefficient
+$C_N$}
+\nomenclature[D]{$\omega_n$}{Natural frequency of the pitch oscillation (rad/s)}
+\nomenclature[D]{$Z$, $K$}{Damping rates of the pitch oscillation from the turning of the path and
+from the damping moment (1/s)}

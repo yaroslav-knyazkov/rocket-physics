@@ -4,16 +4,22 @@
 \subsection{State layouts}
 \label{sec:numerical:states}
 
-\notsim{the point-mass layout is coded, in all three dimensionalities, and is addressed by name
-rather than by column index exactly as the last sentence below asks. The two rigid-body layouts
-are not coded (\S\ref{sec:systems-flight:m2}, \S\ref{sec:systems-flight:m3}).}
+\begin{center}
+\small
+\begin{tabular}{lll}
+    \textbf{Model} & \textbf{State} & \textbf{Size} \\
+    \hline
+    Point mass, vertical only & $h, V, m$ & 3 \\
+    Point mass, one vertical plane & $x, h, V, \theta, m$ & 5 \\
+    Point mass, 3D path & $x, y, h, V, \theta, \psi, m$ & 7 \\
+    Point mass, vector form & $\bm{s}, \bm{v}, m$ & 7 \\
+    3DOF & position (2), velocity (2), $\vartheta, q, m$ & 7 \\
+    6DOF & $\bm{s}, \bm{v}, \bm{q}, \bm{\omega}, m$ & 14 \\
+\end{tabular}
+\end{center}
+%
+\notsim{the first three are coded. For 3DOF and 6DOF only the layout exists, without equations. The
+vector point mass is not coded.}
 
-\restodo{Set out the state vector each dynamics model integrates, and why each is parameterised
-the way it is. The point-mass model carries position, speed, flight-path angle, heading and mass,
-in one, two or three dimensions (\S\ref{sec:systems-flight:m1}); the pitch-plane rigid body
-replaces the flight-path angle with an independent pitch attitude and its rate
-(\S\ref{sec:systems-flight:m2}); the six-degree-of-freedom model replaces that scalar attitude
-with a quaternion and a three-component angular velocity
-(\S\ref{sec:systems-flight:m3}). Worth stating explicitly that the progression is not a
-refinement of one layout but three different parameterisations of the same vehicle, which is why
-derived quantities have to be defined by name rather than by position in the vector.}
+Every state uses different numbers for the same flight. Results such as altitude and speed are
+therefore always asked for by name, not by their place in the vector.

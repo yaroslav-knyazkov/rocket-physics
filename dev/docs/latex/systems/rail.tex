@@ -1,15 +1,16 @@
-% No \section{} here -- main.tex owns \section{Systems} (see systems/flight.tex's header note).
+% No \section{} here -- main.tex owns \section{Dynamics} (see systems/flight.tex's header note).
 
 \subsection{Launch rail}
 \label{sec:systems-rail}
 
+The equations here are for a flat Earth that does not rotate. The extra term for a rotating Earth is
+in \S\ref{sec:systems-frames:rail}.
+
 \subsubsection{Simplified}
 \label{sec:systems-rail:simplified}
-The equations of motion are the force assembly of \S\ref{sec:systems-flight:forces}; what the
-rail adds is a kinematic constraint. Rotation is locked -- the attitude is held at the rail's fixed elevation and
-azimuth -- and the translation is projected onto the rail's direction $\hat{\bm{e}}_{rx}$, so that
-in place of the gravity-turn kinematics the vehicle keeps a single translational degree of freedom
-along the rail:
+The forces are those of \S\ref{sec:systems-flight:forces}. The rail adds a constraint: the rocket
+cannot turn, and it can move only along the rail direction $\hat{\bm{e}}_{rx}$, which is fixed by
+the rail's elevation and azimuth:
 %
 \begin{equation}
     \label{eq:rail:kinematics}
@@ -18,8 +19,8 @@ along the rail:
     \frac{\mathrm{d} \hat{\bm{e}}_{rx}}{\mathrm{d}t} = \bm{0} .
 \end{equation}
 %
-The along-rail equation of motion is then the force assembly of \S\ref{sec:systems-flight:forces},
-\eqref{eq:flight:newton}, projected onto that same direction:
+The equation of motion is Newton's law \eqref{eq:flight:newton}, projected onto the same
+direction:
 %
 \begin{equation}
     \label{eq:rail:along}
@@ -28,16 +29,14 @@ The along-rail equation of motion is then the force assembly of \S\ref{sec:syste
           \cdot \hat{\bm{e}}_{rx} .
 \end{equation}
 %
-The components of that sum perpendicular to $\hat{\bm{e}}_{rx}$ produce no motion; the rail takes
-them, which is what \S\ref{sec:systems-rail:friction} makes explicit. The constraint holds only
-until the vehicle clears the rail -- until its travel along the rail reaches the rail length
-$L_{\text{rail}}$ -- after which \S\ref{sec:systems-flight:m1} takes over unconstrained, with $V$
-at that instant and the rail's own elevation and azimuth as the initial speed, flight-path angle
-and heading. The release is permanent: a vehicle that has cleared the rail is never
-re-captured, wherever it later is.
+The force across the rail gives no motion, because the rail carries it
+(\S\ref{sec:systems-rail:friction}). When the travel $s$ along the rail reaches the rail length
+$L_{\text{rail}}$, the rocket is released and the free-flight model
+(\S\ref{sec:systems-flight:m1}) takes over. It starts with the speed $V$ at that moment, and with
+the rail's elevation and azimuth as $\theta$ and $\psi$. The release is permanent.
 
-The pad also bounds the motion from below. The vehicle rests on the pad until the along-rail force
-overcomes it, so with the travel $s$ along the rail (zero at ignition),
+The rocket also cannot fall below the pad. It rests there until the force along the rail is
+positive. With $s = 0$ at ignition,
 %
 \begin{equation}
     \label{eq:rail:holddown}
@@ -46,18 +45,20 @@ overcomes it, so with the travel $s$ along the rail (zero at ignition),
     \frac{\mathrm{d}V}{\mathrm{d}t} = 0,\;\; \frac{\mathrm{d}s}{\mathrm{d}t} = 0 ,
 \end{equation}
 %
-and the vehicle can neither slide backwards nor drop below the pad; the propellant keeps burning
-meanwhile. Aerodynamic drag acts against the sign of $V$. This hold-down is the only ignition-release
-logic modelled; the static-friction hold of \S\ref{sec:systems-rail:friction} is not.
+with $F_{\parallel}$ the sum of forces along the rail. The propellant keeps burning meanwhile. Drag
+acts against the sign of $V$.
 
 \nomenclature[A]{$L_{\text{rail}}$}{Length of travel available on the launch rail (m); the rail
 constraint is released once the vehicle has travelled it}
+\nomenclature[A]{$s$}{Travel along the rail (m). The bold $\bm{s}$ is the displacement from the pad
+at ignition}
 
 \subsubsection{Expanded}
 \label{sec:systems-rail:friction}
-To the kinematic constraint one can add friction on the rail. That requires first the reaction
-force with which the rail holds the vehicle on the rail line, and then the friction force that
-opposes the motion along it. Split the total applied force at $\hat{\bm{e}}_{rx}$:
+\notsim{not coded: the rail is frictionless in the simulator.}
+
+Friction needs the force with which the rail holds the rocket on its line. Split the total force
+into a part along the rail and a part across it:
 %
 \begin{equation*}
     \bm{F} = \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}},
@@ -67,20 +68,20 @@ opposes the motion along it. Split the total applied force at $\hat{\bm{e}}_{rx}
     \bm{F}_{\perp} = \bm{F} - F_{\parallel}\, \hat{\bm{e}}_{rx} .
 \end{equation*}
 %
-The reaction cancels the perpendicular part exactly -- that is what keeps the vehicle on the rail
-line -- so its magnitude is the norm of the rejection of $\bm{F}$ from $\hat{\bm{e}}_{rx}$,
-$N = \lVert \bm{F}_{\perp} \rVert$, and no basis need be fixed across the rail to state it. Kinetic
-friction is then the Coulomb one, of magnitude $\mu_{\text{rail}} N$ and directed against the
-motion, and the along-rail equation of \S\ref{sec:systems-rail:simplified} gains one term:
+The rocket does not move across the rail, so the reaction cancels $\bm{F}_{\perp}$ and has the size
+$N = \lVert \bm{F}_{\perp} \rVert$. Coulomb friction is $\mu_{\text{rail}} N$, directed against the
+motion:
 %
 \begin{equation*}
     m(t)\, \frac{\mathrm{d}V}{\mathrm{d}t}
         = F_{\parallel} - \mu_{\text{rail}}\, N\, \operatorname{sign}(V) .
 \end{equation*}
 %
-Over a normal launch $V \geq 0$ throughout, so $\operatorname{sign}(V) = 1$ once the vehicle is
-moving; the release condition at ignition is the hold-down \eqref{eq:rail:holddown} of
-\S\ref{sec:systems-rail:simplified}, without a static friction threshold.
+The sign is that of the velocity, not of the acceleration. Static friction before the first motion
+is not included. This is one total reaction: how it is shared between the rail buttons needs the
+moment equation as well.
+
+\restodo{a source for $\mu_{\text{rail}}$ of a real rail and its buttons.}
 
 \nomenclature[E]{$N$}{Magnitude of the rail's normal reaction force (N), the norm of the applied
 force's component perpendicular to the rail}
@@ -91,8 +92,8 @@ and reduced mass (\S\ref{model:mass}), and $\mu_E$ Earth's gravitational paramet
 \nomenclature[E]{$F_{\parallel}$, $\bm{F}_{\perp}$}{Components of the total applied force along and
 across the rail direction (N)}
 
-\subsubsection{More expanded}
-\restodo{A moment from the rail tip is owed: at separation the attitude begins to depart from the
-rail line, and the reaction and friction forces at the last contact point then act off the centre
-of mass. Deferred until a rotational model (\S\ref{sec:systems-flight:m2},
-\S\ref{sec:systems-flight:m3}) carries the rail phase.}
+\subsubsection{Leaving the rail}
+\label{sec:systems-rail:tipoff}
+\restodo{derive the last part of the rail phase, when only the rear button is still on the rail. The
+rocket can then turn about that button, and the reaction and friction act away from the centre of
+mass. This needs the 3DOF or 6DOF model.}

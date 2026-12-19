@@ -1,162 +1,119 @@
 % No \section{} here: main.tex already opens \section{Analysis} before \input-ing this file, and
-% \label{sec:analysis} lives there with it -- same fix, same reason, as systems/flight.tex's
-% header note. Until 2026-12-01 this file repeated the heading and the document had two
-% consecutive, identically titled "Analysis" sections.
+% \label{sec:analysis} lives there with it. Static stability is in analysis/stability.tex.
 
-\notsim{no study of this kind is coded. The simulator runs one nominal flight and returns it:
-there is no sweep, no optimisation driver and no Monte Carlo loop over any of the inputs below.}
-
-\restodo{Describe the studies a computed trajectory is used for, each stated as a problem rather
-than as a procedure: targeting a required apogee, sizing an airbrake to shed a known excess of
-energy, selecting a motor against a performance envelope, and the dispersion and sensitivity
-studies that ask how far the outcome moves when wind, thrust or mass are perturbed. That last
-group presupposes the six-degree-of-freedom model (\S\ref{sec:systems-flight:m3}), since
-dispersion is driven by the vehicle's attitude response to wind.}
-
-\subsection{Dispersion parameters}
-\label{sec:analysis:dispersions}
-
-\notsim{not coded beyond a declaration. A run may name a distribution against any configuration
-field, but nothing samples it, and the misalignment below could not be observed anyway: a point
-mass cannot respond to a moment (\S\ref{sec:systems-flight:m1}).}
-
-A dispersion parameter is an input the vehicle has but the operator does not choose: it has a
-distribution rather than a value, and the only meaningful question about it is how far the outcome
-moves when it is sampled. These are collected here, and not with the models that consume them,
-because they are an analysis construct -- a single Monte Carlo study perturbs several of them at
-once, and no model section owns that study.
-
-\paragraph{Thrust misalignment.} With the nozzle on the body axis at $x_e$ and a gimbal deflection
-$\delta$,
-%
-\begin{equation*}
-    M_{\text{thrust}} = -\, T \left( x_e - x_{\text{cm}}(t) \right) \sin\delta ,
-\end{equation*}
-%
-which vanishes for $\delta = 0$. $x_e > x_{\text{cm}}(t)$ for the nozzle at the tail of the
-vehicle, so the lever arm in brackets is positive throughout a flight. This term, not the force,
-is what makes thrust-vector control possible at all: it is the mechanism any attitude controller
-acts through.
-
-The nozzle also sits at some small uncommanded angle $\delta_{\text{mis}}$ to the body axis, from
-manufacturing and assembly tolerance, entering the moment above through the same expression as a
-commanded gimbal deflection -- but it is not a control input and must not be read as one: it is a
-fixed, unknown, vehicle-specific bias drawn once per built rocket and constant for that flight. Its
-visible effect is a persistent turning moment from ignition onwards, which the control system has
-to trim out and an unguided vehicle simply absorbs as a dispersion in the landing point.
-
-\restodo{Enumerate the remaining dispersion inputs with a distribution and a source for each --
-thrust-curve scatter against nominal, dry mass and centre-of-mass tolerance, aerodynamic
-coefficient uncertainty, the wind profile, and launch-rail attitude. For the misalignment angle
-specifically, find the tolerance a real motor mount holds, since the parameter is worthless
-without a credible magnitude. State also which dynamics model each parameter needs before it is
-observable at all: a point mass cannot respond to a misalignment moment
-(\S\ref{sec:systems-flight:m1}).}
-
-\nomenclature[D]{$\delta_{\text{mis}}$}{Thrust misalignment angle, a dispersion input (rad)}
-
-\subsection{Static stability}
-\label{sec:analysis:stability}
-
-\notsim{derived here, not coded, and not yet usable as a check: both of its inputs are missing
-from the simulator -- the transverse slope (no aerodynamics) and the pitch inertia
-(\S\ref{model:mass}).}
-
-Aerodynamic stiffness against pitch inertia sets a natural frequency. Linearising the
-pitch-plane rotational equation (\S\ref{sec:systems-flight:m2}) about a trimmed condition gives the
-short-period pitch oscillation
-%
-\begin{equation*}
-    \omega_n = \sqrt{
-        \frac{\bar{q}\, S_{\text{ref}}\, d_{\text{ref}}\, C_{Z_\alpha}\, \mathit{SM}}
-             {I_{yy}}
-    } ,
-\end{equation*}
-%
-with $I_{yy}$ from the mass model (\S\ref{model:mass}). The numerator is the restoring stiffness
-and the denominator the inertia resisting it, so $\omega_n$ is a property of the model and not of
-any integration scheme -- and a closed-form check on an implemented moment equation, as vacuum
-ballistics is for the point-mass equations (\S\ref{sec:systems-flight:m1}). It is a linearized
-expression by construction: it is linear in $C_{Z_\alpha}$, so a CFD table
-(\S\ref{model:aerodynamics:cfd}) enters it only through the local slope at the trim condition being
-linearised about.
-
-The sign of $\mathit{SM}$ decides what $\omega_n$ means rather than merely its size.
-$\mathit{SM} > 0$ -- centre of pressure aft of centre of mass -- makes $C_{m_\alpha}$ negative and
-the moment restoring: the vehicle weathercocks into the relative wind, and $\omega_n$ is a real
-oscillation frequency. $\mathit{SM} < 0$ is statically unstable, the moment is divergent rather
-than restoring, and no amount of damping fixes it: the quantity under the root is negative and
-there is no frequency to compute. A statically stable vehicle with no damping still oscillates at
-$\omega_n$ without decaying; it is the damping coefficients
-(\S\ref{model:aerodynamics:damping}, $C_{m_q} < 0$) that make a restoring oscillation decay rather
-than persist, a second and independent question from whether it restores at all.
-
-This ties together the three pieces that have so far been derived separately. Over a burn the
-static margin typically moves monotonically as the centre of mass travels past a fixed
-$x_{\text{cp}}$ (\S\ref{sec:analysis:metrics:static-margin}), while $I_{yy}$ falls through the same
-burn (\S\ref{sec:analysis:inertia:omega-n}) and $\bar{q}$ rises with speed -- and every one of those
-three pushes $\omega_n$ the same way, so the short-period frequency climbs through a burn in which
-the margin is growing. What the three pieces do not yet answer, because none of them is evaluated
-against a real vehicle, is the question that actually matters for a given rocket: whether
-$\mathit{SM}$ crosses zero -- switching $\omega_n$ from a real frequency to no frequency at all --
-before burnout. That quantitative step needs the reference-vehicle configuration
-\S\ref{sec:backlog:mass-open} already defers, and nothing further to derive.
-
-\nomenclature[G]{$\omega_n$}{Short-period pitch natural frequency (rad/s); real only for
-$\mathit{SM} > 0$}
-
-\subsection{Thrust-curve consequences}
+\subsection{Thrust curve and flight}
 \label{sec:analysis:thrust}
 
-% Moved here from models/thrust.tex, under the convention of \S\ref{sec:appendix:conventions}:
-% both paragraphs below draw a consequence out of equations defined in \S\ref{model:thrust},
-% rather than defining anything new.
+\notsim{neither effect is in a run: both need models that no run can select}
 
-\notsim{neither consequence below is observable in a run: the ambient-pressure correction of
-\S\ref{model:thrust:magnitude} is not coded, and the thrust-curve-coupled depletion model of
-\S\ref{model:thrust:depletion} is not the one the simulator runs.}
+\paragraph{Thrust grows with altitude.} From \S\ref{model:thrust:magnitude} the gain is
+$A_e\,(p_{\text{a},0} - p_{\text{a}})$. Its largest possible value, in vacuum, is
+$A_e\, p_{\text{a},0}$: about $100$ N for a nozzle exit of $10$ cm\textsuperscript{2}.
 
-Thrust rises as $p_{\text{a}}$ falls, under the ambient-pressure correction of
-\S\ref{model:thrust:magnitude}: a nozzle exhausting into thinner air loses less of its exit-plane
-momentum to back pressure, so the correction grows thrust monotonically with altitude for a fixed
-curve.
+\paragraph{Mass follows the thrust curve.} With $\dot{m} \propto T$ (\S\ref{model:thrust:depletion})
+the rocket loses mass fast when thrust is high. The constant flow used today gives the same mass at
+burnout but a different mass in between. For a motor with a strong start the real rocket is lighter
+than the simulated one during the burn, and accelerates more.
 
-Depletion under the thrust-curve-coupled model of \S\ref{model:thrust:depletion} follows the shape
-of the curve it reads rather than a uniform rate: fast through the ignition transient and the
-sustained phase, slow through tail-off, since $\dot{m}(t) \propto T(t)$ ties the two shapes
-together exactly.
+\subsection{Misalignment and dispersion}
+\label{sec:analysis:dispersions}
 
-\subsection{Roll equilibrium and off-axis weathercocking}
+\notsim{not coded: a point mass has no moment equation. There is a configuration type for random
+inputs, but no run reads it.}
+
+\subsubsection{Tilted thrust}
+\label{sec:analysis:misalignment}
+
+\begin{equation}
+    M_{\text{thrust}} = -\,T\, (x_t - x_m) \sin\delta .
+\end{equation}
+%
+From \S\ref{sec:systems-flight:moments}. The nozzle is behind the centre of mass, so the arm is
+positive. A gimbal uses this moment for steering. A building error $\delta_{\text{mis}}$ gives the
+same moment without being asked.
+
+A stable rocket turns until the air balances it. Set the sum of $M_{\text{thrust}}$ and the arm term
+to zero, for small angles:
+%
+\begin{equation}
+    \alpha_{\text{trim}} = -\,\frac{T\, (x_t - x_m)\, \delta}
+        {\bar{q}\, S_{\text{ref}}\, d_{\text{ref}}\, C_{Z_\alpha}\, \mathit{SM}} .
+\end{equation}
+%
+The angle is largest just after the rail, where $\bar{q}$ is small. The rocket flies at this angle,
+its lift pushes it sideways and the path bends. Roll turns the direction of the push all the time,
+so most of the effect averages out.
+
+A centre of mass beside the axis does the same. Thrust along the axis then passes it at the distance
+$z_m$ and gives the pitch moment $T z_m$, as if the thrust were tilted by
+$\delta = -z_m / (x_t - x_m)$. The axial drag acts with the same arm and takes a part of it away.
+
+\subsubsection{Random inputs}
+\label{sec:analysis:dispersions:inputs}
+
+A dispersion input is something the builder cannot choose exactly: it has a distribution instead of
+a value. A Monte Carlo study draws all of them at random for each run and looks at the spread of the
+results. Not every model shows every input:
+
+\begin{center}
+\small
+\begin{tabular}{ll}
+    \textbf{Input} & \textbf{Simplest model that shows it} \\
+    \hline
+    Thrust curve, total impulse & point mass \\
+    Dry mass, propellant mass & point mass \\
+    Drag coefficient & point mass \\
+    Rail elevation and azimuth & point mass \\
+    Air density & point mass \\
+    Wind & vector point mass (direction only), 3DOF \\
+    Centre of mass, centre of pressure & 3DOF \\
+    Thrust misalignment & 3DOF in one plane, 6DOF in general \\
+    Fin cant, roll rate & 6DOF \\
+\end{tabular}
+\end{center}
+
+\restodo{a distribution and a source for each input, above all the tolerance of a real motor mount
+for $\delta_{\text{mis}}$.}
+
+\subsection{Roll and wind response}
 \label{sec:analysis:roll}
 
-% Moved here from models/aerodynamics.tex, under the same convention: both paragraphs are
-% consequences of the force and moment equations of \S\ref{model:aerodynamics:force}, not
-% definitions of anything new. The closing paragraph came from systems/flight.tex's M3
-% subsubsection (rewrite pass, user decision 2026-12-08) for the same reason: both of its claims
-% are flight behaviour read out of \eqref{eq:flight:m3}, not part of defining it. Weathercocking
-% itself was already stated below, so only what follows from it -- drift and resonance -- moved.
+\notsim{not coded: this needs the 6DOF model, and in one plane the 3DOF model}
 
-\notsim{neither effect is observable in a run: the point-mass and pitch-plane models
-(\S\ref{sec:systems-flight:m1}, \S\ref{sec:systems-flight:m2}) are the only ones coded, and a
-scalar pitch-plane model can represent neither roll nor a yaw-plane incidence.}
+\paragraph{Steady roll.} Canted fins spin the rocket up until damping balances them. From
+\S\ref{model:aerodynamics:damping}, $C_{l_\delta}\, \delta_c + C_{l_p}\, p^\ast = 0$, so
+%
+\begin{equation}
+    p_{\text{steady}} = -\,\frac{C_{l_\delta}\, \delta_c}{C_{l_p}}\,
+        \frac{2 \lVert \bm{v}_{\text{rel}} \rVert}{d_{\text{ref}}} .
+\end{equation}
+%
+$C_{l_p}$ is negative, so the roll has the sign of the drive. It grows with speed.
 
-A fin cant angle $\delta_c$ drives a steady roll rate against the roll damping derivative
-$C_{l_p} < 0$ of \S\ref{model:aerodynamics:damping}; the equilibrium roll rate of an uncontrolled
-finned vehicle is where the cant-driven and damping terms of the roll moment
-(\S\ref{model:aerodynamics:moment}) balance.
+\paragraph{Roll resonance.} The spin couples pitch and yaw in \eqref{eq:flight:m3}. If the roll rate
+passes through the pitch frequency $\omega_n$ (\S\ref{sec:analysis:stability:oscillation}), small
+errors act on the rocket in step with its own oscillation and the angle of attack can grow a lot.
+Both rates change during the flight, so they can meet.
 
-A crosswind enters as a non-zero yaw-plane angle of attack $\alpha_y$
-(\S\ref{model:aerodynamics:angles}), and the resulting $A_y$ at a centre of pressure aft of the
-centre of mass turns the nose into the relative wind -- the same weathercocking mechanism
-\S\ref{sec:analysis:stability} derives for the pitch plane, general to both transverse planes and
-not a pitch-plane peculiarity. Both effects need the three-axis rotational equation
-(\S\ref{sec:systems-flight:m3}) to be observed at all.
+\paragraph{Turning into the wind.} At rail exit the rocket moves with speed $V$ along the rail and
+meets a crosswind $W$. The flow comes from the side at the angle
+%
+\begin{equation}
+    \alpha = \arctan \frac{W}{V} ,
+\end{equation}
+%
+for a vertical rail. A wind of $5$ m/s at an exit speed of $25$ m/s gives $11^\circ$. A stable
+rocket turns its nose into the wind. While the motor burns it then flies upwind. Without thrust the
+wind carries it downwind. This is the main reason why the landing point is uncertain. A fast exit
+from a long rail reduces it.
 
-Two consequences follow once the vehicle can turn about all three axes. Having weathercocked, it
-no longer flies its original heading: the transverse force that turned the nose keeps acting, and
-the vehicle drifts laterally in the direction it has turned -- the physical origin of landing
-dispersion, unrepresentable in M1 and only half-representable in M2. And roll couples the pitch
-and yaw channels through the gyroscopic term of \eqref{eq:flight:m3}, which makes roll--pitch
-resonance during a burn a real failure mode: the condition is a roll rate passing through the
-short-period frequency $\omega_n$ of \S\ref{sec:analysis:stability}, and neither of the two is
-constant through a burn.
+\subsection{Studies}
+\label{sec:analysis:studies}
+
+\notsim{no study is coded. The simulator runs one flight at a time.}
+
+\restodo{describe each study as a problem with inputs, a goal and limits: reaching a given apogee,
+sizing an air brake, choosing a motor, and dispersion.}
+
+\nomenclature[D]{$\alpha_{\text{trim}}$}{Angle of attack at which the moments balance (rad)}
+\nomenclature[C]{$W$}{Crosswind speed (m/s)}
