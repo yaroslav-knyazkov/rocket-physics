@@ -20,6 +20,7 @@ def _make_motor(**thrust_curve_overrides: object) -> dict:
         "nozzle_exit_area": 0.001,
         "cg_offset": 0.1,
         "inertia_contribution": 0.0005,
+        "propellant_station": 0.7,
     }
 
 
@@ -50,3 +51,18 @@ def test_motor_round_trips_through_a_plain_dict() -> None:
     motor = Motor.model_validate(_make_motor())
     round_tripped = Motor.model_validate(motor.model_dump())
     assert round_tripped == motor
+
+
+def test_propellant_station_is_required() -> None:
+    # RP-029: x_p for models/mass/centre_of_mass.py -- a required field, not an optional one
+    # defaulted away, since every other axial station in the project (e.g. FinSet.station) is
+    # mandatory too.
+    data = _make_motor()
+    del data["propellant_station"]
+    with pytest.raises(ConfigError):
+        Motor.validate(data)
+
+
+def test_propellant_station_round_trips() -> None:
+    motor = Motor.model_validate(_make_motor())
+    assert motor.propellant_station == 0.7

@@ -1,38 +1,25 @@
-"""`models/atmosphere/isa.py` -- the ISA (International Standard Atmosphere) data-source tier
-(§4.2 Seam 3): temperature falls linearly with altitude at a fixed lapse rate, and pressure and
-density then *follow* from that temperature profile by the hydrostatic relation and the ideal gas
-law, rather than being specified independently (unlike `ConstantAtmosphere`, which states all
-three outright).
+"""`models/atmosphere/isa.py` -- the standard atmosphere (ISA) with all its layers, up to 84.852 km.
 
-**Troposphere only.** `atmosphere.tex`'s own ISA paragraph is explicit that the troposphere is
-"the one layer this entire sounding-rocket ascent stays within" and "nothing above the
-troposphere is used here" -- this adapter implements exactly that one linear-lapse layer (ISA
-layer 0, sea level to 11 km), not the full seven-layer USSA-1976/ISO 2533:1975 table. A caller
-that evaluates this model above the tropopause gets the troposphere's own linear formula
-extrapolated past its valid range -- no clamping or layer-switching is implemented, because no
-layer above the troposphere is in scope for this ticket.
+Temperature is piecewise linear in height. Pressure follows from it by the hydrostatic balance
+and the ideal gas law, density from pressure and temperature (atmosphere.tex, "Standard atmosphere
+(ISA)" and "Basic equations"). Layer table: US Standard Atmosphere 1976 (NOAA-S/T 76-1562),
+Table 4, the same as ISO 2533:1975 (see the layer table in constants.tex).
 
-Docs: dev/docs/latex/models/atmosphere.tex, \\S\\ref{model:atmosphere}'s "ISA (International
-Standard Atmosphere)" paragraph (lines 44-70) for the formula, and
-\\S\\ref{model:atmosphere:thermo} (lines 99-121) for the hydrostatic/ideal-gas derivation it
-follows from. No `Implements:` line: the ISA formula's equation block (atmosphere.tex lines
-52-58) carries no `\\label{eq:...}` of its own in the current latex to cite (the surrounding
-`\\S\\ref` section labels are the only anchors), so this docstring cites the section and line
-numbers directly instead, the same way `models/aerodynamics/barrowman.py` does for an equation
-block with no label.
+Height is **geopotential** height `H`, the standard's own variable. Geometric height `h` is the
+radius-based one a state vector holds. They are related by `H = r0 h / (r0 + h)` with
+`r0 = 6 356 766 m`. By default the altitude passed in is read as geopotential, as in the report
+(the 16 m difference at 10 km is neglected there); this keeps results below 11 km unchanged. For
+flights above that, set `altitude_kind="geometric"`: reading a geometric altitude as geopotential
+makes the density 0.015 % too low at 3 km, 0.19 % at 10 km and 2.2 % at 30 km.
 
-Humidity is deliberately out of scope here: ISA is dry-air by definition, and the humidity
-correction (atmosphere.tex §model:atmosphere:thermo, the virtual-temperature form) is its own
-separate concern layered on top of a data-source tier, not part of the tier itself -- this
-adapter never takes a `w` (mixing ratio) argument.
-
-Speed of sound (`a = sqrt(gamma R T_a)`, atmosphere.tex's own "Speed of sound" subsubsection,
-right after the thermo section) is temperature-only -- not pressure, not density -- so this
-tier supplies it the moment it supplies `T_a`, same `Docs:`/no-`Implements:` citation reasoning
-as the main formula above (that equation block carries no `\\label{eq:...}` either).
+Above 84.852 km the last temperature is kept (isothermal continuation, pressure decays
+exponentially). It is a rough but finite and smooth extension, not a model of the thermosphere.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 import pydantic
@@ -47,32 +34,107 @@ from rocket_physics.constants import (
 )
 from rocket_physics.models.protocols import AtmosphereState
 
+# Radius of the geopotential-height conversion, USSA-1976 (m).
+GEOPOTENTIAL_RADIUS_M = 6356766.0
 
-class IsaTroposphereConfig(pydantic.BaseModel):
-    """No free parameters: ISA is a defined standard, not something a caller tunes."""
+# USSA-1976 Table 4: base geopotential height (m) and lapse rate (K/m) of each layer. The last
+# row is the isothermal continuation above the top of the standard (84.852 km).
+_LAYER_BASES: tuple[tuple[float, float], ...] = (
+    (0.0, ISA_TROPOSPHERE_LAPSE_RATE_K_M),
+    (11000.0, 0.0),
+    (20000.0, 0.0010),
+    (32000.0, 0.0028),
+    (47000.0, 0.0),
+    (51000.0, -0.0028),
+    (71000.0, -0.0020),
+    (84852.0, 0.0),
+)
+
+_R = ISA_DRY_AIR_GAS_CONSTANT_J_KG_K
+_G0 = STANDARD_GRAVITY_M_S2
 
 
-class IsaTroposphere:
-    """Stateless (I4): the troposphere-only ISA tier. `T_a(h) = T_0 + L h`;
-    `p_a(h) = p_0 (T_a(h)/T_0)^(-g_0/(L R))`; `rho(h) = p_a(h) / (R T_a(h))`
-    (atmosphere.tex lines 52-58, ISA paragraph); `a(h) = sqrt(gamma R T_a(h))` (atmosphere.tex's
-    "Speed of sound" subsubsection)."""
+@dataclass(frozen=True)
+class _Layer:
+    base_height_m: float
+    lapse_rate_k_m: float
+    base_temperature_k: float
+    base_pressure_pa: float
 
-    def __init__(self, config: IsaTroposphereConfig) -> None:
-        del config  # nothing to configure; kept for a uniform adapter constructor signature
+    def at(self, height_m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Temperature and pressure at geopotential height `height_m`, inside this layer."""
+        rise = height_m - self.base_height_m
+        if self.lapse_rate_k_m == 0.0:
+            temperature = np.full_like(height_m, self.base_temperature_k)
+            pressure = self.base_pressure_pa * np.exp(-_G0 * rise / (_R * temperature))
+        else:
+            temperature = self.base_temperature_k + self.lapse_rate_k_m * rise
+            exponent = -_G0 / (self.lapse_rate_k_m * _R)
+            pressure = self.base_pressure_pa * (temperature / self.base_temperature_k) ** exponent
+        return temperature, pressure
+
+
+def _build_layers() -> tuple[_Layer, ...]:
+    """Each layer starts where the previous one ends, so only sea level is an input."""
+    layers: list[_Layer] = []
+    temperature, pressure = ISA_SEA_LEVEL_TEMPERATURE_K, ISA_SEA_LEVEL_PRESSURE_PA
+    for k, (height, lapse) in enumerate(_LAYER_BASES):
+        layer = _Layer(height, lapse, temperature, pressure)
+        layers.append(layer)
+        if k + 1 < len(_LAYER_BASES):
+            t_top, p_top = layer.at(np.array([_LAYER_BASES[k + 1][0]]))
+            temperature, pressure = float(t_top[0]), float(p_top[0])
+    return tuple(layers)
+
+
+_LAYERS = _build_layers()
+_BASE_HEIGHTS = np.array([layer.base_height_m for layer in _LAYERS])
+
+
+def geopotential_height(geometric_height_m: np.ndarray) -> np.ndarray:
+    """`H = r0 h / (r0 + h)`; `h = +inf` gives the limit `r0`."""
+    h = np.asarray(geometric_height_m, dtype=float)
+    finite = np.where(np.isposinf(h), 0.0, h)
+    height = GEOPOTENTIAL_RADIUS_M * finite / (GEOPOTENTIAL_RADIUS_M + finite)
+    return np.where(np.isposinf(h), GEOPOTENTIAL_RADIUS_M, height)
+
+
+class IsaConfig(pydantic.BaseModel):
+    """How to read the altitude passed to `state` (see the module docstring)."""
+
+    altitude_kind: Literal["geopotential", "geometric"] = "geopotential"
+
+
+class Isa:
+    """Stateless (I4): temperature, pressure, density and speed of sound at altitude."""
+
+    def __init__(self, config: IsaConfig) -> None:
+        self._geometric = config.altitude_kind == "geometric"
 
     def state(self, altitude: np.ndarray) -> AtmosphereState:
-        h = np.asarray(altitude, dtype=float)
-        t_a = ISA_SEA_LEVEL_TEMPERATURE_K + ISA_TROPOSPHERE_LAPSE_RATE_K_M * h
-        exponent = -STANDARD_GRAVITY_M_S2 / (
-            ISA_TROPOSPHERE_LAPSE_RATE_K_M * ISA_DRY_AIR_GAS_CONSTANT_J_KG_K
-        )
-        p_a = ISA_SEA_LEVEL_PRESSURE_PA * (t_a / ISA_SEA_LEVEL_TEMPERATURE_K) ** exponent
-        rho = p_a / (ISA_DRY_AIR_GAS_CONSTANT_J_KG_K * t_a)
-        speed_of_sound = np.sqrt(ISA_SPECIFIC_HEAT_RATIO * ISA_DRY_AIR_GAS_CONSTANT_J_KG_K * t_a)
+        height = np.asarray(altitude, dtype=float)
+        shape = height.shape
+        height = height.reshape(-1)
+        if self._geometric:
+            height = geopotential_height(height)
+
+        # Heights below sea level stay in layer 0.
+        layer_index = np.maximum(np.searchsorted(_BASE_HEIGHTS, height, side="right") - 1, 0)
+        temperature = np.empty_like(height)
+        pressure = np.empty_like(height)
+        for index, layer in enumerate(_LAYERS):
+            in_layer = layer_index == index
+            if in_layer.any():
+                temperature[in_layer], pressure[in_layer] = layer.at(height[in_layer])
+
+        # An unknown altitude gives an unknown state, not the top layer's.
+        temperature[np.isnan(height)] = np.nan
+        pressure[np.isnan(height)] = np.nan
+        density = pressure / (_R * temperature)
+        speed_of_sound = np.sqrt(ISA_SPECIFIC_HEAT_RATIO * _R * temperature)
         return AtmosphereState(
-            density=rho,
-            ambient_pressure=p_a,
-            ambient_temperature=t_a,
-            speed_of_sound=speed_of_sound,
+            density=density.reshape(shape),
+            ambient_pressure=pressure.reshape(shape),
+            ambient_temperature=temperature.reshape(shape),
+            speed_of_sound=speed_of_sound.reshape(shape),
         )

@@ -1,165 +1,236 @@
-% No \section{} here: main.tex already opens \section{Systems} before \input-ing this file, and
-% \label{sec:systems} lives there with it -- the same way models/*.tex never repeat
-% \section{Models}. Each systems/*.tex contributes \subsection{} level and below only.
+% No \section{} here: main.tex already opens \section{Dynamics} before \input-ing this file, and
+% \label{sec:systems} lives there with it. Each systems/*.tex contributes \subsection{} level and
+% below only. The forces, moments and Newton's law are in systems/forces.tex.
 
-% Heading text only (user decision 2026-12-02): \label{sec:systems-flight} and every
-% sec:systems-flight:* label below keep their original names, since the \S\ref calls across the
-% report point at them. A label does not have to echo its heading.
-\subsection{Atmospheric Flight}
+\subsection{Equations of motion}
 \label{sec:systems-flight}
 
-This subsection holds the equations of motion. Each model family of
-\S\ref{sec:models} supplies one force, one moment or one scalar rate, and here they are summed
-into a single right-hand side and integrated. Three models follow, in increasing order of what
-they can represent -- a point mass on a gravity turn (\S\ref{sec:systems-flight:m1}), a rigid
-body free to pitch in a vertical plane (\S\ref{sec:systems-flight:m2}), and a rigid body free to
-rotate about all three axes (\S\ref{sec:systems-flight:m3}).
+Three models use the forces of \S\ref{sec:systems-flight:forces}. They differ only in what the
+rocket's axis may do.
 
-\subsubsection{Force and moment assembly}
-\label{sec:systems-flight:forces}
+\begin{center}
+\small
+\begin{tabular}{llll}
+    \textbf{Model} & \textbf{Rocket axis} & \textbf{Moment equation} & \textbf{Shows} \\
+    \hline
+    Point mass & along $\bm{v}_{\text{rel}}$ & none & ideal flight path \\
+    3DOF & free to pitch in one vertical plane & one component & oscillation, lift, wind \\
+    6DOF & free about all axes & three components & roll, out-of-plane motion \\
+\end{tabular}
+\end{center}
 
-Notation follows \S\ref{sec:appendix:notation}. Three forces and two moments act on the vehicle in
-atmospheric flight. The forces are provided by weight, thrust and aerodynamics models.
-
-\label{sec:systems-flight:application}
-The above forces act at respectively centre of mass, centre of thrust and centre of pressure.
-The moments are created by thrust and aerodynamics.
-
-The acceleration and angular acceleration are computed relative to centre of mass, and using
-second order Newton's equation of motion the equations can be written as
-\begin{align}
-    \label{eq:flight:newton}
-    m(t)\, \dfrac{\mathrm{d}\bm{v}}{\mathrm{d}t} &= \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}}, \\
-    \bm{I}(t)\, \dfrac{\mathrm{d}\bm{\omega}}{\mathrm{d}t} + \bm{\omega}\times(\bm{I}(t)\bm{\omega})
-    &= (\bm{r}_t - \bm{r}_m)\times
-    \bm{F}_{\text{thrust}} + (\bm{r}_p - \bm{r}_m)\times\bm{F}_{\text{aero}} + \bm{M}_{\text{aero}},
-\end{align}
-where term $\bm{M}_{\text{aero}}$ arises from the $\bm{r}_p$ being a static reference centre of pressure,
-more on this in \S\ref{model:aerodynamics:linearized}.
-
-\nomenclature[B]{$m$}{Vehicle mass (kg), a state variable: $\dot m \neq 0$ during the burn}
-\nomenclature[B]{$\dot{m}$}{Propellant mass flow rate (kg/s), non-negative}
-\nomenclature[C]{$\bm{v}$}{Velocity in the local NED frame (m/s)}
+Position and mass follow the same equations in all three:
+%
+\begin{equation}
+    \frac{\mathrm{d}\bm{s}}{\mathrm{d}t} = \bm{v} ,
+    \qquad
+    \frac{\mathrm{d}m}{\mathrm{d}t} = -\,\dot{m}(t) .
+\end{equation}
 
 \subsubsection{Point mass}
 \label{sec:systems-flight:m1}
 
-Point mass system is the classical zero-lift gravity turn, where $\hat{\bm{e}}_{rx} = \hat{\bm{v}}_{\text{rel}} =
-\hat{\bm{v}}$ (wind is neglected by definition of this method) and $C_Z \equiv 0$, so thrust and
-drag act exactly along the velocity vector. Attitude is the velocity direction,
-which makes the angle of attack (\S\ref{model:aerodynamics}) identically zero.
-
-Dynamically point mass is \eqref{eq:flight:newton} with no moment equation -- a point mass has no
-attitude, so the moment equation does not apply:
+\paragraph{Vector form.} The rocket always points into the flow,
+$\hat{\bm{e}}_{rx} = \hat{\bm{v}}_{\text{rel}}$. Both angles of attack are then zero, so
+$C_Y = C_Z = 0$, and thrust and drag lie on one line:
 %
-\begin{equation*}
-    m(t)\, \dfrac{\mathrm{d}\bm{v}}{\mathrm{d}t}
-      = \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}}.
-\end{equation*}
+\begin{equation}
+    \label{eq:flight:m1-vector}
+    m(t)\, \frac{\mathrm{d}\bm{v}}{\mathrm{d}t}
+      = m(t)\,\bm{g} + (T - D)\, \hat{\bm{v}}_{\text{rel}} ,
+    \qquad
+    D = \bar{q}\, S_{\text{ref}}\, C_X .
+\end{equation}
 
-This model can predict the ideal dynamics of a rocket with no lift disturbance, i.e. ideal flight path.
+This is the path of a perfectly stable rocket: it turns into the flow at once, makes no lift and
+needs no moment equation. The code integrates this form, with the state $(\bm{s}, \bm{v}, m)$ in
+the launch-site axes. Wind, a tilted thrust or an extra force only add a term, and a vertical flight
+is no special case. The one thing to take care of is $\bm{v}_{\text{rel}} = \bm{0}$, where the
+direction is undefined; the rail direction is used there.
 
-Resolved along and normal to the velocity vector, with $V = \lVert \bm{v} \rVert$,
-$T = \lVert \bm{F}_{\text{thrust}} \rVert$ and $D = \lVert \bm{F}_{\text{aero}} \rVert$,
+\paragraph{Scalar form.} The same motion in other variables, kept as a derivation and as a check on
+the vector form. It follows from \eqref{eq:flight:m1-vector} with no wind and a flat Earth, so that
+$\hat{\bm{v}}_{\text{rel}} = \hat{\bm{v}}$. Describe the velocity by its size $V$, its angle
+$\theta$ above the horizon and its heading $\psi$ from North. In North, East, Down components,
+%
+\begin{equation}
+    \bm{v} = V \hat{\bm{e}}_V ,
+    \quad
+    \hat{\bm{e}}_V = \begin{pmatrix} \cos\theta\cos\psi \\ \cos\theta\sin\psi \\ -\sin\theta
+        \end{pmatrix} ,
+    \quad
+    \hat{\bm{e}}_\theta = \begin{pmatrix} -\sin\theta\cos\psi \\ -\sin\theta\sin\psi \\ -\cos\theta
+        \end{pmatrix} ,
+    \quad
+    \hat{\bm{e}}_\psi = \begin{pmatrix} -\sin\psi \\ \cos\psi \\ 0 \end{pmatrix} .
+\end{equation}
+%
+The three unit vectors are perpendicular. Differentiating $V\hat{\bm{e}}_V$ gives
+%
+\begin{equation}
+    \frac{\mathrm{d}\bm{v}}{\mathrm{d}t}
+      = \frac{\mathrm{d}V}{\mathrm{d}t}\, \hat{\bm{e}}_V
+      + V \frac{\mathrm{d}\theta}{\mathrm{d}t}\, \hat{\bm{e}}_\theta
+      + V \cos\theta\, \frac{\mathrm{d}\psi}{\mathrm{d}t}\, \hat{\bm{e}}_\psi .
+\end{equation}
+%
+Thrust and drag act along $\hat{\bm{e}}_V$. Gravity is $(0, 0, g)^{\!\top}$, with the components
+$-g\sin\theta$, $-g\cos\theta$ and $0$ along the three directions. Comparing both sides,
 %
 \begin{equation}
     \label{eq:flight:m1}
     \frac{\mathrm{d}V}{\mathrm{d}t} = \frac{T - D}{m} - g \sin\theta,
     \qquad
-    \frac{\mathrm{d}\theta}{\mathrm{d}t} = -\,\frac{g \cos\theta}{V},
+    \frac{\mathrm{d}\theta}{\mathrm{d}t} = -\,\frac{g \cos\theta}{V} ,
+    \qquad
+    \frac{\mathrm{d}\psi}{\mathrm{d}t} = 0 .
 \end{equation}
 %
-where drag always opposes the motion: in an exactly vertical flight $\theta$ stays $\pi/2$ and $V$
-turns negative on descent, and then $D$ enters $\mathrm{d}V/\mathrm{d}t$ with the opposite sign
-($T + D$, evaluated at $\lvert V \rvert$). The angle $\theta$ is derived kinematically rather than from an independent moment balance. Below a speed
-threshold $V_{\varepsilon}$ the second equation holds $\theta$ fixed instead of dividing by $V$,
-singular at $V = 0$ -- the state at ignition. At $d = 3$ the heading $\psi$ is held constant at the
-rail azimuth (no side force).
+\notsim{a derivation only: the code integrates the vector form above.}
 
-\nomenclature[C]{$V$}{Speed along the flight path (m/s), an M1 state variable}
-% The $D$ entry lives here rather than with the aerodynamics model: M1 is the only place in the
-% report that uses the symbol, the zero-incidence case being the only one in which the whole
-% aerodynamic force is a drag. Documented once, next to its single use.
-\nomenclature[E]{$D$}{Drag magnitude (N): in M1, where incidence is identically zero, the whole
-aerodynamic force acts along the flight path and $D = \lVert \bm{F}_{\text{aero}} \rVert$}
-\nomenclature[A]{$x$, $y$, $z$}{Downrange, crossrange and down coordinates of the local NED
-frame (m); altitude is $-z$}
-\nomenclature[D]{$\theta$}{Flight-path angle above the horizontal (rad) -- \emph{kinematic} in M1}
-\nomenclature[D]{$\psi$}{Heading angle (rad), constant in M1 (no side force)}
-\nomenclature[C]{$V_{\varepsilon}$}{Speed threshold below which M1 holds $\theta$ (m/s)}
-\nomenclature[D]{$\hat{\bm{e}}_{rx}$}{Rocket-frame longitudinal axis, a unit vector;
-$\hat{\bm{e}}_{r\ast}$ denotes the rocket-frame axes and $\hat{\bm{e}}_{g\ast}$ the ground-frame
-axes}
+The second equation is the gravity turn: only gravity bends the path, and it bends it less the
+faster the rocket flies. The heading stays at the rail azimuth.
 
-\subsubsection{Pitch-plane rigid body}
+This form has no wind. With wind, thrust and drag act along $\hat{\bm{v}}_{\text{rel}}$, not along
+$\hat{\bm{e}}_V$. Then $(T - D)$ is multiplied by the component of $\hat{\bm{v}}_{\text{rel}}$ along
+$\hat{\bm{e}}_V$, $\hat{\bm{e}}_\theta$ and $\hat{\bm{e}}_\psi$ in the three equations (the
+projections of \S\ref{sec:analysis:projection:states}). For $V < 0$ with $T > 0$ the vector form and
+this scalar form differ.
+
+Position follows from the components of $\bm{v}$,
+%
+\begin{equation}
+    \frac{\mathrm{d}x}{\mathrm{d}t} = V\cos\theta\cos\psi ,
+    \qquad
+    \frac{\mathrm{d}y}{\mathrm{d}t} = V\cos\theta\sin\psi ,
+    \qquad
+    \frac{\mathrm{d}h}{\mathrm{d}t} = V\sin\theta .
+\end{equation}
+
+\paragraph{Vertical descent.} Drag always opposes the motion. In the vector form this needs no
+case: the drag is $-D\,\hat{\bm{v}}_{\text{rel}}$ going up and going down. In the scalar form an
+exactly vertical flight keeps $\theta = \pi/2$ and $V$ turns negative on the way down; $D$ is then
+evaluated at $\lvert V \rvert$ and enters $\mathrm{d}V/\mathrm{d}t$ with the opposite sign. In a
+flight that is not exactly vertical, $V$ stays positive and $\theta$ swings from positive to
+negative at the top.
+
+\paragraph{Low speed.} The scalar form divides by $V$ in its second equation, which is why it needs
+a guard at low speed. The vector form does not divide by the speed. Only the direction of
+$\bm{v}_{\text{rel}}$ is undefined at rest, and the code then uses the rail direction, below
+$V_\varepsilon$. The launch starts on the rail (\S\ref{sec:systems-rail}).
+
+\nomenclature[C]{$V$}{Speed along the flight path (m/s), negative in an exactly vertical descent}
+\nomenclature[E]{$D$}{Drag magnitude at zero angle of attack (N)}
+\nomenclature[A]{$x$, $y$, $z$}{North, East and Down coordinates from the launch pad (m)}
+\nomenclature[D]{$\theta$}{Flight-path angle: the angle of the velocity above the horizon (rad)}
+\nomenclature[D]{$\psi$}{Heading of the velocity, clockwise from North (rad)}
+\nomenclature[C]{$V_{\varepsilon}$}{Relative speed below which the direction of the velocity counts as
+undefined and the rail direction is used (m/s)}
+\nomenclature[D]{$\hat{\bm{e}}_V$, $\hat{\bm{e}}_\theta$, $\hat{\bm{e}}_\psi$}{Unit vectors along
+the velocity, normal to it in the vertical plane, and horizontal across it}
+\nomenclature[D]{$\hat{\bm{e}}_{rx}$, $\hat{\bm{e}}_{ry}$, $\hat{\bm{e}}_{rz}$}{Rocket axes:
+forward, starboard, underside; $\hat{\bm{e}}_{gx}$, $\hat{\bm{e}}_{gy}$, $\hat{\bm{e}}_{gz}$ are
+North, East, Down}
+
+\subsubsection{3DOF: rigid body in a vertical plane}
 \label{sec:systems-flight:m2}
 
-The pitch-plane method brings the rotational equations of motion, restricted to a single plane,
-i.e. the equations of motion are of the form
+The rocket axis is now a state of its own, the pitch angle $\vartheta$ above the horizon, with the
+rate $q$. Motion stays in one vertical plane:
+%
 \begin{align}
     \label{eq:flight:m2}
     m(t)\, \dfrac{\mathrm{d}\bm{v}}{\mathrm{d}t}
-      &= \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}},
-      \\
+      &= \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}} , \\
     I_{yy}(t)\, \frac{\mathrm{d}q}{\mathrm{d}t}
-      &= \Big[ (\bm{r}_t - \bm{r}_m)\times\bm{F}_{\text{thrust}}
-             + (\bm{r}_p - \bm{r}_m)\times\bm{F}_{\text{aero}} \Big]\cdot\hat{\bm{e}}_{ry}
-       + M_{\text{aero}} .
+      &= \sum \bm{M} \cdot \hat{\bm{e}}_{ry} ,
+    \qquad
+    \frac{\mathrm{d}\vartheta}{\mathrm{d}t} = q .
 \end{align}
 \notsim{not coded}
 
-Attitude $\vartheta$ is an independent state, closed kinematically by
-$\mathrm{d}\vartheta/\mathrm{d}t = q$.
+\paragraph{Written out.} Let $v_x$ and $v_{\text{up}}$ be the horizontal and upward speed in that plane, and
+let thrust act along the axis. The rocket axis is $(\cos\vartheta, \sin\vartheta)$ in (horizontal,
+up), and the upper side of the rocket points along $(-\sin\vartheta, \cos\vartheta)$. Then
+%
+\begin{align}
+    m \frac{\mathrm{d}v_x}{\mathrm{d}t}
+      &= (T - \bar{q} S_{\text{ref}} C_X) \cos\vartheta
+         - \bar{q} S_{\text{ref}} C_Z \sin\vartheta , \\
+    m \frac{\mathrm{d}v_{\text{up}}}{\mathrm{d}t}
+      &= (T - \bar{q} S_{\text{ref}} C_X) \sin\vartheta
+         + \bar{q} S_{\text{ref}} C_Z \cos\vartheta - m g , \\
+    I_{yy} \frac{\mathrm{d}q}{\mathrm{d}t}
+      &= \bar{q} S_{\text{ref}} \left[ -(x_{\text{cp}} - x_m)\, C_Z
+         + d_{\text{ref}}\, C_{m_q} \frac{q\, d_{\text{ref}}}
+           {2 \lVert \bm{v}_{\text{rel}} \rVert} \right] .
+\end{align}
+%
+The angle of attack closes the set. With $\chi$ the direction of $\bm{v}_{\text{rel}}$ above the
+horizon,
+%
+\begin{equation}
+    \alpha = \vartheta - \chi ,
+    \qquad
+    \chi = \operatorname{atan2}\!\left( v_{\text{rel},\text{up}},\; v_{\text{rel},x} \right) .
+\end{equation}
+%
+Without wind $\chi$ is the flight-path angle $\theta$. The three angles are different things:
+$\vartheta$ is where the rocket points, $\theta$ is where it goes, $\chi$ is where it goes as seen
+from the air.
 
-\nomenclature[D]{$\vartheta$, $q$}{Pitch attitude (rad) and pitch rate (rad/s) -- M2 state
-variables}
-\nomenclature[B]{$I_{yy}$, $\bm{I}$}{Pitch moment of inertia (kg\,m\textsuperscript{2}) and the
-full inertia tensor}
-\nomenclature[D]{$\hat{\bm{e}}_{ry}$}{Rocket-frame pitch axis, a unit vector normal to the pitch
-plane}
+This is the simplest model with lift and with a response to wind. The moment equation gives the
+static stability and the oscillation (\S\ref{sec:analysis:stability}). Only wind that lies in the
+plane can be described.
 
-\subsubsection{6-DOF rigid body}
+\nomenclature[D]{$\vartheta$, $q$}{Pitch angle of the rocket axis above the horizon (rad) and pitch
+rate (rad/s), nose up positive}
+\nomenclature[D]{$\chi$}{Direction of $\bm{v}_{\text{rel}}$ above the horizon, in the pitch plane
+(rad)}
+\nomenclature[C]{$v_x$}{Horizontal speed in the vertical plane (m/s); the upward speed $v_{\text{up}}$
+is in \S\ref{sec:analysis:projection:states}}
+
+\subsubsection{6DOF: free rigid body}
 \label{sec:systems-flight:m3}
 
-Attitude becomes a full three-axis state, so both rows of the assembled system are genuine
-three-vectors and no projection is needed. Translation is integrated in the ground frame, rotation
-in the rocket frame, where the inertia tensor $\bm{I}(t)$ (\S\ref{model:mass}) keeps its shape and
-only its magnitudes change as propellant burns,
+Attitude is a full three-axis state. Translation is written in the NED frame and rotation in the
+rocket frame, because the directions of $\bm{I}$ are fixed there:
 \begin{align}
     \label{eq:flight:m3}
     m(t)\, \dfrac{\mathrm{d}\bm{v}}{\mathrm{d}t}
       &= \bm{F}_{\text{weight}}
-       + \bm{R}(\bm{q}) \left( \bm{F}^{\,r}_{\text{thrust}} + \bm{F}^{\,r}_{\text{aero}} \right),
+       + \bm{R}(\bm{q}) \left( \bm{F}^{\,r}_{\text{thrust}} + \bm{F}^{\,r}_{\text{aero}} \right) ,
       \\
     \bm{I}(t)\, \dfrac{\mathrm{d}\bm{\omega}}{\mathrm{d}t} + \bm{\omega}\times(\bm{I}(t)\bm{\omega})
       &= (\bm{r}_t - \bm{r}_m)\times\bm{F}^{\,r}_{\text{thrust}}
        + (\bm{r}_p - \bm{r}_m)\times\bm{F}^{\,r}_{\text{aero}} + \bm{M}^{\,r}_{\text{aero}} .
 \end{align}
 %
-$\bm{R}(\bm{q})$ is the rocket-to-ground rotation defined in \S\ref{sec:appendix:conventions}.
+\notsim{not coded: it needs the inertia tensor (\S\ref{model:mass:inertia}) and the angles of
+attack from the attitude. The rotation $\bm{R}(\bm{q})$ alone is coded and tested, and no run uses
+it.}
 
-The $\bm{\omega}\times(\bm{I}(t)\bm{\omega})$ term is the gyroscopic coupling that has no M2
-counterpart: in the pitch plane $\bm{\omega}$ and $\bm{I}\bm{\omega}$ are parallel and the cross
-product vanishes identically. Through it the roll rate $p$ couples the pitch and yaw channels, and
-what that coupling does to a flight is drawn out in \S\ref{sec:analysis:roll}.
+$\bm{R}(\bm{q})$ turns rocket components into NED components (\S\ref{sec:appendix:conventions}).
+The term $\bm{\omega}\times(\bm{I}\bm{\omega})$ couples roll, pitch and yaw. In the 3DOF model it is
+zero, since $\bm{\omega}$ and $\bm{I}\bm{\omega}$ are parallel there.
 
-Attitude is carried as a quaternion rather than as Euler angles, whose gimbal-lock singularity a
-near-vertical ascent sits close to, and is closed kinematically by
-\begin{equation*}
+Attitude is stored as a quaternion $\bm{q}$, which changes by
+%
+\begin{equation}
     \frac{\mathrm{d}\bm{q}}{\mathrm{d}t}
       = \tfrac{1}{2}\, \bm{q} \otimes
-        \begin{pmatrix} 0 \\ \bm{\omega} \end{pmatrix} ,
-\end{equation*}
-norm-preserving analytically but not numerically: the integrator must renormalise or preserve the
-constraint itself (\S\ref{sec:numerical:integration}). State is
-$(\bm{r}(3),\, \bm{v}(3),\, \bm{q}(4),\, \bm{\omega}(3),\, m)$.
-\notsim{not coded: it needs the full inertia tensor (\S\ref{model:mass}) and three-dimensional
-aerodynamics (\S\ref{model:aerodynamics}), neither of which exists in the simulator either.}
-\simtodo{its strongest available check is differential rather than closed-form: a 6-DOF run
-constrained to the pitch plane -- zero roll, zero yaw-plane incidence, wind in that plane -- must
-reproduce \eqref{eq:flight:m2}'s trajectory to within integration tolerance.}
+        \begin{pmatrix} 0 \\ \bm{\omega} \end{pmatrix} .
+\end{equation}
+%
+Pitch, yaw and roll angles would fail for a vertical rocket, where yaw and roll become the same
+rotation. A quaternion has no such point. Its length must stay one. The equation keeps it, numerical
+integration does not, so it has to be normalised during the run. The state is
+$(\bm{s}(3),\, \bm{v}(3),\, \bm{q}(4),\, \bm{\omega}(3),\, m)$, fourteen numbers.
 
-\nomenclature[D]{$\bm{q}$, $\bm{\omega}$}{Attitude quaternion (rocket to NED) and rocket
-angular velocity (rad/s)}
-\nomenclature[D]{$p$}{Roll rate, the body-axis component of $\bm{\omega}$ (rad/s); ambient
-pressure is $p_{\text{a}}$ (\S\ref{model:atmosphere})}
+\simtodo{check for the future code: a 6DOF run with no roll, and with wind and thrust in one
+vertical plane, must give the same path as the 3DOF model.}
+
+\nomenclature[D]{$\bm{q}$, $\bm{\omega}$}{Attitude quaternion (rocket to NED) and angular velocity
+in rocket axes (rad/s)}
+\nomenclature[D]{$p$}{Roll rate, the first component of $\bm{\omega}$ (rad/s); ambient pressure is
+$p_{\text{a}}$}

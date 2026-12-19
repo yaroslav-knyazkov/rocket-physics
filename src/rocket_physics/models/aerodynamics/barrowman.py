@@ -5,9 +5,15 @@ protocol and NOT registered in `models/registry.py` (§22 D3, user-approved reso
 (aerodynamics.tex §model:aerodynamics:coefficients, lines 145-166) -- an analytical *source* for
 those coefficients, not an alternative model of its own standing.
 
-`Rocket.geometry` (`config/rocket.py`) is a plain `dict[str, float]` with no fixed schema, so this
-function documents the small, specific set of keys it understands and ignores everything else.
-Only two components of the full build-up are implemented: the nose and the fin set --
+This function's own `geometry` parameter is a plain `Mapping[str, float]`, independent of
+`Rocket.geometry`'s actual type (`config/rocket.py`) -- which, as of RP-017
+(OpenRocket-aerodynamics stage), is the typed `VehicleGeometry` (`config/geometry.py`), not a
+schema-free dict. Nothing in `src/` calls this helper with a `VehicleGeometry` yet; a later
+ticket (RP-018) is expected to build this small nose/fin key-value mapping *from* a
+`VehicleGeometry`'s own derived properties, not to retype this parameter. Until then, this
+docstring documents the small, specific set of keys this function itself understands and ignores
+everything else. Only two components of the full build-up are implemented: the nose and the fin
+set --
 conical-transition and cylindrical-section terms are not modelled here (cylindrical sections
 contribute `0` by the same slender-body theory, per the external sources that §model:
 aerodynamics:coefficients cites rather than spells out numerically -- see the module-level

@@ -45,3 +45,10 @@ looking for an `("aerodynamics", "barrowman")` registry entry — it will never 
 is wired into an RHS yet: M1's own acceptance tests only ever exercise `D=0`, so `simulations/
 flight.py` still hard-codes drag to zero rather than reading any aero adapter — `register_model`
 (`api.py`, §6.2) is how a real aero adapter plugs in once wiring lands.
+
+`aerodynamics/openrocket/` is likewise a **pure, un-registered source**, not an `AeroModel`: it
+computes the drag build-up (`drag_buildup`) and the normal-force build-up from a `VehicleGeometry`,
+and `tables.py` packages the results as the `TabulatedAeroConfig` / `LinearizedAeroConfig` the two
+registered adapters already read, plus a `StabilityDiagnostics` for `x_cp`. There is no
+`("aerodynamics", "openrocket")` registry entry and none is planned (same precedent as
+`barrowman.py`).

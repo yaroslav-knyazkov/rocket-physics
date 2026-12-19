@@ -68,7 +68,7 @@ def test_rk4_raises_step_failure_with_state_attached_on_a_diverging_rhs() -> Non
 def test_rk4_completes_normally_when_the_rhs_clamps_out_of_domain_input() -> None:
     # §10: "The RHS must never raise on out-of-domain input... it clamps and records a warning
     # channel in the result." The clamping/warning-recording itself is the RHS's job (a model
-    # concern, RP-008's dynamics/rhs_point.py); the integrator's job — what this test actually
+    # concern, e.g. dynamics/translational.py); the integrator's job — what this test actually
     # exercises — is to keep integrating a clamped-but-finite derivative without choking, same
     # as any other smooth RHS.
     def clamping_rhs(t: float, y: np.ndarray) -> np.ndarray:

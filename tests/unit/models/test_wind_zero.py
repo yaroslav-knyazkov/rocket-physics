@@ -1,6 +1,4 @@
-"""models/wind/zero.py: the test adapter — no wind, ever. Unused by M1 (no side force by
-construction, §5.4.1); exists so a later model (M2+) test can hold wind constant at zero.
-"""
+"""models/wind/zero.py: no wind, ever: a zero vector in North, East, Down."""
 
 import numpy as np
 
@@ -16,7 +14,7 @@ def test_zero_wind_is_always_exactly_zero() -> None:
     adapter = ZeroWind(ZeroWindConfig())
     altitude = np.array([0.0, 5000.0])
     t = np.array([0.0, 10.0])
-    np.testing.assert_array_equal(adapter.velocity(altitude, t), [0.0, 0.0])
+    np.testing.assert_array_equal(adapter.velocity(altitude, t), np.zeros((2, 3)))
 
 
 def test_zero_wind_batch_matches_scalar_per_member() -> None:

@@ -16,6 +16,7 @@ import numpy as np
 
 from rocket_physics.models.protocols import ThrustModel
 from rocket_physics.models.thrust.constant import ConstantThrust, ConstantThrustConfig
+from rocket_physics.models.thrust.curve import ThrustCurve, ThrustCurveConfig
 from rocket_physics.models.thrust.pressure_corrected import (
     PressureCorrectedThrust,
     PressureCorrectedThrustConfig,
@@ -26,6 +27,7 @@ def _adapter(
     thrust_n: float = 2000.0,
     reference_pressure_pa: float = 101325.0,
     nozzle_exit_area_m2: float = 0.01,
+    burn_time_s: float = 10.0,
 ) -> PressureCorrectedThrust:
     base = ConstantThrust(ConstantThrustConfig(thrust_n=thrust_n))
     return PressureCorrectedThrust(
@@ -33,8 +35,29 @@ def _adapter(
         PressureCorrectedThrustConfig(
             reference_pressure_pa=reference_pressure_pa,
             nozzle_exit_area_m2=nozzle_exit_area_m2,
+            burn_time_s=burn_time_s,
         ),
     )
+
+
+def test_the_correction_acts_only_while_the_motor_burns() -> None:
+    # Thin air, so the correction is large: A_e (p0 - p_a) = 0.01 * 100000 = 1000 N.
+    # The base here is a curve that drops to zero at burnout, as a real motor's does.
+    curve = ThrustCurve(ThrustCurveConfig(time_s=[0.0, 2.0, 2.5], thrust_n=[2000.0, 2000.0, 0.0]))
+    adapter = PressureCorrectedThrust(
+        curve,
+        PressureCorrectedThrustConfig(
+            reference_pressure_pa=101325.0, nozzle_exit_area_m2=0.01, burn_time_s=2.5
+        ),
+    )
+    t = np.array([0.0, 1.0, 2.5, 3.0, 50.0])
+    result = adapter.thrust(t, np.full(5, 1325.0))
+    np.testing.assert_allclose(result, [3000.0, 3000.0, 0.0, 0.0, 0.0])
+
+
+def test_no_thrust_before_ignition_gets_a_correction_either() -> None:
+    adapter = _adapter(thrust_n=0.0)
+    assert adapter.thrust(np.array([-0.5]), np.array([0.0]))[0] == 0.0
 
 
 def test_pressure_corrected_thrust_satisfies_the_thrust_model_protocol() -> None:

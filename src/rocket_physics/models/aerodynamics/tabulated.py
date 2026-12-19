@@ -37,6 +37,12 @@ class TabulatedAero:
     def __init__(self, config: TabulatedAeroConfig) -> None:
         self._config = config
 
+    @property
+    def drag_depends_on_mach(self) -> bool:
+        """True unless every `cx` node is the same: `np.interp` holds the end values, so a table
+        with one value everywhere is constant."""
+        return len(set(self._config.cx)) > 1
+
     def coefficients(self, flow: FlowState, controls: ControlState) -> AeroCoefficients:
         del controls  # unused: nothing in this family is actuation-dependent yet
         mach = np.asarray(flow.mach, dtype=float)

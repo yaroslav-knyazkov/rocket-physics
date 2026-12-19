@@ -4,7 +4,104 @@ Running log of items deliberately left open during the prose-trimming rewrite pa
 `dev/docs/latex/`. Collected here for a final cross-file "does everything still hold
 together" pass once all sections are done. Not a report — short entries only.
 
-## `sec:systems-flight:forces` (systems/flight.tex, "Force and moment assembly")
+## TARGET STRUCTURE (2026-12-19, user's direction) — applies to every later edit
+
+User's words: "bring back the definitions of forces into the dynamics parts (out of models).
+within models I would try to use solely equations with explanaitons and some explaination (as if
+where it came from) and whta it means with analysis going to separate section."
+
+Interim pass done 2026-12-19, mapping and judgment calls in `dev/docs/latex-interim-notes.md`.
+Ticked = done in that pass, not yet reviewed by the user.
+
+- [x] **Dynamics** (`systems/`): defines each force and moment (weight, thrust, aerodynamic) as a
+  vector, then the equations of motion that use them. (`forces.tex`, `flight.tex`)
+- [x] **Models** (`models/`): equations only, each with a short note on where it comes from and
+  what it means. No force definitions, no analysis.
+- [x] **Analysis** (`analysis/`): everything derived from the models, e.g. static stability.
+- [x] Equations must serve two uses: written so they can be coded and integrated numerically, and
+  in a form that analysis (static stability and similar) can be run on. (3DOF written out in
+  components, then linearised in `stability.tex`)
+- [x] **Pass 2 (2026-12-19):** QA minors M-1 to M-17 fixed; aerodynamics component build-up written
+  into `models/aerodynamics.tex` (ticket RP-032, LaTeX part), with `eq:mass:cm`,
+  `eq:atmosphere:viscosity`, `eq:aero:static-margin`. All new `eq:aero:*` labels are `\notsim{coded
+  on the stage 4 branch}` until that branch merges. **Done after the merge (vector-core):** the `Implements:`
+  lines were added and those markers removed; list in `latex-interim-notes.md`, "Labels to connect after merge".
+  Open in the text: `\restodo` for the Mach 0.8 fit, the `C_3` tables against Stoney, the damping
+  coefficients.
+- [ ] Wording: simpler and more human. First pass done; the user will give details in a later prompt.
+  Not touched: `appendix/constants.tex` prose, `numerical/` to-do texts, two-body parachute.
+- [x] **To-do section**: `backlog/backlog.tex` is now the one grouped list of everything missing.
+- [ ] Build the PDF and look at it. LaTeX was not installed; checks were text-level only.
+
+Two additions by the user the same evening: "derive the terrain explanation and add todos as to
+what to introduce later. when it comes to corolis effect it can be removed and replaced ith
+frames".
+
+- [x] **Terrain** (new section, `systems/terrain.tex`). Interpretation, **still to be confirmed by
+  the user**: the ground under the rocket. Derive altitude above sea level vs above ground,
+  `h_AGL = h - h_ground(x, y)`, and the impact condition `h_AGL = 0` on a descending path. Flat
+  ground at site elevation is the current case. Correction: the library has no impact metric at all,
+  so impact must be read from the finished run by the caller.
+- [x] **Terrain, to introduce later** (list as to-dos in the report): sloped ground, elevation
+  map lookup, stopping the run at impact, terrain on the curved Earth, effect on the wind profile
+  near the ground. (The second reading, terrain roughness in the wind profile, is in
+  `models/atmosphere.tex`, Wind.)
+- [x] **Coriolis: decided.** Remove `systems/noninertial.tex` (Coriolis/centrifugal corrections)
+  and put the frames section in its place: integrate in the fixed frame, convert to the launch-site
+  frame for output. Fix its `\input`, references and any `Implements:` label. This supersedes the
+  "rework or keep as a check" item below.
+
+The user will lead the full restructure later ("for now do something we will worry about that
+later"). Until then: an interim pass in this direction only. `dev/docs/latex-v2/` on
+`wt/latex-v3` is the user's own draft with the same split (dynamics / models / analysis): use it
+as the reference for order and style, do not edit it.
+
+## TODO (added 2026-12-19, user request) — reference frames: ECI + launch-site NED
+
+Written from `dev/docs/architecture-eci-frames.md` sections 3 to 6 into `systems/frames.tex`. If the
+design changes when it is approved, that section has to follow.
+
+- [x] Frame definitions and transforms: ECI (definition), NED0 (integration; launch site at
+  ignition, frozen in ECI), NED(t) (launch site now, rotating with Earth). Flat Earth is the
+  non-rotating, constant-gravity case.
+- [x] Equations of motion without Coriolis/centrifugal terms; initial velocity
+  `Omega x r_0`; air-relative velocity `v - Omega x r - wind` for drag and pointing.
+- [x] `systems/noninertial.tex`: superseded, file deleted.
+- [x] `models/gravity.tex`: ECI needs pure gravitation; 9.80665 already includes the centrifugal
+  part. Table of allowed combinations added.
+- [x] The rail is Earth-fixed, so it moves in ECI during launch (`systems/frames.tex`, "What the rail
+  needs"; `systems/rail.tex` points there).
+
+## TODO (added 2026-12-19, user request) — projection from 3D to 2D
+
+Purpose: a later 2D point-mass controller fed by 3D states. Nothing here is coded. Written into
+`analysis/projection.tex`.
+
+- [x] **States.** Project onto the vertical plane containing the current velocity, from
+  launch-site NED: `V_h = sqrt(v_N^2 + v_E^2)`, `V = sqrt(V_h^2 + v_up^2)`,
+  `theta = atan2(v_up, V_h)`, `psi = atan2(v_E, v_N)`. `V`, `theta`, `h` are exact; heading is
+  dropped. State why the launch plane is not used (it loses crossrange speed), and that `psi` is
+  undefined in vertical flight.
+- [x] **Incidence.** With air-relative body velocity `(u, v, w)`: total angle of attack
+  `alpha_t = atan2(sqrt(v^2 + w^2), u)`, flow roll angle `phi = atan2(v, w)`. Relate both to the
+  existing `alpha_z`, `alpha_y` (`models/aerodynamics.tex`).
+- [x] **Coefficients, 2D to 3D.** `C_X(M, alpha_t)`, `C_Z = C_N cos(phi)`, `C_Y = C_N sin(phi)`;
+  roll moment zero. Yaw sign derived and checked numerically: `C_m = C_m2D cos(phi)`,
+  `C_n = -C_m2D sin(phi)`. Inverse: `C_N = sqrt(C_Y^2 + C_Z^2)`.
+- [x] **Validity.** Three or more identical, evenly spaced fins at small incidence. Not valid for
+  large incidence, canted fins or asymmetric parts (e.g. a single air brake).
+- [x] **Drag seen by a zero-incidence point mass.** `C_D = C_X cos(alpha_t) + C_N sin(alpha_t)`;
+  neglecting the second term underestimates drag and overpredicts apogee. Use air-relative, not
+  ground, velocity.
+
+## `sec:systems-flight:forces` (now systems/forces.tex, "Forces and moments")
+
+**All three closed 2026-12-19.** #1: the equation is kept as the user wanted; `M_aero` is now defined
+as only the part the fixed point does not cover (damping, roll drive, moving centre of pressure), and
+`C_m = -SM C_Z` is stated as the arm term in the analysis. #2: table at the top of the section. #3:
+`r_t`, `r_m`, `r_p` have nomenclature entries; `x_cm` became `x_m`, propellant station `x_p` became
+`x_prop` so it no longer collides with `r_p`. Other entries below that mention `x_p`, `x_cm` or the
+missing definition of `R(q)` (now in `appendix/conventions.tex`) are closed too.
 
 - **Deferred #1 — possible aero-moment double count.** The new equation decomposes the
   aerodynamic moment as `(r_p - r_m) x F_aero + M_aero`, but `models/aerodynamics.tex`'s
@@ -30,7 +127,8 @@ The section below is kept for the record; all three labels are handled.
 - `eq:flight:m2` — bare `\notsim{not coded}` added after its equation, plus a **fix to the
   checker itself** (below) so that `\notsim` counts as an exemption at all.
 - `eq:flight:newton`, `eq:flight:m1` — `Implements:` docstring lines added in
-  `src/rocket_physics/dynamics/rhs_point.py` (ll. 4-5) by a developer in parallel. Deliberately
+  `src/rocket_physics/dynamics/translational.py` (ll. 4-5; the old `rhs_point.py` was replaced by
+  the vector point-mass model, `eq:flight:m1` by `eq:flight:m1-vector`) by a developer in parallel. Deliberately
   *not* marked `\notsim`: they are coded, and `preamble.tex` forbids a marker that misstates
   implementation status in either direction.
 - `eq:flight:m3` — still exempt via its own `\simtodo{}` (differential check).
@@ -77,9 +175,9 @@ blocks removed the markers, so the three labels are now unmarked and uncited.
 Not fixed here: every available fix is a decision the user has not made. Options:
 
 1. Add `Implements: eq:flight:newton` / `Implements: eq:flight:m1` docstring lines in
-   `src/rocket_physics/dynamics/rhs_point.py` (it cites §5.4.1 of the architecture spec, not
+   `src/rocket_physics/dynamics/translational.py` (then `rhs_point.py`, since deleted; it cited §5.4.1 of the architecture spec, not
    the equations). This is the fix the deleted M1 comment itself called "one line in
-   `rhs_point.py`", and it is accurate: M1 and the translational law *are* what every run
+   `rhs_point.py`" (now `translational.py`), and it is accurate: M1 and the translational law *are* what every run
    integrates. Leaves `eq:flight:m2` still failing (genuinely not coded) — needs option 2 or 3
    for that one.
 2. Re-add a `\notsim{}`/`\simtodo{}` marker to M2 (and to `newton`/`m1`), which is what the

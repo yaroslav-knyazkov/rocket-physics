@@ -58,7 +58,7 @@ class ModelRegistry:
 
 
 def register_builtin_adapters(registry: ModelRegistry) -> None:
-    """Explicitly imports and registers this package's seven trivial/real test adapters (RP-006,
+    """Explicitly imports and registers this package's built-in adapters (RP-006,
     extended by §17/D2 which splits "constant gravity" into separate magnitude/direction
     families, and by RP-016/§22 D3 which adds the two real `AeroModel` adapters -- `barrowman` is
     a pure helper, not an adapter, and is deliberately not registered here): no filesystem
@@ -70,6 +70,7 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
         ConstantAtmosphere,
         ConstantAtmosphereConfig,
     )
+    from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
     from rocket_physics.models.gravity.constant import (
         ConstantGravityMagnitude,
         ConstantGravityMagnitudeConfig,
@@ -78,7 +79,13 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
         FlatEarthDirection,
         FlatEarthDirectionConfig,
     )
+    from rocket_physics.models.gravity.inverse_square import (
+        InverseSquareGravityMagnitude,
+        InverseSquareGravityMagnitudeConfig,
+    )
     from rocket_physics.models.thrust.constant import ConstantThrust, ConstantThrustConfig
+    from rocket_physics.models.wind.profile import ProfileWind, ProfileWindConfig
+    from rocket_physics.models.wind.uniform import UniformWind, UniformWindConfig
     from rocket_physics.models.wind.zero import ZeroWind, ZeroWindConfig
 
     registry.register(
@@ -93,12 +100,42 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
     )
     registry.register(
         ModelInfo(
+            family="atmosphere",
+            name="isa",
+            title="Standard atmosphere (ISA)",
+            docs_label="model:atmosphere",
+            config_model=IsaConfig,
+            factory=Isa,
+        )
+    )
+    registry.register(
+        ModelInfo(
             family="wind",
             name="zero",
             title="No wind",
             docs_label="model:wind",
             config_model=ZeroWindConfig,
             factory=ZeroWind,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="wind",
+            name="uniform",
+            title="Constant wind",
+            docs_label="model:wind",
+            config_model=UniformWindConfig,
+            factory=UniformWind,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="wind",
+            name="profile",
+            title="Wind from a table of heights",
+            docs_label="model:wind",
+            config_model=ProfileWindConfig,
+            factory=ProfileWind,
         )
     )
     registry.register(
@@ -119,6 +156,16 @@ def register_builtin_adapters(registry: ModelRegistry) -> None:
             docs_label="model:gravity",
             config_model=ConstantGravityMagnitudeConfig,
             factory=ConstantGravityMagnitude,
+        )
+    )
+    registry.register(
+        ModelInfo(
+            family="gravity_magnitude",
+            name="inverse-square",
+            title="Gravity weakening with height (flat Earth)",
+            docs_label="model:gravity",
+            config_model=InverseSquareGravityMagnitudeConfig,
+            factory=InverseSquareGravityMagnitude,
         )
     )
     registry.register(

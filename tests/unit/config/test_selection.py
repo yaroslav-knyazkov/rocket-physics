@@ -96,3 +96,33 @@ def test_params_default_to_an_empty_dict_and_round_trip() -> None:
     assert selection.params == {}
     round_tripped = ModelSelection.model_validate(selection.model_dump())
     assert round_tripped == selection
+
+
+def test_params_accept_a_list_of_floats_and_round_trip_through_json() -> None:
+    selection = ModelSelection.model_validate(
+        {
+            "family": "aerodynamics",
+            "name": "tabulated",
+            "params": {"mach": [0.1, 0.5], "cx": [0.3, 0.4]},
+        }
+    )
+    assert selection.params["mach"] == [0.1, 0.5]
+    assert ModelSelection.model_validate_json(selection.model_dump_json()) == selection
+
+
+# -- list params must hold real, finite numbers (QA-RP033-3/4) -------------------------------
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [[True, False], [1.0, "2"], ["1.5"], [float("nan")], [1.0, float("inf")], [-float("inf")]],
+)
+def test_list_params_reject_bools_numeric_strings_and_non_finite_numbers(bad: list) -> None:
+    with pytest.raises(ValueError):
+        ModelSelection(family="f", name="n", params={"k": bad})
+
+
+def test_list_params_accept_ints_and_floats_and_store_floats() -> None:
+    stored = ModelSelection(family="f", name="n", params={"k": [1, 2.5]}).params["k"]
+    assert stored == [1.0, 2.5]
+    assert all(type(item) is float for item in stored)

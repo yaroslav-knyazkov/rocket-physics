@@ -1,261 +1,149 @@
 \subsection{Thrust}
 \label{model:thrust}
 
-The thrust force is defined as
-%
-\begin{equation}
-    \bm{F}_{\text{thrust}} = T\,\hat{\bm{e}}_T ,
-\end{equation}
-%
-where $\hat{\bm{e}}_T$ is the thrust direction at magnitude $T$.
+This model gives the size $T$ and the direction $\hat{\bm{e}}_T$ of the thrust force
+(\S\ref{sec:systems-flight:thrust}), and the propellant flow $\dot{m}$ that goes with it.
 
-The force acts at the centre of thrust, given as
-%
-\begin{equation}
-    \bm{r}_t(t) = -x_t(t)\,\hat{\bm{e}}_{rx} - y_t(t)\,\hat{\bm{e}}_{ry} - z_t(t)\,\hat{\bm{e}}_{rz} ,
-\end{equation}
-%
-with $x_t$ the axial station and $y_t, z_t$ a radial misalignment, as for the centre of mass
-(\S\ref{model:mass:cm}); its significance for the thrust moment is drawn out in
-\S\ref{sec:analysis:dispersions}.
-
-\subsubsection{Thrust magnitude}
+\subsubsection{Size}
 \label{model:thrust:magnitude}
 
-The ideal rocket thrust equation splits $T$ into a momentum-flux term and a pressure term,
-%
 \begin{equation}
-    T = \dot{m}\, v_e + A_e\, (p_e - p_{\text{a}}) ,
+    T = \dot{m}\, v_e + A_e\, (p_e - p_{\text{a}}) .
 \end{equation}
 %
-with $v_e$ the nozzle exit velocity, $A_e$ the nozzle exit area and $p_e$ the exit-plane static
-pressure.
+The first term is the momentum of the exhaust. The second is the pressure difference on the nozzle
+exit area $A_e$ between the gas ($p_e$) and the air outside ($p_{\text{a}}$).
 
-In practice $T(t)$ is read from an interpolated static (test-stand) thrust curve rather than
-derived term by term -- a motor data sheet gives the curve.
+In practice $T(t)$ is read from the thrust curve of the motor, measured on a test stand, and
+interpolated linearly in time.
 
-\paragraph{Ambient-pressure correction.}
-\notsim{coded (\texttt{models/thrust/pressure\_corrected.py::PressureCorrectedThrust}), tested
-directly, but exercised by no run: not wired into \texttt{simulations/flight.py} or
-\texttt{models/registry.py} (a separate decision, out of scope for the ticket that built it).}
-An interpolated curve usually comes in static form, at one constant atmospheric pressure.
-Pressure changes over the flight, so the curve needs a correction, given below,
+\paragraph{Ambient pressure.}
+The curve holds for the pressure $p_{\text{a},0}$ at the test stand. Only the last term of the
+equation above depends on $p_{\text{a}}$, so
 %
 \begin{equation}
-    T(p_{\text{a}}) = T_{\text{meas}}(p_{\text{a},0}) + A_e\, (p_{\text{a},0} - p_{\text{a}}) ,
+    T(t, p_{\text{a}}) = T_{\text{meas}}(t) + A_e\, (p_{\text{a},0} - p_{\text{a}}) .
 \end{equation}
 %
-with $p_{\text{a}}$ the ambient pressure at altitude. What the correction does to thrust as the
-vehicle climbs is drawn out in \S\ref{sec:analysis:thrust}.
+The correction applies only while the motor burns.
 
-\subsubsection{Propellant depletion}
+\notsim{coded and tested, but no run can select it. The coded version also adds the correction
+after burnout, where thrust must be zero.}
+
+\subsubsection{Propellant flow}
 \label{model:thrust:depletion}
 
-\notsim{the constant-flow-rate model below is coded and runs every flight -- it lives in the
-simulator's mass family, not its thrust family, and cites no equation label, so this note is the
-only link between it and its derivation here. The thrust-curve-coupled model is now coded too
-(\texttt{models/mass/from\_curve.py::FromCurveMass} + \texttt{models/thrust/curve.py::
-ThrustCurve}), tested directly, but exercised by no run: not wired into
-\texttt{simulations/flight.py} or \texttt{models/registry.py} (a separate decision, out of scope
-for the ticket that built it).}
-
-As \S\ref{model:mass:total} states, the mass change is due to propellant depletion. Whatever
-$\dot{m}(t)$ turns out to be -- the three methods below give it differently -- it always feeds the
-same identity,
-%
 \begin{align}
     \label{eq:mass:prop}
     \frac{\mathrm{d}m_{\text{prop}}}{\mathrm{d}t} &= -\dot{m} , \\
-    m_{\text{prop}}(t) &= m_{\text{prop},0} - \int_0^t \dot{m}(t')\,\mathrm{d}t' ,
+    m_{\text{prop}}(t) &= m_{\text{prop},0} - \int_0^t \dot{m}(t')\,\mathrm{d}t' .
 \end{align}
 %
-with $m_{\text{prop},0}$ the propellant mass at ignition.
+Mass conservation: what leaves the nozzle is missing in the rocket. Three ways to get $\dot{m}$
+follow.
 
-\paragraph{Constant flow rate.} The propellant is taken to leave at one rate for the whole burn,
-%
+\paragraph{Constant flow.}
 \begin{equation}
-    \dot{m} = \frac{m_{\text{prop},0}}{t_b} ,
-    \qquad
-    m(t) = m_0 - \frac{m_{\text{prop},0}}{t_b}\, t ,
-    \qquad 0 \le t \le t_b ,
+    \dot{m} = \frac{m_{\text{prop},0}}{t_b}
+    \qquad \text{for } 0 \le t \le t_b, \text{ and zero otherwise.}
 \end{equation}
 %
-with $m_{\text{prop},0}$ the loaded propellant mass, $t_b$ the burn duration and $m_0 = m(0)$ the
-ignition mass; $\dot{m} = 0$ before ignition and after burnout, which keeps the rate a function of
-the whole timeline rather than of the burn alone. Mass is linear in time and burnout mass is
-%
-\begin{equation}
-    m_b = m_0 - m_{\text{prop},0} = m_{\text{dry}} + m_{\text{casing}} ,
-\end{equation}
-%
-exactly the mass model's inert parts (\S\ref{model:mass}). Two numbers off a data sheet are all
-this model needs, which is what makes it the simplest usable entry in the family.
+Needs only the propellant mass and the burn time $t_b$. This is what every run uses today.
 
-\paragraph{Thrust-curve coupled.} The flow rate is instead the one the motor curve implies point
-by point -- the standard characterisation of motor performance, and more accurate than the constant
-rate above since it depletes the vehicle along the measured profile rather than assuming that
-profile uniform. Specific impulse is the impulse delivered per unit weight of propellant expended,
-so it is exactly the constant of proportionality between thrust and flow rate,
-%
+\paragraph{Flow from the thrust curve.}
 \begin{equation}
     \dot{m}(t) = \frac{T(t)}{g_0\, I_{\text{sp}}} ,
     \qquad
-    m(t) = m_0 - \frac{1}{g_0\, I_{\text{sp}}} \int_0^t T(\tau)\, \mathrm{d}\tau ,
-\end{equation}
-%
-with $T(t)$ the thrust curve of \S\ref{model:thrust:magnitude} and $g_0$ standard gravity
-(\S\ref{sec:appendix:constants}). What shape that gives the depletion history is drawn out in
-\S\ref{sec:analysis:thrust}. Burnout mass is
-%
-\begin{equation}
-    m_b = m_0 - \frac{I_{\text{tot}}}{g_0\, I_{\text{sp}}} ,
+    I_{\text{sp}} = \frac{I_{\text{tot}}}{g_0\, m_{\text{prop},0}} ,
     \qquad
-    I_{\text{tot}} = \int_0^{t_b} T(t)\, \mathrm{d}t ,
+    I_{\text{tot}} = \int_0^{t_b} T(t)\, \mathrm{d}t .
 \end{equation}
 %
-$I_{\text{tot}}$ the motor's total impulse. (An upright descriptive subscript on $I$ marks an
-impulse; a pair of axis indices, as in the $I_{yy}$ of \S\ref{model:mass}, marks a moment of
-inertia -- the two are unrelated quantities that the propulsion and the dynamics literatures both
-call $I$.)
+Specific impulse $I_{\text{sp}}$ is the impulse per unit weight of propellant, so the first equation
+is its definition. A data sheet gives only its average over the burn. With that average, exactly
+$m_{\text{prop},0}$ is used up at burnout. The real $I_{\text{sp}}$ changes a little with chamber
+pressure.
 
-Specific impulse is not in fact constant through a burn -- it rises and falls with chamber pressure
--- but published motor data gives only total impulse and propellant mass, fixing the burn-averaged
-value. Holding $I_{\text{sp}}$ at that average is what makes the model usable from a data sheet at
-all; the residual variation is a second-order effect inside a model already reading the measured
-curve for its shape.
+\notsim{coded and tested, but no run can select it}
 
-\paragraph{Plain data.} A third option skips a flow-rate model entirely: a measured or simulated
-$m(t)$ history is read and used directly, with no closed form behind it.
+\paragraph{Measured mass.} If $m(t)$ was measured, it is used directly.
+\notsim{not coded}
 
-\subsubsection{The propellant's own inertia}
+\subsubsection{Inertia of the propellant}
 \label{model:thrust:grain}
 
-\notsim{not coded: no run has an inertia to assemble this into.}
-
-The mass model's inertia assembly (\S\ref{model:mass:inertia}) needs one input it does not supply:
-$\bm{I}_{\text{prop}}(t)$, the propellant's inertia about its \emph{own} centre of mass, which has
-no fixed value because the burning grain changes shape as well as mass. Three geometries cover the
-solid motors considered here (terms from Sutton and Biblarz): a \emph{core burner} (internal-burning
-tube, core opening outward to the casing wall), an \emph{end burner} (flat burning front along the
-axis), and a \emph{whole-surface} grain (burning inward from the casing and outward from a core at
-once). $\bm{I}_{\text{prop}}$ is diagonal for the same reason \S\ref{model:mass:inertia} is: each
-geometry is axisymmetric about the body axis, so no off-diagonal term appears.
-
-Each geometry keeps a cylindrical outline, so its inertia is closed-form at every instant. With
-$r_o$ the outer radius, $r_i(t)$ the core radius and $\ell_{\text{gr}}$ the length,
-%
 \begin{equation}
-    I_{xx,p} = \tfrac{1}{2}\, m_{\text{prop}}(t) \left( r_o^2 + r_i^2(t) \right),
+    I_{xx,\text{prop}} = \tfrac{1}{2}\, m_{\text{prop}} \left( r_o^2 + r_i^2 \right),
     \qquad
-    I_{yy,p} = m_{\text{prop}}(t) \left[
-        \frac{r_o^2 + r_i^2(t)}{4} + \frac{\ell_{\text{gr}}^2}{12}
-    \right] ,
+    I_{yy,\text{prop}} = I_{zz,\text{prop}} = m_{\text{prop}} \left[
+        \frac{r_o^2 + r_i^2}{4} + \frac{\ell_{\text{gr}}^2}{12}
+    \right] .
 \end{equation}
 %
-the hollow-cylinder case ($r_i = 0$ for solid); $I_{zz,p} = I_{yy,p}$ by the same axisymmetry
-\S\ref{model:mass:inertia} uses. Conservation of mass gives $r_i(t)$ for a core
-burner of constant length,
-%
-\begin{equation}
-    r_i^2(t) = r_o^2 - \frac{m_{\text{prop}}(t)}
-                            {\pi\, \rho_p\, \ell_{\text{gr}}} ,
-\end{equation}
-%
-or $\ell_{\text{gr}}(t)$ for an end burner, directly from the depletion model above, with no extra
-data.
+\notsim{not coded}
 
-Which form -- solid cylinder at the instantaneous mass, or hollow cylinder at the instantaneous core
-radius -- is accurate enough per axis is answered where the inertia history is analysed
-(\S\ref{sec:analysis:inertia:grain}).
+A hollow cylinder with outer radius $r_o$, core radius $r_i$ and length $\ell_{\text{gr}}$, about
+its own centre. What changes during the burn depends on the grain (names after Sutton and Biblarz):
+%
+\begin{itemize}
+    \item \emph{core burner}: the core opens outwards at constant length. From the volume of the
+          remaining propellant of density $\rho_p$,
+          \begin{equation}
+              r_i^2(t) = r_o^2 - \frac{m_{\text{prop}}(t)}{\pi\, \rho_p\, \ell_{\text{gr}}} ;
+          \end{equation}
+    \item \emph{end burner}: a solid cylinder ($r_i = 0$) that gets shorter,
+          $\ell_{\text{gr}}(t) = m_{\text{prop}}(t) / (\pi \rho_p r_o^2)$;
+    \item \emph{whole-surface burner}: burns from the core and from the outside at once, so both
+          radii change.
+\end{itemize}
 
-\subsubsection{Thrust direction}
+\subsubsection{Direction}
 \label{model:thrust:direction}
 
-\notsim{not coded: the one dynamics model in the simulator is the point mass, which carries no
-attitude for a gimbal angle to act on (\S\ref{sec:systems-flight:m1}).}
-
-\begin{itemize}
-    \item No active guidance: $\hat{\bm{e}}_T$ is fixed, either aligned with the body axis
-    ($\delta = 0$) or at some small unintentional misalignment from manufacturing and assembly
-    tolerance.
-    \item Commanded by a gimbal through an angle $\delta$; the actuator that attains a commanded
-    $\delta$ is reserved, with no content yet (\S\ref{model:actuation}).
-\end{itemize}
+\begin{equation}
+    \hat{\bm{e}}_T = \hat{\bm{e}}_{rx}
+    \qquad \text{or tilted by } \delta = \delta_{\text{gimbal}} + \delta_{\text{mis}} .
+\end{equation}
 %
-Both cases, and the moment either produces, are derived together with the dispersion parameters
-(\S\ref{sec:analysis:dispersions}).
+\notsim{not coded: thrust always acts along the velocity}
 
-\subsubsection{Thrust vector noise}
+A fixed nozzle points along the rocket axis, up to a small building error $\delta_{\text{mis}}$ that
+is constant in one flight and different for every rocket. A gimballed nozzle adds a commanded angle
+$\delta_{\text{gimbal}}$. The effect of the tilt is in \S\ref{sec:analysis:dispersions}.
+
+\subsubsection{Thrust noise}
 \label{model:thrust:noise}
 
-\notsim{not coded: no run samples a direction-noise process, static or dynamic alike
-(\S\ref{model:thrust:direction}).}
-
-Yes, this is real, and distinct from the static misalignment above: solid motors also wander off
-axis \emph{during} the burn, from mechanisms that have nothing to do with assembly tolerance --
-unsymmetric nozzle erosion and burning, low-level acoustic combustion instabilities, slag and
-igniter-fragment ejection through the throat, and case/nozzle strain relaxation through the
-ignition and tailoff transients (R.~N.~Knauber, ``Thrust Misalignments of Fixed-Nozzle Solid Rocket
-Motors,'' \emph{Journal of Spacecraft and Rockets} 33(6), 1996). Each perturbs $\hat{\bm{e}}_T$ by a
-small time-varying angle rather than a fixed one, riding a small transverse force on the axial
-thrust,
-%
 \begin{equation}
     \bm{F}_{\text{thrust}} = T\,\hat{\bm{e}}_T + \delta\bm{F}_n(t),
     \qquad
     \lVert \delta\bm{F}_n(t) \rVert \ll T .
 \end{equation}
 %
-No universal magnitude exists -- it is motor-specific, and usually larger than the static case, not
-smaller: flight data quote transient peaks of a few tenths of a degree (0.5\textdegree\ near
-ignition for Castor~II; 0.28--0.35\textdegree\ at tailoff for Star~31 and Algol~IIIA; Knauber 1996),
-against typical steady-state misalignments under 0.25\textdegree. Dispersion analyses in practice do
-not budget the two separately: both this noise and the static misalignment of
-\S\ref{model:thrust:direction} are usually folded into one Gaussian misalignment-angle distribution
-with random azimuth (e.g.\ the VSB-30 dispersion table, 0.1\textdegree\ pitch/yaw per stage; Le et
-al., \emph{International Journal of Aeronautical and Space Sciences}, 2021). This report keeps the
-two causes in separate subsubsections for clarity, but \S\ref{sec:analysis:dispersions} is where
-they combine into the single parameter an actual dispersion run draws from.
+\notsim{not coded}
 
-\subsubsection{Multiple motors}
-
-Only \emph{one} thrust force is modelled. The generalisation to $N$ simultaneously firing motors is
-a sum of per-motor forces; the force-and-moment assembly (\S\ref{sec:systems-flight:forces}) already
-carries the $N=1$ moment term $(\bm{r}_t - \bm{r}_m)\times\bm{F}_{\text{thrust}}$, which only needs
-$\bm{F}_{\text{thrust}}$ generalised below to extend to $N$ motors,
-%
-\begin{equation}
-    \bm{F}_{\text{thrust}} = \sum_{k=1}^{N} \bm{F}_{\text{thrust},k} .
-\end{equation}
-%
-Everything else in this report is written for $N = 1$, with the single nozzle at $\bm{r}_t$.
-\notsim{only $N = 1$ is coded; a multi-motor moment is not expressible in the point-mass model at
-all -- a point mass cannot feel a moment.}
-\simtodo{a clustered, staged or differentially throttled vehicle needs (i) a thrust model returning
-a per-motor vector rather than one magnitude, (ii) the per-motor moments wired into the rigid-body
-rotational equations (\S\ref{sec:systems-flight:m2}, \S\ref{sec:systems-flight:m3}), where
-asymmetric or differential thrust first becomes observable, and (iii) a mass model that depletes
-per motor.}
+The thrust of a solid motor also moves off the axis during the burn: uneven nozzle wear and burning,
+weak pressure waves, pieces of slag leaving through the nozzle, and bending of the case. There is no
+general size. These figures are for the dispersion study
+(\S\ref{sec:analysis:dispersions:inputs}), not part of the equation. Knauber (``Thrust Misalignments of Fixed-Nozzle Solid Rocket Motors'', \emph{Journal
+of Spacecraft and Rockets} 33(6), 1996) gives short peaks of $0.5^\circ$ near ignition for Castor~II
+and $0.28$--$0.35^\circ$ near burnout for Star~31 and Algol~IIIA, against less than $0.25^\circ$ in
+steady burning. Many dispersion studies use one random angle for noise and building error together,
+for example $0.1^\circ$ per stage for the VSB-30 (Le et al., \emph{International Journal of
+Aeronautical and Space Sciences}, 2021).
 
 \nomenclature[E]{$T$}{Thrust magnitude (N)}
 \nomenclature[C]{$v_e$}{Nozzle exit velocity (m/s)}
 \nomenclature[A]{$A_e$}{Nozzle exit area (m\textsuperscript{2})}
-\nomenclature[G]{$p_e$}{Nozzle exit-plane static pressure (Pa)}
-\nomenclature[G]{$p_{\text{a}}$}{Ambient pressure, the back-pressure the nozzle exhausts against
-(Pa); $p_{\text{a},0}$ is a thrust curve's reference measurement pressure, typically sea level;
-unsubscripted $p$ is roll rate}
-\nomenclature[A]{$x_e$}{Nozzle exit station on the body axis (m), measured aft from the nosecone
-tip (\S\ref{sec:appendix:conventions}); on-axis by the rotationally symmetric idealisation of
-\S\ref{model:mass:inertia}}
-\nomenclature[D]{$\delta$}{Commanded gimbal deflection of the thrust vector (rad)}
-\nomenclature[E]{$\delta\bm{F}_n(t)$}{Small time-varying transverse force from thrust-vector noise
-(N); motor-specific, no magnitude assumed (\S\ref{model:thrust:noise})}
+\nomenclature[G]{$p_e$}{Static pressure of the gas at the nozzle exit (Pa)}
+\nomenclature[G]{$p_{\text{a}}$, $p_{\text{a},0}$}{Ambient pressure, and its value where the thrust
+curve was measured (Pa)}
+\nomenclature[E]{$\delta\bm{F}_n$}{Small time-varying part of the thrust force (N)}
 \nomenclature[E]{$I_{\text{tot}}$, $I_{\text{sp}}$}{Total impulse (N\,s) and specific impulse (s);
-an upright descriptive subscript on $I$ marks an impulse, a pair of axis indices a moment of
-inertia}
-\nomenclature[A]{$t_b$}{Burn duration, ignition to burnout (s)}
-\nomenclature[A]{$r_o$, $r_i$, $\ell_{\text{gr}}$}{Propellant grain outer radius, core radius and
-length (m); $r_i$ grows over the burn for a core burner, $\ell_{\text{gr}}$ shrinks for an end
-burner}
-\nomenclature[B]{$\rho_p$}{Propellant density (kg/m\textsuperscript{3}); unsubscripted $\rho$ is
-air density (\S\ref{model:atmosphere})}
+$I$ with axis indices is a moment of inertia}
+\nomenclature[A]{$t_b$}{Burn time (s)}
+\nomenclature[A]{$r_o$, $r_i$, $\ell_{\text{gr}}$}{Outer radius, core radius and length of the
+propellant grain (m)}
+\nomenclature[B]{$\rho_p$}{Propellant density (kg/m\textsuperscript{3})}
+\nomenclature[D]{$\delta_{\text{gimbal}}$, $\delta_{\text{mis}}$}{Commanded gimbal angle and
+misalignment of the thrust (rad)}

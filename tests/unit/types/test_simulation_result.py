@@ -9,13 +9,13 @@ import json
 
 import numpy as np
 
-from rocket_physics.types.results import Provenance, SimulationResult
+from rocket_physics.types.results import Landing, Provenance, SimulationResult
 from rocket_physics.types.state import point_state
 from rocket_physics.types.trajectory import Event, EventLog, Trajectory
 
 
 def _make_result() -> SimulationResult:
-    layout = point_state(d=1)
+    layout = point_state()
     t = np.linspace(0.0, 10.0, 3)
     y = np.zeros((1, 3, layout.n_state))
     trajectory = Trajectory(t=t, y=y, layout=layout)
@@ -53,3 +53,20 @@ def test_to_dict_is_fully_json_safe_including_nested_types() -> None:
     assert payload["trajectory"]["layout"]["kind"] == "point"
     assert payload["events"]["events"][0]["kind"] == "apogee"
     assert payload["provenance"]["seed"] == 7
+
+
+def test_landings_are_per_member_and_none_where_not_landed() -> None:
+    landing = Landing(time=8.0, north=1.0, east=2.0, ground_range=3.0, speed=33.0)
+    base = _make_result()
+    result = SimulationResult(
+        trajectory=base.trajectory,
+        events=base.events,
+        metrics=base.metrics,
+        config_echo=base.config_echo,
+        provenance=base.provenance,
+        apogee_agl=(58.7, 40.0),
+        landings=(landing, None),
+    )
+    payload = json.loads(json.dumps(result.to_dict()))
+    assert payload["apogee_agl"] == [58.7, 40.0]
+    assert payload["landings"] == [landing.to_dict(), None]

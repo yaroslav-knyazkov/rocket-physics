@@ -1,11 +1,11 @@
 \subsection{Integration}
 \label{sec:numerical:integration}
 
-\notsim{coded in part. The fixed-step fourth-order scheme, the adaptive reference solution beside
-it, and the zero-crossing-plus-bisection event machinery all exist; but no simulated run supplies
-an event function to that machinery, so nothing is located in practice -- a flight integrates its
-whole step grid and reports apogee off the grid. Restarting the integration at an event is not
-coded at all.}
+\notsim{coded in part. Runs use the fixed-step fourth-order Runge--Kutta scheme. An adaptive
+reference solution exists for checks. The release from the rail is found inside the time step by
+bisection, and the rest of that step is integrated with the free-flight equations. No other event is
+found this way: a general tool for events exists, but no run uses it. Apogee is read from the stored
+samples, and a run goes on for a fixed time after it.}
 
 \restodo{Derive the time integration: the fixed-step fourth-order Runge--Kutta scheme used for
 production runs, its local and global error orders, and the step size the stiffest part of the

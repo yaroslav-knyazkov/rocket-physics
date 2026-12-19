@@ -22,8 +22,7 @@ independently of scipy (not just scipy's self-consistency) precisely to catch a 
 per the architecture spec's explicit non-circularity requirement.
 
 Scope, as directed: one small, isolated, pure utility that constructs/applies `R(q)` -- not
-wiring it into `rhs_planar.py`/`rhs_6dof.py`, which stay the unconditional-raise stubs they are
-today (architecture-stage1 §9 D7 still holds for the dynamics *assembly*; only the attitude-
+wiring it into a planar or 6-DOF dynamics (only the point-mass dynamics exists; the attitude-
 rotation *primitive* itself moves out of `\\restodo`).
 """
 

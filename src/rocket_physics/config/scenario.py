@@ -14,6 +14,7 @@ from typing import Any, Literal
 import pydantic
 
 from rocket_physics.config._base import ConfigModel
+from rocket_physics.config._migration_hints import schema_version_hint
 from rocket_physics.config.control import ControlSpec
 from rocket_physics.config.environment import Environment
 from rocket_physics.config.motor import Motor
@@ -41,6 +42,13 @@ class Scenario(ConfigModel):
     integration: IntegrationSpec
     seed: int = pydantic.Field(ge=0)
     schema_version: int = CURRENT_SCHEMA_VERSION
+
+    @pydantic.field_validator("schema_version")
+    @classmethod
+    def _schema_version_is_current(cls, value: int) -> int:
+        if value != CURRENT_SCHEMA_VERSION:
+            raise ValueError(schema_version_hint(value))
+        return value
 
     @classmethod
     def json_schema(cls) -> dict[str, Any]:

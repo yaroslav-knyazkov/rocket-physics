@@ -1,36 +1,25 @@
-"""dynamics/frames.py: the rail-frame <-> point-layout angle conversion M1 needs (§5.4.1).
-
-M1 has no separate rail phase of its own attitude (that is M2's "rail-constrained launch",
-§5.4's M2 row) -- the vehicle's attitude already equals its velocity direction from t=0, so the
-rail's own orientation (`Site.rail_elevation`/`rail_azimuth`, degrees) *is* the initial
-theta0/psi0 (radians). This module is therefore a unit conversion, not a model.
-"""
+"""dynamics/frames.py: the rail direction in the launch-site axes (North, East, Down)."""
 
 from __future__ import annotations
 
 import math
 
-from rocket_physics.dynamics.frames import (
-    rail_azimuth_to_heading,
-    rail_elevation_to_flight_path_angle,
-)
+import numpy as np
+import pytest
+
+from rocket_physics.dynamics.frames import rail_direction_ned
 
 
-def test_vertical_rail_gives_theta0_of_pi_over_2() -> None:
-    assert rail_elevation_to_flight_path_angle(90.0) == math.pi / 2
+def test_vertical_rail_points_straight_up_with_no_horizontal_part() -> None:
+    np.testing.assert_array_equal(rail_direction_ned(90.0, 133.0), [0.0, 0.0, -1.0])
 
 
-def test_horizontal_rail_gives_theta0_of_zero() -> None:
-    assert rail_elevation_to_flight_path_angle(0.0) == 0.0
+def test_horizontal_rail_due_east_points_east() -> None:
+    np.testing.assert_allclose(rail_direction_ned(0.0, 90.0), [0.0, 1.0, 0.0], atol=1e-15)
 
 
-def test_a_shallow_rail_angle_matches_the_degree_to_radian_conversion() -> None:
-    assert rail_elevation_to_flight_path_angle(85.0) == math.radians(85.0)
-
-
-def test_due_east_azimuth_gives_psi0_of_pi_over_2() -> None:
-    assert rail_azimuth_to_heading(90.0) == math.pi / 2
-
-
-def test_due_north_azimuth_gives_psi0_of_zero() -> None:
-    assert rail_azimuth_to_heading(0.0) == 0.0
+def test_an_inclined_rail_is_a_unit_vector_with_the_given_angles() -> None:
+    north, east, down = rail_direction_ned(84.0, 133.0)
+    assert math.sqrt(north**2 + east**2 + down**2) == pytest.approx(1.0, abs=1e-15)
+    assert math.degrees(math.asin(-down)) == pytest.approx(84.0, abs=1e-12)
+    assert math.degrees(math.atan2(east, north)) == pytest.approx(133.0, abs=1e-12)

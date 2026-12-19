@@ -1,18 +1,41 @@
 \subsection{Model inventory}
 \label{sec:appendix:model-inventory}
 
-\restodo{Tabulate, for each of this report's active model families -- gravity, atmosphere,
-aerodynamics, thrust and mass -- the variants derived in this report and the dynamics models
-that require each of them. Two names that might look like peers of these five are not: wind is
-not a sixth family but a subsection of atmosphere (\S\ref{model:wind}, since the 2026-12-02
-decision) -- a property of the air the vehicle flies through, not a separate physical model of
-its own standing, even though it keeps its own adapter family in the code registry
-(\texttt{family="wind"}, \texttt{models/registry.py}) as an implementation convenience only.
-Actuation and sensors are reserved names for later work, not active families today: neither has a
-single registered adapter (\texttt{models/registry.py} has zero entries for either), and neither
-has a \texttt{models/<family>/} code package at all -- this report's own actuation/sensors
-sections carry a \texttt{\textbackslash reservedfamily} marker (§8.4) in place of one. The table is a
-reader's index to \S\ref{sec:systems} and the model sections. Its third column -- which variants
-are simulated today as opposed to derived only -- no longer has to be assembled from scratch:
-every variant the simulator does not exercise now carries a status marker under its own heading,
-so the column is a collection of those rather than a fresh audit.}
+Status of every model in this report, checked against the code on 2026-12-19. ``Run'' means that a
+simulation can select it.
+
+\begin{center}
+\small
+\begin{tabular}{llll}
+    \textbf{Family} & \textbf{Model} & \textbf{Coded} & \textbf{Run} \\
+    \hline
+    Dynamics & point mass, vector form, with rail & yes & yes \\
+             & 3DOF, 6DOF & no & no \\
+    Gravity  & constant size, flat-Earth direction & yes & yes \\
+             & inverse square & yes & yes \\
+             & $J_2$, radial, ellipsoid normal & no & no \\
+    Mass     & constant flow & yes & yes \\
+             & flow from the thrust curve & yes & no \\
+             & centre of mass & yes & no \\
+             & moment of inertia & yes & no \\
+    Thrust   & thrust curve & yes & yes \\
+             & ambient-pressure correction & yes & no \\
+             & tilt, noise, several motors & no & no \\
+    Aerodynamics & linear coefficients & yes & yes \\
+             & table over Mach number & yes & with the ISA \\
+             & Barrowman, nose and fins & yes & by hand only \\
+             & build-up from all parts (drag and lift) & yes & as a table \\
+             & damping, roll & no & no \\
+    Metrics  & static margin & yes & no \\
+    Atmosphere & constant density & yes & yes \\
+             & ISA & yes & yes \\
+             & measured profile & yes & no \\
+             & viscosity & yes & no \\
+             & forecast & no & no \\
+    Wind     & zero & yes & yes \\
+             & constant, from a speed and a direction & yes & yes \\
+             & table over height & yes & yes \\
+             & constant, power law, profile, field & no & no \\
+    Sensors, actuation & -- & no & no \\
+\end{tabular}
+\end{center}

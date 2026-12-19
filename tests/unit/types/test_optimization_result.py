@@ -16,7 +16,7 @@ from rocket_physics.types.trajectory import EventLog, Trajectory
 
 
 def _make_inner_result() -> SimulationResult:
-    layout = point_state(d=1)
+    layout = point_state()
     t = np.linspace(0.0, 1.0, 2)
     y = np.zeros((1, 2, layout.n_state))
     return SimulationResult(

@@ -1,13 +1,13 @@
 """`models/mass/linear_burn.py` -- the first real `MassModel` adapter (§4.2 Seam 3): constant
 mass flow rate for the declared burn duration, zero before ignition and after burnout.
 
-RP-008 builds this now because M1's RHS (`dynamics/rhs_point.py`, §5.4.1's `dm/dt = -mdot(t)`)
+RP-008 builds this now because M1's RHS (`dynamics/translational.py`, §5.4.1's `dm/dt = -mdot(t)`)
 needs *some* `MassModel`, and a constant/trivial shape does not fit this family the way
 atmosphere/gravity/thrust/wind's test doubles do (`models/README.md`: "a constant mass model
 would mean no burn at all") -- the burn itself has to be modelled, even in its simplest linear
 form. **Not registered in `register_builtin_adapters`** (RP-006's `models/registry.py`; its own
 test locks the registry to exactly the five existing trivial entries) -- `simulations/
-flight.py` builds this adapter directly from `config.motor.Motor`'s `propellant_mass`/
+scenario_models.py` builds this adapter directly from `config.motor.Motor`'s `propellant_mass`/
 `burn_time` fields, the same way thrust is read directly from `Motor.thrust_curve` rather than
 through the registry (`Motor` has no `ModelSelection` field for either family -- flagged as a
 judgment call in the RP-008 report).

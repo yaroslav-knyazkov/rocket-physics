@@ -4,16 +4,34 @@
 
 dynamics = "point"
 seed = 42
-schema_version = 1
+schema_version = 2
 
 [rocket]
 dry_mass = 5.0
-reference_area = 0.02
-reference_diameter = 0.05
-length = 1.2
+reference_area = 0.02              # unchanged -- the only field any code path (flight.py) reads
+reference_diameter = 0.15957691216057307  # was 0.05 (10.2x off); corrected to sqrt(4*0.02/pi)
+length = 1.2                       # unchanged -- equals geometry.total_length below
 cg_dry = 0.6
 inertia_dry = { roll = 0.01, pitch = 1.5, yaw = 1.5 }
-geometry = { nose_length = 0.3, body_length = 0.8, fin_count = 4.0 }
+
+[rocket.geometry.nose]
+length = 0.3
+base_diameter = 0.15957691216057307
+shape = "conical"
+
+[rocket.geometry.forward_tube]
+length = 0.9
+diameter = 0.15957691216057307
+
+[rocket.geometry.fins]
+count = 4
+root_chord = 0.08
+tip_chord = 0.04
+semispan = 0.06
+sweep_length = 0.03
+thickness = 0.003
+profile = "square"
+station = 1.1
 
 [rocket.aero]
 name = "linearized"
@@ -25,6 +43,7 @@ burn_time = 2.0
 nozzle_exit_area = 0.001
 cg_offset = 0.1
 inertia_contribution = 0.0005
+propellant_station = 0.7
 
 [motor.thrust_curve]
 kind = "samples"

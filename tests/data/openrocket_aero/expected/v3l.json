@@ -1,0 +1,11 @@
+{
+  "vehicle": "v3l",
+  "kind": "lift",
+  "oracle": "matlab-openrocket-block",
+  "oracle_notes": "LIFT/cles_calc_lift_increaseD.m, classical Barrowman closed form, referenced to 0.103 m. No stations in the script, so x_cp has no oracle. NOT SUPPLIED YET: empty arrays mean the oracle numbers have not been produced.",
+  "reference_diameter_m": 0.103,
+  "mach": [],
+  "components": { "nose": [], "mid_transition": [], "tail_transition": [], "fins": [] },
+  "c_z_alpha": [],
+  "known_deltas": []
+}
