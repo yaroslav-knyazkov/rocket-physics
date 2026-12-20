@@ -155,18 +155,24 @@ EVENT_KINDS = frozenset(
 @dataclass(frozen=True)
 class Event:
     """One detected event: `time` (refined, not the step time — §4.2 Seam 2), the ensemble
-    `index` it occurred for, and its `kind` (one of `EVENT_KINDS`)."""
+    `index` it occurred for, and its `kind` (one of `EVENT_KINDS`). `canopy` is which canopy a
+    `parachute_open` event opened (1 for the first of the scenario's parachutes, 2 for the next,
+    ...); `None` for every other event."""
 
     time: float
     index: int
     kind: str
+    canopy: int | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in EVENT_KINDS:
             raise ConfigError(f"Event.kind must be one of {sorted(EVENT_KINDS)}, got {self.kind!r}")
 
     def to_dict(self) -> dict[str, Any]:
-        return {"time": self.time, "index": self.index, "kind": self.kind}
+        data: dict[str, Any] = {"time": self.time, "index": self.index, "kind": self.kind}
+        if self.canopy is not None:
+            data["canopy"] = self.canopy
+        return data
 
 
 @dataclass(frozen=True)

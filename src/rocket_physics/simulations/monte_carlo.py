@@ -22,6 +22,7 @@ from concurrent.futures.process import BrokenProcessPool
 from typing import Any
 
 import numpy as np
+import pydantic
 
 from rocket_physics.config.scenario import Scenario
 from rocket_physics.errors import ConfigError, RocketPhysicsError
@@ -47,8 +48,8 @@ METRICS = (
     "landing_speed",
 )
 
-#: The longest reason kept for a failed sample.
-MAX_REASON_CHARS = 300
+#: The longest reason kept for a failed sample (one console line).
+MAX_REASON_CHARS = 100
 
 
 def sample_scenario(scenario: Scenario, index: int) -> dict[str, Any]:
@@ -174,7 +175,21 @@ def _fly_sample(
         result = run_flight_from_scenario(scenario, registry)
         return _sample_metrics(scenario, registry, result), None
     except Exception as exc:
-        return None, f"{type(exc).__name__}: {' '.join(str(exc).split())}"[:MAX_REASON_CHARS]
+        return None, _reason(exc)
+
+
+def _reason(exc: Exception) -> str:
+    """One short line: `path: what is wrong` for each invalid field, else `Type: message`."""
+    if isinstance(exc, pydantic.ValidationError):
+        text = "; ".join(
+            f"{'.'.join(str(part) for part in e['loc']) or 'scenario'}: {e['msg']}"
+            for e in exc.errors()
+        )
+    else:
+        text = f"{type(exc).__name__}: {' '.join(str(exc).split())}"
+    if len(text) > MAX_REASON_CHARS:
+        text = text[: MAX_REASON_CHARS - 3] + "..."
+    return text
 
 
 def _sample_metrics(

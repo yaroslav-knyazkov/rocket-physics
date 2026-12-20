@@ -69,9 +69,9 @@ def test_a_value_that_does_not_exist_prints_as_not_available() -> None:
 def test_the_aero_table_has_a_line_for_every_event_and_the_peaks(flight: FlightInfo) -> None:
     table = flight.data_aero()["table"]
     labels = [line["label"] for line in table]
-    assert {"rail exit", "burnout", "apogee", "parachute open", "ground impact"} <= set(labels)
+    assert {"rail exit", "burnout", "apogee", "parachute 1 open", "ground impact"} <= set(labels)
     assert [line["time"] for line in table] == sorted(line["time"] for line in table)
-    opened = next(line for line in table if line["label"] == "parachute open")
+    opened = next(line for line in table if line["label"] == "parachute 1 open")
     assert opened["chute_drag"] > 0.0
 
 

@@ -32,7 +32,8 @@ class LandingScatter:
     `semi_major` and `semi_minor` (m) are the standard deviations along the principal axes of
     the sample covariance of (North, East); the ellipse holds about 39 % of a Gaussian scatter
     (1-sigma in two dimensions), 2.45 times the semi-axes hold 95 %. `bearing` (deg, in
-    `[0, 180)`) is the direction of the major axis, clockwise from North towards East."""
+    `[0, 180)`) is the direction of the major axis, clockwise from North towards East; NaN when
+    the ellipse is a circle."""
 
     count: int
     mean_north: float
@@ -69,3 +70,8 @@ class MonteCarloResult:
     @property
     def succeeded(self) -> int:
         return self.samples - len(self.failed)
+
+    @property
+    def not_landed(self) -> int:
+        """Samples that flew but have no landing (the flight ended before touch-down)."""
+        return self.succeeded - self.statistics["landing_range"].count

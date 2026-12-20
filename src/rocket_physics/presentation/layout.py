@@ -23,9 +23,14 @@ import numpy as np
 
 from rocket_physics.config.dispersion import DISTRIBUTIONS
 from rocket_physics.constants import STANDARD_GRAVITY_M_S2
+from rocket_physics.metrics.dispersion import MIN_LANDINGS_FOR_ELLIPSE
+from rocket_physics.types.trajectory import Event
 
 # A 2D Gaussian scatter holds 95 % inside this many standard deviations: sqrt(-2 ln 0.05).
 ELLIPSE_95_SCALE = 2.4477
+
+# A landing closer to the pad than this has no bearing.
+NO_DIRECTION_M = 1e-6
 
 
 @dataclass(frozen=True)
@@ -82,7 +87,8 @@ def _landing(f: Any, field: str) -> float | None:
 
 
 def _bearing_deg(f: Any) -> float | None:
-    if f.landing is None:
+    """None when there is no landing, or it is on the pad (no direction)."""
+    if f.landing is None or f.landing.ground_range < NO_DIRECTION_M:
         return None
     return float(np.degrees(np.arctan2(f.landing.east, f.landing.north)) % 360.0)
 
@@ -133,8 +139,35 @@ def _gravity_models(f: Any) -> str:
     return f"{chosen['gravity_magnitude']}, {chosen['gravity_direction']}"
 
 
+def _max_acceleration(f: Any) -> float | None:
+    """The largest acceleration (g) before the first canopy opens. A canopy opens in an instant in
+    this model, so the acceleration there is a jump whose size depends on the time step, not a
+    number of the flight. The sample just before the opening is left out too: its slope is taken
+    from the sample after."""
+    history = f.history
+    opened = [e.time for e in f.result.events.events if e.kind == "parachute_open"]
+    if opened:
+        next_t = np.append(history.t[1:], np.inf)
+        before = history.acceleration[next_t < min(opened)]
+    else:
+        before = history.acceleration
+    return _g(float(np.max(before))) if before.size else None
+
+
+def _chute_drag_at_landing(f: Any) -> float | None:
+    """The drag of the canopies at touch-down: the steady descent, about the weight."""
+    return None if f.landing is None else _at_time(f, f.landing.time, "chute_drag")
+
+
+def _event_label(event: Event) -> str:
+    label = event.kind.replace("_", " ")
+    if event.canopy is None:
+        return label
+    return label.replace("parachute", f"parachute {event.canopy}")  # "parachute 2 open"
+
+
 def _event_lines(f: Any) -> list[Line]:
-    return [Line(e.kind.replace("_", " "), e.time) for e in f.result.events.events]
+    return [Line(_event_label(e), e.time) for e in f.result.events.events]
 
 
 def _aero_lines(f: Any) -> list[Line]:
@@ -211,9 +244,9 @@ FLIGHT_SECTIONS: tuple[Section, ...] = (
             Row("max_mach", "Max Mach number", "-", lambda f: _peak(f.history.mach), ".2f"),
             Row(
                 "max_acceleration",
-                "Max acceleration",
+                "Max acceleration before canopies",
                 "g",
-                lambda f: _g(np.max(f.history.acceleration)),
+                _max_acceleration,
             ),
             Row(
                 "rail_exit_speed",
@@ -379,10 +412,10 @@ FLIGHT_SECTIONS: tuple[Section, ...] = (
             ),
             Row("max_body_drag", "Max drag of the body", "N", lambda f: np.max(f.history.drag)),
             Row(
-                "max_chute_drag",
-                "Max drag of the canopies",
+                "chute_drag_landing",
+                "Drag of the canopies at touch-down",
                 "N",
-                lambda f: np.max(f.history.chute_drag),
+                _chute_drag_at_landing,
             ),
         ),
         table=Table(
@@ -564,6 +597,11 @@ def _failure_lines(mc: Any) -> list[Line]:
     return [Line(f"sample {s.index}", s) for s in mc.result.failed[:MC_FAILURES_SHOWN]]
 
 
+def _std(values: np.ndarray) -> float:
+    """Sample standard deviation; NaN for a single value (no spread to speak of)."""
+    return float(np.std(values, ddof=1)) if values.size > 1 else np.nan
+
+
 def _landing_scatter(field: str, scale: float = 1.0) -> Callable[[Any], float | None]:
     return lambda mc: (
         None if mc.result.landing is None else scale * getattr(mc.result.landing, field)
@@ -578,6 +616,7 @@ MONTE_CARLO_SECTIONS: tuple[Section, ...] = (
             Row("samples", "Samples", "", lambda mc: mc.result.samples, "d"),
             Row("succeeded", "Flown", "", lambda mc: mc.result.succeeded, "d"),
             Row("failed", "Failed", "", lambda mc: len(mc.result.failed), "d"),
+            Row("not_landed", "Flown, but not landed", "", lambda mc: mc.result.not_landed, "d"),
             Row("seed", "Seed", "", lambda mc: mc.result.seed, "d"),
         ),
         table=Table(_STATISTIC_COLUMNS, _metric_lines(_MC_SUMMARY_METRICS)),
@@ -593,9 +632,7 @@ MONTE_CARLO_SECTIONS: tuple[Section, ...] = (
         table=Table(
             columns=(
                 Column("mean", "Mean", "", lambda mc, path: np.mean(mc.result.inputs[path]), ".4g"),
-                Column(
-                    "std", "Std", "", lambda mc, path: np.std(mc.result.inputs[path], ddof=1), ".4g"
-                ),
+                Column("std", "Std", "", lambda mc, path: _std(mc.result.inputs[path]), ".4g"),
                 Column("min", "Min", "", lambda mc, path: np.min(mc.result.inputs[path]), ".4g"),
                 Column("max", "Max", "", lambda mc, path: np.max(mc.result.inputs[path]), ".4g"),
             ),
@@ -607,11 +644,16 @@ MONTE_CARLO_SECTIONS: tuple[Section, ...] = (
         "Landing scatter (1-sigma ellipse of the landing points)",
         rows=(
             Row(
-                "count",
-                "Landings",
+                "count", "Landings", "", lambda mc: mc.result.statistics["landing_range"].count, "d"
+            ),
+            Row(
+                "ellipse",
+                "Ellipse",
                 "",
-                lambda mc: None if mc.result.landing is None else mc.result.landing.count,
-                "d",
+                lambda mc: (
+                    "computed" if mc.result.landing else f"needs {MIN_LANDINGS_FOR_ELLIPSE}+"
+                ),
+                "",
             ),
             Row("mean_north", "Mean North", "m", _landing_scatter("mean_north")),
             Row("mean_east", "Mean East", "m", _landing_scatter("mean_east")),

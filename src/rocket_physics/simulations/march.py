@@ -336,7 +336,7 @@ class _March:
 
     def _open_canopy(self, p: int, member: int, t: float) -> None:
         self.deployment.open(p, member)
-        self.events.append(Event(time=t, index=member, kind="parachute_open"))
+        self.events.append(Event(time=t, index=member, kind="parachute_open", canopy=p + 1))
 
     def _land(self, member: int, y: np.ndarray, t: float) -> None:
         """Touch-down: the member rests where it hit, on the ground plane (Down = 0 at the pad)."""
