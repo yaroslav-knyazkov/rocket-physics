@@ -102,7 +102,10 @@ def _text(value: Any, fmt: str) -> str:
     """The printed form of a value; `n/a` when there is none."""
     if value is None or (isinstance(value, float | np.floating) and math.isnan(value)):
         return "n/a"
-    return format(value, fmt)
+    text = format(value, fmt)
+    if text.startswith("-") and set(text[1:]) <= set("0."):  # a small negative rounds to "-0.0"
+        text = text[1:]
+    return text
 
 
 def _plain(value: Any) -> Any:

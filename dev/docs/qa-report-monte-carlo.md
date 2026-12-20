@@ -94,3 +94,15 @@ All three: roughly -25 to -30 %. A first guess, a single-layer fast path in `Isa
 
 - Two idle `python.exe con.py` processes (PIDs 2944, 23316) are left: a script named `con.py` is the Windows device CON, so Python waited on stdin. My `taskkill` of them was denied by the auto-mode classifier; I did not retry. The orchestrator or user should kill them. Do not name Windows scripts `con.py`.
 - `uv` not used; tests ran with the shared stage4-aero venv and `PYTHONUTF8=1 PYTHONPATH=<worktree>/src`.
+
+## Fixes (developer)
+
+- C1: "Max acceleration" is now "Max acceleration before canopies" (samples before the first `parachute_open`, plus the one sample before it, whose central difference reads the next one); "Max drag of the canopies" is replaced by "Drag of the canopies at touch-down" (steady descent, about the weight). Same values within 5 % at steps 0.1 / 0.05 / 0.0125 (test).
+- C2: `render._text` drops the sign of a result that rounds to zero ("-0.0" -> "0.0"; "-inf" kept).
+- C3: bearing is `n/a` for a landing closer than 1e-6 m to the pad; a circular Monte Carlo ellipse has bearing NaN (`n/a`).
+- C4: `Event` has an optional `canopy` (1, 2, ...), set in `march.py` by one argument; the tables say "parachute 1 open", "parachute 2 open". `to_dict` adds `canopy` only when set.
+- M1: failure reason is `path: message` per invalid field (pydantic), no URL; capped at 100 characters.
+- M2: summary has "Flown, but not landed" (`MonteCarloResult.not_landed`).
+- M3: landing section shows the real landing count and "Ellipse: computed / needs 3+".
+- M4: inputs table std is NaN for one sample, no numpy warning.
+- Tests: xfail marks removed; new tests in `tests/unit/test_qa_monte_carlo.py`. Note: `test_demo_flight` fails if run after `simulations/test_monte_carlo.py` in one process (that test registers `wind.mine` globally); it passes alone, not caused by this work.

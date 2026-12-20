@@ -1,6 +1,5 @@
 """QA checks of the Monte Carlo statistics, distributions and console text, against independent
-numpy calculations. The strict xfail tests are open defects (see dev/docs/qa-report-monte-carlo.md):
-they turn into failures when the defect is fixed, so the marker must then be removed."""
+numpy calculations, and the fixes of the defects in dev/docs/qa-report-monte-carlo.md."""
 
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ import rocket_physics.simulations.monte_carlo as mc
 from rocket_physics.config.dispersion import Dispersion
 from rocket_physics.errors import ConfigError
 from rocket_physics.metrics.dispersion import landing_scatter, statistics
-from rocket_physics.presentation import MonteCarloInfo
+from rocket_physics.presentation import FlightInfo, MonteCarloInfo
 from rocket_physics.presentation.render import _text
 from rocket_physics.types.monte_carlo import LandingScatter, MonteCarloResult, Statistics
 
@@ -150,13 +149,79 @@ def _result(landing: LandingScatter | None) -> MonteCarloResult:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="QA defect: a one-sample study emits a numpy RuntimeWarning")
 def test_one_sample_inputs_table_emits_no_warning() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         MonteCarloInfo(_result(None)).data_inputs()
 
 
-@pytest.mark.xfail(strict=True, reason="QA defect: a rounded negative zero prints as -0.0")
 def test_no_negative_zero_in_the_console_text() -> None:
     assert _text(-0.04, ".1f") == "0.0"
+    assert _text(-1.5, ".1f") == "-1.5"
+    assert _text(float("-inf"), ".1f") == "-inf"
+
+
+def test_a_round_scatter_has_no_bearing() -> None:
+    north = np.array([1.0, -1.0, 0.0, 0.0])
+    east = np.array([0.0, 0.0, 1.0, -1.0])
+    got = landing_scatter(north, east)
+    assert got is not None and np.isnan(got.bearing)
+
+
+def test_a_landing_on_the_pad_has_no_bearing() -> None:
+    config = _demo()
+    config["site"]["rail_elevation"] = 90.0
+    config["environment"]["wind"] = {"name": "zero", "params": {}}
+    info = FlightInfo(api.run_simulation("flight", config))
+    assert info.data_landing()["bearing"] is None
+
+
+def test_a_failed_sample_gives_a_short_one_line_reason() -> None:
+    config = _demo()
+    config["dispersion"] = {"fields": {"rocket.dry_mass": {"normal": [-1.0, 0.1]}}}
+    config["integration"]["max_step"] = 0.5
+    study = api.run_monte_carlo(config, samples=2)
+    reasons = [f.reason for f in study.failed]
+    assert reasons and all("\n" not in r and "http" not in r for r in reasons)
+    assert all(len(r) <= mc.MAX_REASON_CHARS for r in reasons)
+    assert "rocket.dry_mass" in reasons[0]
+
+
+def test_samples_that_flew_but_did_not_land_are_counted_and_shown() -> None:
+    result = _result(None)
+    stats = dict(result.statistics)
+    stats["landing_range"] = Statistics(0, *([np.nan] * 8))
+    one_flown = MonteCarloResult(**{**vars(result), "statistics": stats})
+    assert one_flown.not_landed == one_flown.succeeded == 2
+    assert MonteCarloInfo(one_flown).data_summary()["not_landed"] == 2
+
+
+def test_too_few_landings_say_so_and_keep_the_count() -> None:
+    result = _result(None)  # statistics hold 1 landing, no ellipse
+    data = MonteCarloInfo(result).data_landing()
+    assert data["count"] == 1
+    assert data["ellipse"] == "needs 3+"
+
+
+def test_parachute_events_say_which_canopy_opened() -> None:
+    config = _demo()
+    config["integration"]["max_step"] = 0.2
+    result = api.run_simulation("flight", config)
+    opened = [e for e in result.events.events if e.kind == "parachute_open"]
+    assert [e.canopy for e in opened] == [1, 2]
+    labels = [line["label"] for line in FlightInfo(result).data_aero()["table"]]
+    assert {"parachute 1 open", "parachute 2 open"} <= set(labels)
+
+
+def test_max_acceleration_and_canopy_drag_do_not_depend_on_the_step() -> None:
+    shown = []
+    for step in (0.1, 0.05, 0.0125):
+        config = _demo()
+        config["integration"]["max_step"] = step
+        info = FlightInfo(api.run_simulation("flight", config))
+        shown.append(
+            (info.data_summary()["max_acceleration"], info.data_aero()["chute_drag_landing"])
+        )
+    accelerations, drags = zip(*shown)
+    assert max(accelerations) == pytest.approx(min(accelerations), rel=0.05)
+    assert max(drags) == pytest.approx(min(drags), rel=0.05)

@@ -106,11 +106,14 @@ def test_a_scenario_without_dispersion_is_refused() -> None:
         api.run_monte_carlo(_scenario({"fields": {}}), samples=2)
 
 
-def test_a_model_registered_at_run_time_needs_one_process() -> None:
+def test_a_model_registered_at_run_time_needs_one_process(monkeypatch) -> None:
     import pydantic
 
     class Config(pydantic.BaseModel):
         pass
+
+    # A fresh registry for this test, so "wind.mine" does not stay in the global one.
+    monkeypatch.setattr(api, "_model_registry", None)
 
     api.register_model("wind", "mine", lambda config: None, config_model=Config)
     with pytest.raises(ConfigError, match="wind.mine.*workers=1"):

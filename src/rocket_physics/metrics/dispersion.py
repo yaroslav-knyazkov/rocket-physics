@@ -11,6 +11,9 @@ from rocket_physics.types.monte_carlo import LandingScatter, Statistics
 #: The ellipse needs a covariance; three points is the least that is not a line.
 MIN_LANDINGS_FOR_ELLIPSE = 3
 
+#: The axes closer than this (relative) make the ellipse a circle.
+ROUND_ELLIPSE = 1e-9
+
 
 def statistics(values: np.ndarray) -> Statistics:
     """Mean, sample standard deviation, standard error of the mean, extremes and the 5th, 50th
@@ -42,13 +45,17 @@ def landing_scatter(north: np.ndarray, east: np.ndarray) -> LandingScatter | Non
     points = np.column_stack([north[landed], east[landed]])
     variances, axes = np.linalg.eigh(np.cov(points, rowvar=False))  # ascending
     major = axes[:, 1]  # (North, East) components of the long axis
+    semi_major = float(np.sqrt(variances[1]))
+    semi_minor = float(np.sqrt(max(variances[0], 0.0)))
+    # A circle (or a single point) has no long axis: its bearing means nothing.
+    is_round = semi_major - semi_minor <= ROUND_ELLIPSE * semi_major
     return LandingScatter(
         count=points.shape[0],
         mean_north=float(points[:, 0].mean()),
         mean_east=float(points[:, 1].mean()),
-        semi_major=float(np.sqrt(variances[1])),
-        semi_minor=float(np.sqrt(max(variances[0], 0.0))),
-        bearing=float(np.degrees(np.arctan2(major[1], major[0])) % 180.0),
+        semi_major=semi_major,
+        semi_minor=semi_minor,
+        bearing=np.nan if is_round else float(np.degrees(np.arctan2(major[1], major[0])) % 180.0),
     )
 
 
