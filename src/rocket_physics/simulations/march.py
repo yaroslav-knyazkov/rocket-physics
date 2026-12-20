@@ -40,7 +40,7 @@ from rocket_physics.dynamics.translational import (
     ForceSources,
     ModelOutput,
     StepRHS,
-    air_density_at,
+    canopy_density,
     make_point_rhs,
 )
 from rocket_physics.errors import ModelError, StepFailure
@@ -517,8 +517,9 @@ class _March:
     def _worst_rate(self, y: np.ndarray, cd_area: np.ndarray, live: np.ndarray, t: float) -> float:
         """The largest `rho C_D S V / m` over the live members, `V` the speed through the air."""
         air = self.surroundings.at(t, y[:, 0:3])
+        atmosphere = self.models.sources.atmosphere
         rate = stiffness_rate(
-            air_density_at(self.models.sources, air.altitude),
+            canopy_density(None if atmosphere is None else atmosphere.state(air.altitude)),
             cd_area,
             norm(y[:, 3:6] - air.v_air),
             y[:, 6],

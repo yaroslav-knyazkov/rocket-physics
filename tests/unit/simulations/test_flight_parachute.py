@@ -16,6 +16,7 @@ from scipy.integrate import solve_ivp
 from rocket_physics.config.recovery import Parachute
 from rocket_physics.dynamics.frames import rail_direction_ned
 from rocket_physics.errors import ModelError
+from rocket_physics.models.atmosphere.constant import ConstantAtmosphere, ConstantAtmosphereConfig
 from rocket_physics.simulations.flight import run_flight
 from rocket_physics.types.frames import LaunchFrame
 
@@ -52,7 +53,7 @@ def _fly(
         mass_flow_rate=lambda t: 0.0,
         air_velocity=lambda t, pos: np.broadcast_to(np.asarray(wind), pos.shape).copy(),
         parachutes=parachutes,
-        air_density=lambda h: np.full_like(np.asarray(h, dtype=float), RHO),
+        atmosphere=ConstantAtmosphere(ConstantAtmosphereConfig(density_kg_m3=RHO)),
         **kwargs,
     )
 

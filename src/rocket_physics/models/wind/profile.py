@@ -47,11 +47,13 @@ class ProfileWind:
         self._vectors = np.array(
             [wind_vector(s, d) for s, d in zip(config.speeds_m_s, config.directions_from_deg)]
         )
+        self._blowing = [i for i in range(3) if np.any(self._vectors[:, i] != 0.0)]
 
     def velocity(self, height: np.ndarray, t: np.ndarray) -> np.ndarray:
         """`(..., 3)`, for `height` above ground."""
         del t  # the profile does not change in time
         height = np.asarray(height, dtype=float)
-        return np.stack(
-            [np.interp(height, self._heights, self._vectors[:, i]) for i in range(3)], axis=-1
-        )
+        velocity = np.zeros((*height.shape, 3))
+        for i in self._blowing:  # a component that is zero everywhere is not interpolated
+            velocity[..., i] = np.interp(height, self._heights, self._vectors[:, i])
+        return velocity

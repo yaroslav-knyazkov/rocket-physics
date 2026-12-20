@@ -4,7 +4,9 @@
 \subsection{Thrust curve and flight}
 \label{sec:analysis:thrust}
 
-\notsim{neither effect is in a run: both need models that no run can select}
+\notsim{both effects can be switched on in a scenario (\texttt{motor.reference\_pressure} and
+\texttt{motor.propellant\_use}), and neither is switched on by default. No study of their size was
+made.}
 
 \paragraph{Thrust grows with altitude.} From \S\ref{model:thrust:magnitude} the gain is
 $A_e\,(p_{\text{a},0} - p_{\text{a}})$. Its largest possible value, in vacuum, is
@@ -18,8 +20,8 @@ than the simulated one during the burn, and accelerates more.
 \subsection{Misalignment and dispersion}
 \label{sec:analysis:dispersions}
 
-\notsim{not coded: a point mass has no moment equation. There is a configuration type for random
-inputs, but no run reads it.}
+\notsim{the tilted thrust is not coded: a point mass has no moment equation. Random inputs are
+coded in the Monte Carlo study (\S\ref{sec:analysis:montecarlo}), for the inputs the point mass shows.}
 
 \subsubsection{Tilted thrust}
 \label{sec:analysis:misalignment}
@@ -110,10 +112,12 @@ from a long rail reduces it.
 \subsection{Studies}
 \label{sec:analysis:studies}
 
-\notsim{no study is coded. The simulator runs one flight at a time.}
+\notsim{coded: the Monte Carlo study (\S\ref{sec:analysis:montecarlo}), and a controller that steers
+an air brake to a target apogee (\S\ref{sec:control:loop:law}). Not coded: sizing an air brake
+and choosing a motor.}
 
 \restodo{describe each study as a problem with inputs, a goal and limits: reaching a given apogee,
-sizing an air brake, choosing a motor, and dispersion.}
+sizing an air brake, choosing a motor. Dispersion is in \S\ref{sec:analysis:montecarlo}.}
 
 \nomenclature[D]{$\alpha_{\text{trim}}$}{Angle of attack at which the moments balance (rad)}
 \nomenclature[C]{$W$}{Crosswind speed (m/s)}

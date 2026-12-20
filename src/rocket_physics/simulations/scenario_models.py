@@ -33,6 +33,7 @@ from rocket_physics.models.mass.linear_burn import LinearBurnMass, LinearBurnMas
 from rocket_physics.models.protocols import (
     AeroModel,
     AtmosphereModel,
+    AtmosphereState,
     ControlState,
     FlowState,
     WindModel,
@@ -271,8 +272,12 @@ class BodyAero:
         when the atmosphere gives no speed of sound, which is safe only because
         `_require_speed_of_sound_if_aero_needs_mach` has shown before the run that the drag does
         not change with Mach."""
-        speed = np.asarray(speed, dtype=float)
         state = self._atmosphere.state(np.asarray(altitude, dtype=float))
+        return self.flow_in_air(state, speed)
+
+    def flow_in_air(self, state: AtmosphereState, speed: np.ndarray) -> BodyFlow:
+        """`flow` for air that is already worked out."""
+        speed = np.asarray(speed, dtype=float)
         has_sound = state.speed_of_sound is not None
         mach = speed / state.speed_of_sound if has_sound else 0.0 * speed
         coefficients = self._aero.coefficients(
@@ -294,6 +299,10 @@ class BodyAero:
         """`DragFn`: no aero model here is time-dependent."""
         del t
         return self.flow(altitude, speed).drag
+
+    def drag_in_air(self, state: AtmosphereState, speed: np.ndarray) -> ModelOutput:
+        """The same drag for air that is already worked out (`ForceSources.drag_in_air`)."""
+        return self.flow_in_air(state, speed).drag
 
 
 def drag_from_models(

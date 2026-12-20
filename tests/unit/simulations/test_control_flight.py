@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+import rocket_physics.api as api
 from rocket_physics.actuators.interface import Loads, VehicleState
 from rocket_physics.config.scenario import Scenario
 from rocket_physics.errors import ConfigError, ModelError
@@ -22,6 +23,7 @@ from rocket_physics.simulations.flight import run_flight_from_scenario
 from rocket_physics.types.results import SimulationResult
 
 DEMO = Path(__file__).resolve().parents[3] / "examples" / "demo_rocket.toml"
+G = 9.80665
 FREE_APOGEE = 2084.2  # m above the pad, no brake
 TARGET = 1950.0  # reachable: fully open brakes give about 1800 m
 
@@ -225,6 +227,53 @@ def test_a_parachute_at_apogee_and_a_brake_land_in_order() -> None:
     kinds = [e.kind for e in result.events.events]
     assert kinds == ["rail_exit", "burnout", "apogee", "parachute_open", "ground_impact"]
     assert result.landings[0] is not None
+
+
+# -- the force of the actuator in the history -----------------------------------------------------
+
+
+def test_m_a_is_the_sum_of_the_forces_in_the_history_of_a_braked_flight() -> None:
+    """Vertical flight in still air after burnout: `m a = -(D + D_brake + m g)`, all along Down."""
+    data = _data(_apogee_law(sample_rate_hz=50.0), duration=40.0)
+    result = _fly(data)
+    history = api.flight_history(data, result)
+    brake = history.actuator_force
+    assert brake.max() > 20.0  # the brake really opened, and it is a large part of the drag
+    apogee = next(e.time for e in result.events.events if e.kind == "apogee")
+    coasting = (history.t > 4.0) & (history.t < apogee - 1.0)
+    pull = history.mass * G + history.drag + brake  # N, downwards
+    np.testing.assert_allclose(
+        (history.mass * history.acceleration)[coasting], pull[coasting], rtol=1e-2
+    )  # the brake moves between the samples, which a central difference smooths
+    without_the_brake = history.mass * G + history.drag
+    assert np.abs(without_the_brake - pull)[coasting].max() > 20.0  # so the test sees the brake
+
+
+def test_the_history_has_no_actuator_force_without_control() -> None:
+    data = _data(brake=False)
+    history = api.flight_history(data, _fly(data))
+    assert not history.actuator_force.any()
+
+
+def test_your_own_actuator_force_is_logged_without_knowing_what_it_is() -> None:
+    result = _fly(_data(brake=False), controller=lambda estimate: 5.0, actuator=SideForce())
+    force = result.trajectory.aux["actuator_force"][0]
+    assert force.max() == 5.0 and force[0] == 0.0  # the loop starts at burnout
+    assert not np.isnan(force).any()
+
+
+def test_an_actuator_is_told_the_real_mass() -> None:
+    masses: list[float] = []
+
+    class MassReader(SideForce):
+        def loads(self, vehicle: VehicleState, state: np.ndarray) -> Loads:
+            masses.append(float(vehicle.mass[0]))
+            return super().loads(vehicle, state)
+
+    _fly(_data(brake=False), controller=lambda estimate: 5.0, actuator=MassReader())
+    assert not np.isnan(masses).any()
+    assert masses[0] == pytest.approx(9.28)  # dry 8 kg + 1.28 kg propellant at ignition
+    assert masses[-1] == pytest.approx(8.0, abs=1e-3)
 
 
 # -- your own controller and actuator --------------------------------------------------------------

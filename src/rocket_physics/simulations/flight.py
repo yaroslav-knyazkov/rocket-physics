@@ -30,6 +30,7 @@ from rocket_physics.dynamics.translational import DragFn, ExtraForce, ForceSourc
 from rocket_physics.errors import ConfigError, ModelError
 from rocket_physics.metrics import flight as flight_metrics
 from rocket_physics.metrics import impact as impact_metrics
+from rocket_physics.models.protocols import AtmosphereModel, AtmosphereState
 from rocket_physics.models.registry import ModelRegistry
 from rocket_physics.numerics.grid import SAME_POINT_S, make_step_grid
 from rocket_physics.progress import NullSink, ProgressSink
@@ -90,8 +91,9 @@ def run_flight_from_scenario(
         drag=models.drag,
         mass_flow_rate=models.mass_flow_rate,
         air_velocity=models.air_velocity,
-        air_density=models.air_density,
+        atmosphere=models.atmosphere,
         thrust_at_altitude=models.thrust_at_altitude,
+        drag_in_air=models.body.drag_in_air,
         parachutes=scenario.recovery.parachutes if scenario.recovery else (),
         burnout_time=scenario.motor.burn_time,
         rail_friction=site.rail_friction,
@@ -118,8 +120,9 @@ def run_flight(
     mass_flow_rate: Callable[[float], ModelOutput],
     extra_forces: tuple[ExtraForce, ...] = (),
     air_velocity: AirVelocity | None = None,
-    air_density: Callable[[np.ndarray], np.ndarray] | None = None,
+    atmosphere: AtmosphereModel | None = None,
     thrust_at_altitude: Callable[[float, np.ndarray], ModelOutput] | None = None,
+    drag_in_air: Callable[[AtmosphereState, np.ndarray], ModelOutput] | None = None,
     parachutes: Sequence[Parachute] = (),
     burnout_time: float | None = None,
     rail_friction: float = 0.0,
@@ -133,20 +136,20 @@ def run_flight(
     """Integrate `y0` (`(N, 7)`: pos, vel, mass in the launch-site axes) over `t_grid`, until
     `t_grid` ends or every member has landed. `rail_direction` is `(N, 3)`. `rail_length=None`
     means no rail: the flight is free from the start. `rail_exit_speed` is in the metrics when
-    some member started on the rail. `parachutes` need `air_density(altitude)`. `burnout_time`
-    (s) only puts the burnout event in the log. With a `control` loop (`control_loop.py`) the
-    flight is one member and `t_grid` must hold every time of the loop: build it with
-    `make_step_grid(..., extra_points=control.times(t_end))`."""
+    some member started on the rail. `parachutes` and actuators need the `atmosphere`.
+    `burnout_time` (s) only puts the burnout event in the log. With a `control` loop
+    (`control_loop.py`) the flight is one member and `t_grid` must hold every time of the loop:
+    build it with `make_step_grid(..., extra_points=control.times(t_end))`."""
     if rail_length is not None and not (math.isfinite(rail_length) and rail_length > 0.0):
         raise ConfigError(f"run_flight: rail_length must be finite and > 0, got {rail_length!r}")
-    if parachutes and air_density is None:
-        raise ConfigError("run_flight: parachutes need `air_density` (the air they push on)")
+    if parachutes and atmosphere is None:
+        raise ConfigError("run_flight: parachutes need an `atmosphere` (the air they push on)")
     if control is not None:
         _check_control_fits(control, y0, t_grid)
         extra_forces = (*extra_forces, control.force)
     surroundings = Surroundings(frame, gravity, air_velocity)
     sources = ForceSources(
-        surroundings, thrust, drag, extra_forces, air_density, thrust_at_altitude
+        surroundings, thrust, drag, extra_forces, atmosphere, thrust_at_altitude, drag_in_air
     )
 
     flown = march(

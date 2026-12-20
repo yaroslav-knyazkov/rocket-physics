@@ -81,6 +81,18 @@ A further set of symbol-specific conventions, settled alongside the three rules 
           unmarked vector is in the NED frame, except $\bm{\omega}$, $\bm{I}$ and the positions
           $\bm{r}_m$, $\bm{r}_t$, $\bm{r}_p$ on the rocket, which are always in the rocket frame.
     \item Derivatives use an upright $\mathrm{d}$; an overdot is reserved for $\dot{m}$.
+    \item A hat over a symbol is an estimate made by the filter ($\hat{h}$, $\hat{v}$); a hat over a bold
+          symbol is a unit vector, as before ($\hat{\bm{e}}_{rx}$). The filter's own quantities carry
+          the subscript f ($\bm{x}_{\text{f}}$, $\bm{G}_{\text{f}}$).
+    \item The extension of an air brake is $\mathit{ext}$, a number from $0$ (closed) to $1$ (open), not a length.
+    \item Everything of a reaction wheel carries the subscript w: $h_{\text{w}}$ is its angular momentum,
+          $J_{\text{w}}$ its inertia. Bare $h$ is altitude and bare $\Omega$ is Earth's rotation rate,
+          so the speed of a wheel relative to the body is written $\nu$.
+    \item A rate in hertz is $f$ ($f_s$ for a sensor). A latency, the time from the start of a
+          computation to its result, is $t_{\text{lat}}$. Bare $\tau$ is a wheel torque and bare $T$ is
+          thrust.
+    \item $b$ is a bias, $\sigma$ a noise per reading. A bare $u$ is the forward component of
+          $\bm{v}_{\text{rel}}$ in rocket axes, so it is not used for a control input or a motor torque.
 \end{itemize}
 
 \paragraph{Station.} Every point of application is given as a station -- the distance measured

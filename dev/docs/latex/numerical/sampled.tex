@@ -1,15 +1,22 @@
 \subsection{Sampling}
 \label{sec:numerical:sampled}
 
-\notsim{coded in part: the integration step grid is built so that every control-sample boundary
-falls on a grid point, which is the only one of the three grids below that the simulator
-distinguishes. There is no separate reporting grid -- every integration step is returned -- and no
-controller yet to consume the sample rate the grid already respects.}
+Three time grids are easy to mix up. The \emph{integration grid} is the list of steps of the solver, and
+it is chosen for accuracy. The \emph{reporting grid} is what is stored and shown, and it is chosen for
+the size of the output. The \emph{control times} are the moments at which a sensor reads, a controller
+starts or a result is handed over (\S\ref{sec:control:loop:tasks}).
 
-\restodo{Separate three time grids that are easy to conflate: the integration step, which is
-chosen for accuracy; the reporting grid, which is chosen for the size of the output and obtained
-by decimation or by interpolation between steps; and the control sample rate, at which a
-controller is allowed to observe and act. State the interpolation used to move a solution onto
-the reporting grid and the error it introduces, and note that a quantity read from the reporting
-grid alone -- apogee, say -- is accurate only to that grid unless it was located as an event
-instead (\S\ref{sec:numerical:integration}).}
+The simulator builds the integration grid from a largest step, and then adds to it every time at which
+something happens that the equations cannot step across: the control times, the burn time
+(\S\ref{sec:numerical:jump}) and the end of the flight. No step then contains one of them. The rates of the tasks and
+the step need not be related. A sensor at $100$ Hz, a controller at $10$ Hz and a step of $0.05$ s
+all work together, and the control times are exact multiples of $1/f$.
+
+\notsim{coded in part. There is no separate reporting grid: every integration step is returned, so
+the stored samples are the steps, including the extra ones. The interpolation between samples that a
+reporting grid would need does not exist.}
+
+\restodo{Separate the reporting grid from the integration step: choose it for the size of the output,
+and obtain it by decimation or by interpolation between steps. State the interpolation used and the error
+it introduces. A quantity read from the reporting grid alone, apogee for example, is accurate only to that
+grid unless it was located as an event instead (\S\ref{sec:numerical:integration}).}

@@ -5,8 +5,9 @@
 \subsection{Terrain and impact}
 \label{sec:systems-terrain}
 
-\notsim{a run knows nothing about the ground. It integrates for a fixed time and passes through
-the surface. The impact below has to be read from the finished run.}
+\notsim{only flat ground at the height of the launch site is coded. A run stops at the ground: the
+touch-down is found inside the time step by bisection, the rocket rests at that point, and the run
+ends when every member has landed. Sloped ground and an elevation map are not coded.}
 
 \subsubsection{Two heights}
 \label{sec:systems-terrain:heights}
@@ -26,8 +27,8 @@ Each height has its own use:
           surface (\S\ref{model:wind}).
 \end{itemize}
 %
-A reported apogee must say which of the two it is. The code reports $h$, so the launch-site height
-$h_0$ is included.
+A reported apogee must say which of the two it is. The code reports both, as two metrics: the
+maximum of $h$, which includes the launch-site height $h_0$, and the maximum of $h_{\text{AGL}}$.
 
 \subsubsection{Impact}
 \label{sec:systems-terrain:impact}
@@ -64,29 +65,30 @@ The ground is flat at the height of the launch site:
     h_{\text{AGL}} = h - h_0 .
 \end{equation}
 %
-Impact is then found after the run. Take the first two neighbouring samples $k$ and $k+1$ after
-apogee with $h_{\text{AGL},k} > 0 \geq h_{\text{AGL},k+1}$, and interpolate between them,
+The run finds the impact itself, as an event, and records its exact time. An impact metric that reads
+a stored run uses that time when it is there. Without it, it takes the first two neighbouring samples
+$k$ and $k+1$ after apogee with $h_{\text{AGL},k} > 0 \geq h_{\text{AGL},k+1}$, and interpolates
+between them,
 %
 \begin{equation}
     t_{\text{impact}} = t_k + \frac{h_{\text{AGL},k}}{h_{\text{AGL},k} - h_{\text{AGL},k+1}}
         \left( t_{k+1} - t_k \right) .
 \end{equation}
 %
-Position and speed at impact come from the same interpolation. Everything in the stored run after
-$t_{\text{impact}}$ has no meaning.
+Position and speed at impact come from the same interpolation. When the run itself stopped at the
+ground, the samples after $t_{\text{impact}}$ show the rocket at rest at the landing point.
 
 \subsubsection{To introduce later}
 \label{sec:systems-terrain:later}
 
 \simtodo{everything in this list}
 \begin{itemize}
-    \item an impact metric in the library: landing point, time and speed;
-    \item stopping the run at impact;
     \item sloped ground, $h_{\text{ground}} = h_0 + k_x x + k_y y$, with $k_x$ and $k_y$ the slopes to the North and East;
     \item an elevation map, looked up and interpolated at $(x, y)$;
     \item ground on the curved Earth, with $h$ measured along the ellipsoid normal
           (\S\ref{sec:systems-frames});
-    \item parachute opening at a given $h_{\text{AGL}}$;
+    \item parachute opening at a given $h_{\text{AGL}}$ on sloped ground (today it opens at a height above the
+          pad);
     \item the wind profile in $h_{\text{AGL}}$, with a surface roughness per terrain type
           (\S\ref{model:wind}).
 \end{itemize}

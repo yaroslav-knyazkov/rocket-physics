@@ -29,7 +29,9 @@ class FlightHistory:
     `altitude` is above sea level, `height` above the pad, `speed` over the ground and
     `air_speed` through the air (they differ in wind). `drag` and `drag_coefficient` are those of
     the bare body; `chute_drag` is the drag of the open canopies on top, zero until one opens, so
-    the total is `drag + chute_drag`. `mach` is NaN if the atmosphere has no speed of sound.
+    the total is `drag + chute_drag` plus `actuator_force`, the size of the force of the actuator
+    of a controlled flight (an air brake's drag; zero without control) as the flight used it at
+    the start of the step from each sample. `mach` is NaN if the atmosphere has no speed of sound.
     `acceleration` is the size of the ground acceleration, from the stored velocity (central
     differences) up to touch-down, zero after: it includes gravity, an accelerometer would read
     it without."""
@@ -44,6 +46,7 @@ class FlightHistory:
     drag_coefficient: np.ndarray
     drag: np.ndarray
     chute_drag: np.ndarray
+    actuator_force: np.ndarray
     thrust: np.ndarray
     mass: np.ndarray
     acceleration: np.ndarray
@@ -81,6 +84,7 @@ def flight_history(
         drag_coefficient=flow.drag_coefficient,
         drag=flow.drag,
         chute_drag=norm(chute),
+        actuator_force=trajectory.aux.get("actuator_force", np.zeros((1, t.size)))[0],
         thrust=np.asarray(models.thrust(t)) * np.ones_like(t),
         mass=trajectory.y[0, :, 6],
         acceleration=_acceleration(t, vel, result),

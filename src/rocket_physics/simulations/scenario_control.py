@@ -76,7 +76,7 @@ def control_from_scenario(
     return FlightControl(
         controller,
         actuator,
-        point_mass_force(actuator, surroundings, models.atmosphere),
+        point_mass_force(actuator),
         sensing,
         spec,
         start_time=spec.gains.get("start_time", scenario.motor.burn_time),

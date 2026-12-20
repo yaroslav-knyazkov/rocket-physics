@@ -339,7 +339,7 @@ def test_n_identical_members_yield_n_identical_trajectories() -> None:
 def test_step_index_is_constant_across_the_stages_of_a_step_and_counts_steps() -> None:
     calls: list[tuple[float, int]] = []
 
-    def record(t: float, step: int, pos: np.ndarray, vel: np.ndarray) -> np.ndarray:
+    def record(t, step, pos, vel, mass, air) -> np.ndarray:
         calls.append((t, step))
         return np.zeros((pos.shape[0], 3))
 
@@ -356,7 +356,7 @@ def test_a_constant_extra_force_gives_the_closed_form_sideways_drift() -> None:
     (it has no component along it) and gives `E = F/(2m) (t - t_release)^2` afterwards."""
     force, mass = 2.0, 5.0
     t = _grid(0.01, 4.0)
-    east = lambda t, step, pos, vel: np.tile([0.0, force, 0.0], (pos.shape[0], 1))  # noqa: E731
+    east = lambda t, step, pos, vel, mass, air: np.tile([0.0, force, 0.0], (pos.shape[0], 1))  # noqa: E731
     result = _run(
         t,
         elevation=90.0,

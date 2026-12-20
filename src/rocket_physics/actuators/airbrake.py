@@ -48,6 +48,9 @@ class AirbrakeActuator:
         return np.zeros(0)
 
     def loads(self, vehicle: VehicleState, state: np.ndarray) -> Loads:
+        if self.extension(vehicle.t) == 0.0:  # a closed brake adds nothing: skip the drag table
+            no_force = np.zeros_like(vehicle.velocity_air)
+            return Loads(force=no_force, moment=no_force)
         flow = FlowState(mach=vehicle.mach, angle_of_attack=vehicle.alpha)
         delta_cd = self._drag.increment(flow, np.asarray(self.extension(vehicle.t)))
         velocity = vehicle.velocity_air

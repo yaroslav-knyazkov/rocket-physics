@@ -25,10 +25,13 @@ equation above depends on $p_{\text{a}}$, so
     T(t, p_{\text{a}}) = T_{\text{meas}}(t) + A_e\, (p_{\text{a},0} - p_{\text{a}}) .
 \end{equation}
 %
-The correction applies only while the motor burns.
+The correction applies only while the motor burns. After burnout the thrust is zero, and a
+correction there would make thrust out of nothing.
 
-\notsim{coded and tested, but no run can select it. The coded version also adds the correction
-after burnout, where thrust must be zero.}
+A run switches it on by giving the pressure at which the curve was measured and the nozzle exit area.
+It then needs an atmosphere that gives the pressure, and refuses one that does not. Without these
+numbers the curve is used as it is. The correction gains with height: it is zero at the test-stand
+pressure and largest in vacuum, $A_e\, p_{\text{a},0}$.
 
 \subsubsection{Propellant flow}
 \label{model:thrust:depletion}
@@ -48,7 +51,7 @@ follow.
     \qquad \text{for } 0 \le t \le t_b, \text{ and zero otherwise.}
 \end{equation}
 %
-Needs only the propellant mass and the burn time $t_b$. This is what every run uses today.
+Needs only the propellant mass and the burn time $t_b$. This is the default of a run.
 
 \paragraph{Flow from the thrust curve.}
 \begin{equation}
@@ -64,7 +67,11 @@ is its definition. A data sheet gives only its average over the burn. With that 
 $m_{\text{prop},0}$ is used up at burnout. The real $I_{\text{sp}}$ changes a little with chamber
 pressure.
 
-\notsim{coded and tested, but no run can select it}
+A run selects this with the setting \texttt{motor.propellant\_use = "thrust-curve"}. The total impulse
+is the exact integral of the piecewise-linear curve, summed over its nodes, so the propellant is used
+up at the burn time up to rounding. The flow follows the curve as measured, without the pressure
+correction: the extra thrust of low ambient pressure comes from the nozzle and not from burning more
+propellant.
 
 \paragraph{Measured mass.} If $m(t)$ was measured, it is used directly.
 \notsim{not coded}

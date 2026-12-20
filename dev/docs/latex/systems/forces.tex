@@ -7,7 +7,8 @@
 \label{sec:systems-flight:forces}
 
 Three forces act on the rocket in atmospheric flight: weight, thrust and the aerodynamic force.
-Each has a size, a direction and a point where it acts.
+Each has a size, a direction and a point where it acts. A fourth kind, the load of an actuator that a
+controller commands, is added in \S\ref{sec:systems-actuators}.
 
 \begin{center}
 \small
@@ -20,6 +21,8 @@ Each has a size, a direction and a point where it acts.
     Aerodynamic & $-\bar{q}\,S_{\text{ref}}\,(C_X, C_Y, C_Z)^{\!\top}$ &
         centre of pressure $\bm{r}_p$ &
         \S\ref{model:aerodynamics}, \S\ref{model:atmosphere} \\
+    Actuator & $\bm{F}_{\text{act}}$, $\bm{M}_{\text{act}}$ & given by the actuator &
+        \S\ref{model:actuation} \\
 \end{tabular}
 \end{center}
 
@@ -119,7 +122,7 @@ are written in rocket axes here:
 \begin{equation}
     \sum \bm{M} = (\bm{r}_t - \bm{r}_m) \times \bm{F}^{\,r}_{\text{thrust}}
                 + (\bm{r}_p - \bm{r}_m) \times \bm{F}^{\,r}_{\text{aero}}
-                + \bm{M}^{\,r}_{\text{aero}} .
+                + \bm{M}^{\,r}_{\text{aero}} + \bm{M}^{\,r}_{\text{act}} .
 \end{equation}
 %
 $\bm{M}^{\,r}_{\text{aero}}$ is what is left when the aerodynamic force is placed at one fixed point
@@ -152,13 +155,57 @@ In the same way the tilted thrust above gives the pitch moment
 %
 for a nozzle and a centre of mass on the axis.
 
+\subsubsection{Actuators}
+\label{sec:systems-actuators}
+
+An actuator is something a controller commands: an air brake, a reaction wheel. It is added to the sums
+of forces and moments as one more term, $\bm{F}_{\text{act}}$ in North, East, Down axes and
+$\bm{M}_{\text{act}}$ in rocket axes about the centre of mass. The equations of motion are
+otherwise the same. The rocket hands the actuator its state, and the actuator hands back the loads
+(\S\ref{model:actuation}). This is the reason the controller and its actuators can be studied as
+separate programs: the rocket needs to know nothing but the two terms.
+
+\paragraph{Air brake.} The brake adds drag along the relative airflow. The aerodynamic force of the
+body (\S\ref{sec:systems-flight:aero}) is not touched. With $\Delta C_D$ the extra drag coefficient of the
+brake, on the reference area of the rocket,
+%
+\begin{equation}
+    \label{eq:actuators:brake-force}
+    \bm{F}_{\text{act}} = -\,\bar{q}\, S_{\text{ref}}\, \Delta C_D(\mathit{Ma}, \alpha, \mathit{ext})\,
+        \hat{\bm{v}}_{\text{rel}} .
+\end{equation}
+%
+\notsim{coded, but not cited by the code yet.}
+The minus sign puts the force against the relative velocity, as for any drag. The coefficient comes
+from a model that is either a formula or a table (\S\ref{model:aerodynamics:airbrake}). It is
+exactly zero for a closed brake, $\mathit{ext} = 0$, so a rocket with a closed brake flies as one without.
+The brake gives no moment and no lift in the model, which is right only for a brake that opens
+symmetrically about the axis. In the point-mass flight the force simply joins the other extra forces.
+
+\paragraph{Reaction wheels.} Wheels give no force. They give a moment on the body, and that moment has
+an internal part (the motor pushing against the body) and a gyroscopic part (the spinning wheel in a
+turning body),
+%
+\begin{equation}
+    \label{eq:actuators:wheel-moment}
+    \bm{M}_{\text{act}} = -\,\bm{A}_{\text{w}}\bm{\tau}
+        - \bm{\omega} \times (\bm{A}_{\text{w}}\bm{h}_{\text{w}}) ,
+\end{equation}
+%
+\notsim{coded in a separate rotation run, not in the flight.}
+with $\bm{A}_{\text{w}}$ the matrix of the wheel axes, $\bm{\tau}$ the torques on the wheels and
+$\bm{h}_{\text{w}}$ their angular momenta. The derivation, the signs and the limits of the motor are in
+\S\ref{model:actuation:wheels}. The equation needs the body inertia without the wheels' spin inertia,
+$\bm{I}_{\text{b}}$, and the wheel momenta become states of the integration.
+
 \subsubsection{Newton's law}
 \label{sec:systems-flight:application}
 
 \begin{align}
     \label{eq:flight:newton}
     m(t)\, \dfrac{\mathrm{d}\bm{v}}{\mathrm{d}t} &= \sum \bm{F}
-      = \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}} , \\
+      = \bm{F}_{\text{weight}} + \bm{F}_{\text{thrust}} + \bm{F}_{\text{aero}}
+        + \bm{F}_{\text{act}} , \\
     \bm{I}(t)\, \dfrac{\mathrm{d}\bm{\omega}}{\mathrm{d}t}
       + \bm{\omega} \times \big( \bm{I}(t)\, \bm{\omega} \big)
       &= \sum \bm{M} .
@@ -202,6 +249,10 @@ station aft of the nose tip and its sideways offsets (m)}
 station aft of the nose tip (m)}
 \nomenclature[E]{$A_x$, $A_y$, $A_z$}{Rocket-axis components of the aerodynamic force: axial, side,
 normal (N)}
+\nomenclature[E]{$\bm{F}_{\text{act}}$, $\bm{M}_{\text{act}}$}{Force and moment of the actuators
+(brake, wheels), commanded by a controller (N, N\,m)}
+\nomenclature[F]{$\Delta C_D$}{Drag coefficient added by an air brake, on $S_{\text{ref}}$
+(dimensionless)}
 \nomenclature[E]{$\bm{M}_{\text{aero}}$}{Aerodynamic moment that remains once the force is placed at
 $\bm{r}_p$ (N\,m)}
 \nomenclature[F]{$C_X$, $C_Y$, $C_Z$}{Aerodynamic force coefficients along the rocket axes

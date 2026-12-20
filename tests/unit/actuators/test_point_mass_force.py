@@ -8,8 +8,10 @@ from flight_helpers import FlatGravity, run_along_rail
 
 from rocket_physics.actuators.interface import Loads, VehicleState
 from rocket_physics.actuators.point_mass import point_mass_force
+from rocket_physics.dynamics.axis import norm
 from rocket_physics.dynamics.surroundings import Surroundings
-from rocket_physics.errors import ConfigError
+from rocket_physics.dynamics.translational import Air
+from rocket_physics.errors import ConfigError, ModelError
 from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.numerics.grid import make_step_grid
 from rocket_physics.types.frames import LaunchFrame
@@ -41,11 +43,17 @@ class SideForce:
         return Loads(force=force, moment=np.zeros_like(force))
 
 
-def _wrap(actuator: SideForce):
-    surroundings = Surroundings(
-        LaunchFrame(earth="flat", latitude=39.0, elevation=0.0), FlatGravity()
-    )
-    return point_mass_force(actuator, surroundings, Isa(IsaConfig()))
+ISA = Isa(IsaConfig())
+SURROUNDINGS = Surroundings(LaunchFrame(earth="flat", latitude=39.0, elevation=0.0), FlatGravity())
+
+
+def _ask(actuator: SideForce, pos, vel, mass=(2.0,), atmosphere=ISA) -> np.ndarray:
+    """What `point_mass_force(actuator)` answers in the air a force evaluation would give."""
+    pos, vel, mass = np.array(pos), np.array(vel), np.array(mass)
+    where = SURROUNDINGS.at(0.0, pos)
+    v_rel = vel - where.v_air
+    air = Air(where.altitude, v_rel, norm(v_rel), atmosphere.state(where.altitude))
+    return point_mass_force(actuator)(0.0, 0, pos, vel, mass, air)
 
 
 def test_a_side_force_acts_in_the_flight_without_any_change_to_it() -> None:
@@ -56,28 +64,52 @@ def test_a_side_force_acts_in_the_flight_without_any_change_to_it() -> None:
         pos0=(0.0, 0.0, -1000.0),
         speed0=0.0,
         gravity=FlatGravity(0.0),
-        extra_forces=(_wrap(SideForce(newtons)),),
+        atmosphere=ISA,
+        extra_forces=(point_mass_force(SideForce(newtons)),),
     )
     assert result.trajectory.y[0, -1, 4] == pytest.approx(newtons * t_end / mass, rel=1e-12)
 
 
 def test_the_force_is_the_same_when_asked_twice() -> None:
     actuator = SideForce(3.0)
-    force = _wrap(actuator)
-    pos, vel = np.array([[0.0, 0.0, -500.0]]), np.array([[10.0, 0.0, -50.0]])
-    assert np.array_equal(force(1.0, 0, pos, vel), force(1.0, 0, pos, vel))
+    pos, vel = [[0.0, 0.0, -500.0]], [[10.0, 0.0, -50.0]]
+    assert np.array_equal(_ask(actuator, pos, vel), _ask(actuator, pos, vel))
 
 
-def test_the_actuator_is_told_the_air_around_it() -> None:
+def test_the_actuator_is_told_the_air_around_it_and_the_mass() -> None:
     actuator = SideForce(1.0)
-    _wrap(actuator)(0.0, 0, np.array([[0.0, 0.0, -2000.0]]), np.array([[0.0, 0.0, -100.0]]))
+    _ask(actuator, [[0.0, 0.0, -2000.0]], [[0.0, 0.0, -100.0]], mass=(7.5,))
     seen = actuator.seen[0]
     assert seen.velocity_air[0] == pytest.approx([0.0, 0.0, -100.0])
     assert seen.density[0] == pytest.approx(1.0066, rel=1e-3)  # ISA, 2000 m
     assert seen.mach[0] == pytest.approx(100.0 / 332.5, rel=1e-3)
     assert seen.alpha[0] == 0.0
+    assert seen.mass[0] == 7.5
+
+
+def test_in_a_flight_the_actuator_gets_the_mass_that_burns_off() -> None:
+    actuator = SideForce(1.0)
+    run_along_rail(
+        make_step_grid(0.0, 1.0, max_step=0.1),
+        mass=5.0,
+        pos0=(0.0, 0.0, -1000.0),
+        mass_flow_rate=lambda t: 1.0,
+        atmosphere=ISA,
+        extra_forces=(point_mass_force(actuator),),
+    )
+    masses = [float(v.mass[0]) for v in actuator.seen]
+    assert masses[0] == 5.0 and min(masses) < 4.2 and not np.isnan(masses).any()
+
+
+def test_an_actuator_needs_an_atmosphere_in_the_flight() -> None:
+    with pytest.raises(ModelError, match="atmosphere"):
+        run_along_rail(
+            make_step_grid(0.0, 0.1, max_step=0.1),
+            pos0=(0.0, 0.0, -1000.0),
+            extra_forces=(point_mass_force(SideForce(1.0)),),
+        )
 
 
 def test_the_point_mass_refuses_an_actuator_that_makes_a_moment() -> None:
     with pytest.raises(ConfigError, match="moment"):
-        _wrap(SideForce(1.0, moment=True))
+        point_mass_force(SideForce(1.0, moment=True))

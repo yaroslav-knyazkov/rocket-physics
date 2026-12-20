@@ -199,11 +199,13 @@ rocket frame, because the directions of $\bm{I}$ are fixed there:
     \label{eq:flight:m3}
     m(t)\, \dfrac{\mathrm{d}\bm{v}}{\mathrm{d}t}
       &= \bm{F}_{\text{weight}}
-       + \bm{R}(\bm{q}) \left( \bm{F}^{\,r}_{\text{thrust}} + \bm{F}^{\,r}_{\text{aero}} \right) ,
+       + \bm{R}(\bm{q}) \left( \bm{F}^{\,r}_{\text{thrust}} + \bm{F}^{\,r}_{\text{aero}} \right)
+       + \bm{F}_{\text{act}} ,
       \\
     \bm{I}(t)\, \dfrac{\mathrm{d}\bm{\omega}}{\mathrm{d}t} + \bm{\omega}\times(\bm{I}(t)\bm{\omega})
       &= (\bm{r}_t - \bm{r}_m)\times\bm{F}^{\,r}_{\text{thrust}}
-       + (\bm{r}_p - \bm{r}_m)\times\bm{F}^{\,r}_{\text{aero}} + \bm{M}^{\,r}_{\text{aero}} .
+       + (\bm{r}_p - \bm{r}_m)\times\bm{F}^{\,r}_{\text{aero}} + \bm{M}^{\,r}_{\text{aero}}
+       + \bm{M}^{\,r}_{\text{act}} .
 \end{align}
 %
 \notsim{not coded: it needs the inertia tensor (\S\ref{model:mass:inertia}) and the angles of
@@ -212,7 +214,11 @@ it.}
 
 $\bm{R}(\bm{q})$ turns rocket components into NED components (\S\ref{sec:appendix:conventions}).
 The term $\bm{\omega}\times(\bm{I}\bm{\omega})$ couples roll, pitch and yaw. In the 3DOF model it is
-zero, since $\bm{\omega}$ and $\bm{I}\bm{\omega}$ are parallel there.
+zero, since $\bm{\omega}$ and $\bm{I}\bm{\omega}$ are parallel there. The actuator terms
+$\bm{F}_{\text{act}}$ and $\bm{M}^{\,r}_{\text{act}}$ are those of \S\ref{sec:systems-actuators}. With
+reaction wheels $\bm{I}$ is the inertia without the wheels' spin inertia, and the moment includes the
+gyroscopic term $-\bm{\omega}\times(\bm{A}_{\text{w}}\bm{h}_{\text{w}})$
+(\eqref{eq:actuation:wheel-body}).
 
 Attitude is stored as a quaternion $\bm{q}$, which changes by
 %

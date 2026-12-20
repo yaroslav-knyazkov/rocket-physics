@@ -1,0 +1,138 @@
+% No \section{} here -- main.tex owns \section{Analysis}. New 2026-12-20.
+% Sources: dev/docs/monte-carlo-notes.md, dev/docs/qa-report-monte-carlo.md and the code in
+% simulations/monte_carlo.py, config/dispersion.py and metrics/dispersion.py.
+
+\subsection{Monte Carlo studies}
+\label{sec:analysis:montecarlo}
+
+One flight answers one question: where does this rocket go if everything is as written? A real
+launch is never as written. The motor delivers a few percent more or less impulse, the rail is a degree
+off, the wind is not the forecast. A Monte Carlo study flies the rocket many times with these
+inputs drawn at random and looks at how the results spread. The spread is the answer. The single nominal
+flight is only the middle of it.
+
+\subsubsection{What varies}
+\label{sec:analysis:montecarlo:inputs}
+
+Any number of the scenario can vary. It is named by its path in the scenario, written with dots, and
+given a distribution. Three distributions exist:
+%
+\begin{center}
+\small
+\begin{tabular}{lll}
+    \textbf{Name} & \textbf{Parameters} & \textbf{Gives} \\
+    \hline
+    \texttt{normal} & mean, $\sigma$ & a new value $\sim \mathcal{N}(\text{mean}, \sigma^2)$ \\
+    \texttt{uniform} & low, high & a new value, every number between the limits equally likely \\
+    \texttt{scale\_normal} & $\sigma$ & a factor $1 + \sigma n$ on the nominal value, $n \sim \mathcal{N}(0, 1)$ \\
+\end{tabular}
+\end{center}
+%
+Only the third works on a list, such as a thrust curve or a table of wind directions. The whole list is
+multiplied by \emph{one} factor, so the shape of the curve is kept. A spread that adds an angle to a
+list of directions is not possible yet (\S\ref{sec:backlog:control}).
+
+Some inputs have to agree with each other. The code does not couple them, and it refuses the ones that cannot be
+varied alone. The mass is handled this way: \texttt{dry\_mass} shifts the initial mass.
+\texttt{propellant\_mass} changes the initial mass and the flow rate together, so the rocket stays
+consistent. Scaling the thrust curve changes the impulse and not the propellant mass, which means the
+specific impulse moves. The burn time and the time axis of the thrust curve, the reference area, the
+diameter, the length and the geometry of the rocket, and the seed are refused: each is tied to something
+else in the scenario.
+
+\paragraph{Where the spreads come from.} The distributions of a real study are measured or taken from
+a data sheet. The ones the demonstration uses are placeholders on a made-up rocket. A study is only as
+good as its inputs (\S\ref{sec:analysis:dispersions:inputs}).
+
+\subsubsection{Independent random streams}
+\label{sec:analysis:montecarlo:streams}
+
+Every sample $k$ has a random stream of its own, created from the study's seed and the number $k$. The draw
+of sample $k$ does not depend on the number of samples, on the order in which they are flown, or on how many
+processes fly them. So a study of $200$ samples starts with the same $100$ flights as a study of $100$, and a
+study on eight processors gives what one processor gives. The sample also gets a seed of its own, from the
+same stream, for the sensor noise of the flight it flies. That seed differs from sample to sample and
+leaves the draws unchanged.
+
+This also lets one rebuild any sample and fly it again in full. A study keeps only the metrics of
+each flight, not its trajectory, to save memory.
+
+\subsubsection{Mean, spread and the error of the mean}
+\label{sec:analysis:montecarlo:statistics}
+
+For one metric (apogee, landing range, \dots) the samples $y_1,\dots,y_N$ give
+%
+\begin{equation}
+    \label{eq:montecarlo:std-error}
+    \bar{y} = \frac{1}{N}\sum_k y_k ,
+    \qquad
+    \hat{\sigma} = \sqrt{\frac{1}{N-1}\sum_k (y_k - \bar{y})^2} ,
+    \qquad
+    \mathrm{SE} = \frac{\hat{\sigma}}{\sqrt{N}} .
+\end{equation}
+%
+\notsim{coded, but not cited by the code yet.}
+The three numbers answer different questions. $\hat{\sigma}$ says \emph{how much the flights differ}. It is a
+property of the rocket and its inputs and does not shrink when more samples are flown. The standard error
+$\mathrm{SE}$ says \emph{how well the mean is known}. It shrinks as $1/\sqrt{N}$, so four times as many
+samples halve it. A result such as ``$1971 \pm 116$ m'' is $\bar{y} \pm \hat{\sigma}$, and its mean is known to
+$\pm 9.5$ m when $N = 150$. Missing values (a failed or a non-landing flight) are left out of all of these.
+The 5th, 50th and 95th percentiles are given as well. They need no assumption about the shape of the distribution.
+
+A share of flights below a limit, for example landing speeds below a value, is a count divided by
+$N$. If $p$ is the share, its standard error is $\sqrt{p(1-p)/N}$.
+
+\subsubsection{The landing ellipse}
+\label{sec:analysis:montecarlo:ellipse}
+
+The landing points are pairs (North, East). Their sample covariance matrix is
+%
+\begin{equation}
+    \label{eq:montecarlo:ellipse}
+    \bm{\Sigma}_{\text{L}} = \begin{pmatrix} \hat{\sigma}_N^2 & \hat{\sigma}_{NE} \\
+        \hat{\sigma}_{NE} & \hat{\sigma}_E^2 \end{pmatrix} ,
+    \qquad
+    \bm{\Sigma}_{\text{L}}\,\hat{\bm{u}}_i = \lambda_i\, \hat{\bm{u}}_i ,
+    \qquad
+    \text{semi-axes } \sqrt{\lambda_1},\ \sqrt{\lambda_2} .
+\end{equation}
+%
+\notsim{coded, but not cited by the code yet.}
+The ellipse is drawn about the mean landing point. Its axes lie along the eigenvectors $\hat{\bm{u}}_i$ of
+$\bm{\Sigma}_{\text{L}}$, and its semi-axes are the standard deviations along them. The bearing is that of the long
+axis, measured clockwise from North and given between $0^\circ$ and $180^\circ$ (an axis has no
+direction, only an orientation). A circle has no long axis, and the bearing is then left undefined.
+
+How much of the scatter the ellipse holds depends on the factor that multiplies the semi-axes. If
+the landing points are Gaussian, the squared distance from the mean in units of $\sigma$ follows the
+distribution with two degrees of freedom, which has $P = 1 - e^{-r^2/2}$ inside the radius $r$. So the
+$1\sigma$ ellipse ($r = 1$) holds $39\%$ of the flights and not $68\%$ as in one dimension. The ellipse
+that holds $95\%$ has $r = \sqrt{-2\ln 0.05} = 2.45$.
+
+\subsubsection{What the result does not tell}
+\label{sec:analysis:montecarlo:limits}
+
+\begin{itemize}
+    \item \emph{The inputs are independent.} Real inputs go together: a stronger wind is often from a
+          certain direction, and a motor with more thrust may burn shorter. Drawing them alone makes the
+          spread too small or too large, and which one depends on the correlation. Correlated draws are not coded.
+    \item \emph{The distributions are chosen, not known.} A normal law is a guess. A tail that matters (the
+          chance that a parachute fails) is not found by $100$ samples. A rare event of probability $p$ needs
+          of the order of $1/p$ samples to be seen at all.
+    \item \emph{The spread of a spread is large.} With $N = 150$ samples the standard deviation $\hat{\sigma}$ is itself known
+          to about $1/\sqrt{2(N-1)} \approx 6\%$ if the values are Gaussian. The ellipse axes inherit that.
+    \item \emph{Failed flights are not part of the statistics.} A flight can fail because the draw made the scenario
+          invalid. The study lists each failure with its reason and counts it, and the statistics use the
+          rest. If failures come from one end of an input, the rest is a biased sample.
+    \item \emph{The study inherits the model.} The point mass turns into the relative wind at once. A real
+          rocket needs time for that and weathercocks differently, so the landing scatter holds the error
+          of this model, and nothing here tells how large it is. The demonstration shows a landing West of the pad
+          with a wind from the West. That is correct for this model and not a measurement.
+    \item \emph{No validation.} No result of a study was compared with a real flight.
+\end{itemize}
+
+\nomenclature[I]{$N$ (samples), $\bar{y}$, $\hat{\sigma}$, $\mathrm{SE}$}{Number of samples of a
+Monte Carlo study, their mean, sample standard deviation and the standard error of the mean. Bare $N$ is
+also the normal reaction of the rail}
+\nomenclature[I]{$\bm{\Sigma}_{\text{L}}$, $\lambda_i$}{Covariance matrix of the landing points and its
+eigenvalues (m\textsuperscript{2})}

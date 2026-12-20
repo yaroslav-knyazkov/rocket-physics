@@ -440,6 +440,9 @@ FLIGHT_SECTIONS: tuple[Section, ...] = (
                 ),
                 Column("drag", "Body drag", "N", lambda f, t: _at_time(f, t, "drag")),
                 Column("chute_drag", "Chute drag", "N", lambda f, t: _at_time(f, t, "chute_drag")),
+                Column(
+                    "actuator_force", "Actuator", "N", lambda f, t: _at_time(f, t, "actuator_force")
+                ),
             ),
             lines=_aero_lines,
         ),

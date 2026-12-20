@@ -143,7 +143,56 @@ tighter target (fully open brakes reach 1800 m) would show more. 10 noisy seeds:
 
 ### Open questions
 
-- Should `ExtraForce` get the mass, so actuators may use it?
+- (answered below, "Follow-ups") Should `ExtraForce` get the mass, so actuators may use it?
 - Random latency from the run seed (spec K: "can come later").
 - A loop run costs about 3 ms per event on top of the flight: a 100 Hz sensor makes a flight take
   about 16 s at 0.05 s steps (the tests use 20 Hz sensors where they can).
+
+## Follow-ups: full state for the actuator, actuator force in the history, speed
+
+### 1. The actuator gets the mass and the air
+
+- `ExtraForce` is now `extra(t, step, pos, vel, mass, air)`. `air` is `translational.Air`
+  (`altitude`, `v_rel`, `speed`, `state`), worked out once per force evaluation in `total_force`.
+- `ForceSources.atmosphere` (an `AtmosphereModel`) replaces `air_density`; `run_flight(atmosphere=...)`
+  likewise. The canopy takes its density from `air.state`. `ForceSources.drag_in_air(state, speed)`,
+  if given, replaces `drag` so the body does not ask the atmosphere again
+  (`BodyAero.drag_in_air`; the scenario flight uses it). The `drag(t, altitude, speed)` of a plain
+  `run_flight` call is unchanged.
+- `point_mass_force(actuator)` takes no surroundings or atmosphere any more: it builds
+  `VehicleState` from `air` and `mass` (mass is no longer NaN). It needs the flight to have an
+  atmosphere (`ModelError` if not). A flight without extras is bitwise the old one.
+- `thrust_at_altitude(t, altitude)` still asks the atmosphere itself (only with `reference_pressure`).
+
+### 2. The actuator force in the history
+
+- `FlightControl.force` wraps the actuator's force and logs its size at the first stage of each
+  step (the stage at the sample time): `trajectory.aux["actuator_force"]`, `(1, K)`, in N, with the
+  same "value at the start of the step from the sample" rule as the other control logs.
+- `FlightHistory.actuator_force` (zero without control) and an "Actuator" column in `info_aero`.
+  The total is `drag + chute_drag + actuator_force` (for a brake, the brake drag). Test: `m a`
+  equals `m g + drag + actuator_force` within 1 % along the coast of a braked flight.
+
+### 3. Speed (trajectories bitwise identical, `np.array_equal` on `y`, `t` and every `aux`)
+
+Best of 3, this machine, `bench.py` in the scratch dir; demo = `examples/demo_rocket.toml` as is;
+controlled = demo vertical, still air, brake, law `airbrake-target-apogee` 20 Hz, accelerometer
+100 Hz, barometer 25 Hz, step 0.05 s, 30 s; pressure = demo with `motor.reference_pressure`.
+
+| Flight | Before | After |
+|---|---|---|
+| demo | 3.04 s | 2.31 s |
+| controlled (100 Hz accelerometer) | 13.85 s | 6.95 s |
+| demo with reference pressure | 3.96 s | 2.97 s |
+
+What paid:
+- the air once per force evaluation (above): about 2.6 atmosphere calls became 1.3 in the controlled flight;
+- the canopy term is skipped while no canopy is open (`chute_cd_area.any()`);
+- `Isa.state` loops over the layers the heights are in (`np.unique`), not over all eight;
+- `ProfileWind` does not interpolate a component that is zero everywhere (Down);
+- `AirbrakeActuator.loads` returns zero at once for a closed brake: this was the largest single gain
+  in the controlled flight (the drag table is a scipy `RegularGridInterpolator`, 170 us a call).
+
+Not done: replacing the table interpolator by `np.interp` (about -25 % more in a controlled flight,
+but not bitwise the same), a scalar path for N = 1, the pressure of `thrust_at_altitude` taken from
+`air.state`.

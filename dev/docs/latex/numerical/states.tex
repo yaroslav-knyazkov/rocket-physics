@@ -18,6 +18,12 @@
 \notsim{the point mass is coded, with position and velocity in the launch-site axes (North, East,
 Down). For 3DOF and 6DOF only the layout exists, without equations.}
 
+An actuator with a state of its own adds it to the state of the body. Each reaction wheel adds one
+number, its angular momentum $h_{\text{w},i}$ (\S\ref{model:actuation:wheels}), so a rotation run with
+$n$ wheels has $n$ more states than the body. An air brake adds none. The filter of the control loop
+has its own state $(h, v_{\text{up}}, b)$, which is not part of the flight
+(\S\ref{sec:control:estimation:filter}).
+
 The variables $h, V, \theta, \psi$ of the scalar form (\S\ref{sec:systems-flight:m1}) are not
 stored. They are computed from $\bm{s}$ and $\bm{v}$ when asked for. Every state uses different
 numbers for the same flight, so results such as altitude and speed are always asked for by name,

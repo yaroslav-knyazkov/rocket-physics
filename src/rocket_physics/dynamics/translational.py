@@ -21,6 +21,7 @@ from rocket_physics.dynamics.forces import drag_vector, thrust_force, weight
 from rocket_physics.dynamics.parachute import chute_drag_vector
 from rocket_physics.dynamics.surroundings import Surroundings
 from rocket_physics.errors import ModelError
+from rocket_physics.models.protocols import AtmosphereModel, AtmosphereState
 
 #: A model output is a scalar or one value per ensemble member.
 ModelOutput = np.ndarray | float
@@ -28,10 +29,23 @@ ModelOutput = np.ndarray | float
 #: `drag(t, altitude, speed)`: drag magnitude at the altitude, for the speed through the air.
 DragFn = Callable[[float, np.ndarray, np.ndarray], ModelOutput]
 
-#: `extra(t, step, pos, vel) -> (N, 3)`: any further force, in the integration axes. `step` is
-#: the index of the time step, so a random force can be drawn once per step and held across the
-#: RK4 stages (a function of `t` alone cannot tell the stages of two steps apart).
-ExtraForce = Callable[[float, int, np.ndarray, np.ndarray], np.ndarray]
+
+@dataclass(frozen=True)
+class Air:
+    """The air around the rocket at one force evaluation, worked out once and shared by every
+    force. `v_rel` is the velocity through the air `(N, 3)`, `speed` its size. `state` is None
+    when the flight was given no atmosphere."""
+
+    altitude: np.ndarray
+    v_rel: np.ndarray
+    speed: np.ndarray
+    state: AtmosphereState | None
+
+
+#: `extra(t, step, pos, vel, mass, air) -> (N, 3)`: any further force, in the integration axes.
+#: `step` is the index of the time step, so a random force can be drawn once per step and held
+#: across the RK4 stages (a function of `t` alone cannot tell the stages of two steps apart).
+ExtraForce = Callable[[float, int, np.ndarray, np.ndarray, np.ndarray, Air], np.ndarray]
 
 #: `rhs(t, y, step) -> dy`, the `RHS` shape plus the step index.
 type StepRHS = Callable[[float, np.ndarray, int], np.ndarray]
@@ -43,11 +57,14 @@ class ForceSources:
     thrust: Callable[[float], ModelOutput]
     drag: DragFn
     extra_forces: tuple[ExtraForce, ...] = ()
-    #: `air_density(altitude)`; only needed when a canopy is open.
-    air_density: Callable[[np.ndarray], np.ndarray] | None = None
+    #: The air, asked once per force evaluation. Needed when a canopy is open, and by an actuator.
+    atmosphere: AtmosphereModel | None = None
     #: `thrust_at_altitude(t, altitude)`: if given, used instead of `thrust(t)` (a thrust that
     #: follows the ambient pressure).
     thrust_at_altitude: Callable[[float, np.ndarray], ModelOutput] | None = None
+    #: `drag_in_air(state, speed)`: if given (it needs `atmosphere`), used instead of `drag`, so
+    #: the body does not ask the atmosphere a second time.
+    drag_in_air: Callable[[AtmosphereState, np.ndarray], ModelOutput] | None = None
 
 
 def total_force(
@@ -62,31 +79,35 @@ def total_force(
 ) -> np.ndarray:
     """`F = T + D + D_chute + m g + sum(extra)`. `axis_from(v_hat)` is the model's rocket axis,
     from the unit relative velocity. `chute_cd_area` is `C_D S` of the open canopies, `(N,)`."""
-    air = sources.surroundings.at(t, pos)
-    v_rel = vel - air.v_air
+    where = sources.surroundings.at(t, pos)
+    v_rel = vel - where.v_air
     speed = norm(v_rel)
     v_hat = direction(v_rel, speed)
+    state = None if sources.atmosphere is None else sources.atmosphere.state(where.altitude)
+    air = Air(where.altitude, v_rel, speed, state)
     if sources.thrust_at_altitude is None:
         thrust_magnitude = sources.thrust(t)
     else:
         thrust_magnitude = sources.thrust_at_altitude(t, air.altitude)
     thrust = thrust_force(np.asarray(thrust_magnitude), axis_from(v_hat))
-    drag_magnitude = np.asarray(sources.drag(t, air.altitude, speed))
-    force = thrust + drag_vector(drag_magnitude, v_hat) + weight(mass, air.g)
-    if chute_cd_area is not None:
-        force = force + chute_drag_vector(
-            air_density_at(sources, air.altitude), v_rel, chute_cd_area
-        )
+    if sources.drag_in_air is None:
+        drag_magnitude = np.asarray(sources.drag(t, air.altitude, speed))
+    else:
+        assert state is not None, "drag_in_air needs an atmosphere"
+        drag_magnitude = np.asarray(sources.drag_in_air(state, speed))
+    force = thrust + drag_vector(drag_magnitude, v_hat) + weight(mass, where.g)
+    if chute_cd_area is not None and chute_cd_area.any():  # nothing to add while all are closed
+        force = force + chute_drag_vector(canopy_density(state), v_rel, chute_cd_area)
     for extra in sources.extra_forces:
-        force = force + extra(t, step, pos, vel)
+        force = force + extra(t, step, pos, vel, mass, air)
     return force
 
 
-def air_density_at(sources: ForceSources, altitude: np.ndarray) -> np.ndarray:
-    """The density of the air at `altitude`, from the model the canopy drag needs."""
-    if sources.air_density is None:
-        raise ModelError("a parachute is open but no air density model was given")
-    return sources.air_density(altitude)
+def canopy_density(state: AtmosphereState | None) -> np.ndarray:
+    """The density of the air, which the canopy drag needs."""
+    if state is None:
+        raise ModelError("a parachute is open but no atmosphere was given")
+    return np.asarray(state.density)
 
 
 def make_point_rhs(

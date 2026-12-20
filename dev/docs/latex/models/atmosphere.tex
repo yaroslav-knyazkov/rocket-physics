@@ -74,8 +74,12 @@ listed in \S\ref{sec:appendix:constants:atmosphere} (ISO 2533:1975, the same as 
 Atmosphere 1976 below $50$ km). The standard counts height in geopotential metres. At $10$ km these
 differ from real metres by $16$ m, which is neglected.
 
-\notsim{coded up to $11$ km and tested, but no run can select it. Above $11$ km the same formula is
-continued, which is wrong there.}
+The formula is that of the first layer. The code has all layers of the table up to $84.852$ km and a
+run can select it. Above the top layer the last temperature is kept, so the pressure falls
+exponentially. That is smooth and finite, and it is not a model of the thermosphere. By default the
+height is read as geopotential, as in this report. A flight above $11$ km should give the geometric
+height instead: reading it as geopotential makes the density too low by $0.015\%$ at $3$ km, $0.19\%$ at
+$10$ km and $2.2\%$ at $30$ km.
 
 \paragraph{Measured profile.}
 A weather balloon gives pressure, temperature and humidity at many heights on the day. Between two

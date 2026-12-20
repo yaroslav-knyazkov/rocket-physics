@@ -56,9 +56,10 @@ at ignition}
 
 \subsubsection{Expanded}
 \label{sec:systems-rail:friction}
-\notsim{not coded: the rail is frictionless in the simulator.}
 
-Friction needs the force with which the rail holds the rocket on its line. Split the total force
+The coefficient is a number of the launch site in the scenario. Its default is zero, which is the
+frictionless rail of the previous section, and a run with that default gives the same flight as before
+the friction was added. Friction needs the force with which the rail holds the rocket on its line. Split the total force
 into a part along the rail and a part across it:
 %
 \begin{equation*}
@@ -78,9 +79,20 @@ motion:
         = F_{\parallel} - \mu_{\text{rail}}\, N\, \operatorname{sign}(V) .
 \end{equation*}
 %
-The sign is that of the velocity, not of the acceleration. Static friction before the first motion
-is not included. This is one total reaction: how it is shared between the rail buttons needs the
-moment equation as well.
+The sign is that of the velocity, not of the acceleration. At rest, before the thrust has lifted the
+rocket, friction cannot be larger than the push along the rail, or it would drive the rocket backwards.
+So it cancels the push, up to the limit $\mu_{\text{rail}} N$:
+%
+\begin{equation*}
+    V = 0:\qquad
+    m(t)\, \frac{\mathrm{d}V}{\mathrm{d}t}
+        = F_{\parallel} - \operatorname{clip}\!\big( F_{\parallel},\; -\mu_{\text{rail}} N,\; +\mu_{\text{rail}} N \big) .
+\end{equation*}
+%
+The rocket starts to move once $F_{\parallel}$ exceeds $\mu_{\text{rail}} N$. The same coefficient is
+used at rest and in motion, which is what keeps the rocket from chattering back and forth at lift-off.
+A real rail has a larger static than sliding coefficient, and that difference is not in the model. This
+is one total reaction: how it is shared between the rail buttons needs the moment equation as well.
 
 \restodo{a source for $\mu_{\text{rail}}$ of a real rail and its buttons.}
 

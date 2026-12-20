@@ -6,7 +6,8 @@
 \label{sec:backlog:overview}
 
 Everything the report or the code still needs, in one place. ``Coded'' here means that a run can
-select it. Status of 2026-12-19.
+select it. Status of 2026-12-20. Control, estimation and sensors have their own list in
+\S\ref{sec:backlog:control}.
 
 \subsubsection{Written as code, but no run can use it}
 \label{sec:backlog:unused}
@@ -22,16 +23,13 @@ select it. Status of 2026-12-19.
     \item Static margin as a metric over arrays of $x_{\text{cp}}$ and $x_m$
           (\S\ref{sec:analysis:metrics:static-margin}). The stability analysis that uses it is not
           coded (\S\ref{sec:backlog:ready}).
-    \item Thrust corrected for ambient pressure (\S\ref{model:thrust:magnitude}). To fix first: the
-          correction must stop at burnout. It also needs a pressure, so an atmosphere with one.
-    \item Propellant flow from the thrust curve (\S\ref{model:thrust:depletion}).
     \item A measured atmosphere profile (\S\ref{model:atmosphere:profiles}).
     \item Barrowman's method: call it from a run (\S\ref{model:aerodynamics:coefficients}). The
           transitions and the fin station are in the build-up
           (\S\ref{model:aerodynamics:buildup}).
-    \item Coefficient table over Mach number: needs an atmosphere with a speed of sound. Until then a
-          run must refuse it, not return not-a-number (\S\ref{model:aerodynamics:cfd}).
-    \item Event search: use it for burnout, apogee and impact (\S\ref{sec:numerical:integration}).
+    \item Reaction wheels (\S\ref{model:actuation:wheels}): they run in a rotation run of their own, not
+          in a flight. The flight needs the 3DOF or 6DOF model first.
+    \item The gyroscope (\S\ref{model:sensors:gyroscope}) is not coded at all.
 \end{itemize}
 
 \subsubsection{Equations are here, only the code is missing}
@@ -41,13 +39,10 @@ select it. Status of 2026-12-19.
     \item Stability analysis: frequency and damping, with the static margin over time
           (\S\ref{sec:analysis:stability}).
     \item $J_2$ gravity, only together with a rotating Earth (\S\ref{model:gravity}).
-    \item Stopping the run at impact on flat ground (\S\ref{sec:systems-terrain:flat}). The impact
-          itself is read from the finished run.
-    \item Simple parachute descent with a given drag coefficient and area
-          (\S\ref{sec:systems-parachute:simplified}).
-    \item Rail reaction and friction (\S\ref{sec:systems-rail:friction}).
-    \item More metrics: Mach number, dynamic pressure, acceleration, landing point
-          (\S\ref{sec:analysis:metrics}).
+    \item The split of the rail reaction between the buttons (\S\ref{sec:systems-rail:friction}). Friction
+          itself is coded.
+    \item More metrics of a study: largest dynamic pressure and largest acceleration. Largest Mach number,
+          apogee, rail exit speed and the landing point are there (\S\ref{sec:analysis:metrics}).
 \end{itemize}
 
 \subsubsection{Vector equations and what needs them}
@@ -114,9 +109,9 @@ Postponed by the user. Design: \texttt{dev/docs/architecture-eci-frames.md}.
           (\S\ref{sec:systems-parachute}).
     \item Monte Carlo: the list of inputs, each with a distribution and a source
           (\S\ref{sec:analysis:dispersions:inputs}).
-    \item Controller: air brakes for apogee, or steering.
-    \item Sensors: ideal, or with bias, scale error and noise. Actuators: ideal, or with delay and rate
-          limit. The report has only placeholders for both.
+    \item Which real sensors and which real brake to model. The noise, bias and rate limit in the
+          demonstration are placeholders (\S\ref{sec:backlog:control}).
+    \item Whether steering (a gimbal, fins, wheels in the flight) is wanted after the air brake.
     \item A reference rocket for worked examples (\S\ref{sec:backlog:mass-open}).
 \end{itemize}
 
@@ -124,18 +119,49 @@ Postponed by the user. Design: \texttt{dev/docs/architecture-eci-frames.md}.
 \label{sec:backlog:output}
 
 \begin{itemize}
-    \item Readable console output from one place, as a summary and in detail, with the same numbers
-          available to scripts.
-    \item The rule for where output goes: the core prints nothing, and a wrapper in the presentation
-          layer does the printing.
-    \item Drag, Mach number and coefficients over time in the result. They are not stored today.
-    \item Runs with many rockets at once, sweeps and optimisation.
+    \item Drag, Mach number and coefficients are computed for the console output from the same models,
+          but they are not stored with the trajectory. The drag of the brake is not in that history.
+    \item Runs with many rockets at once, sweeps and optimisation. A Monte Carlo study with a
+          controller in the loop (the spread of the apogee error) is not made.
     \item Thrust after the last sample of the curve keeps the value of that sample (a straight
-          interpolation holds the last value). This is harmless only if the curve ends at zero.
-    \item The apogee metric is above sea level, and there is no impact metric. Impact is half covered
-          by \S\ref{sec:systems-terrain:flat}.
-    \item The docstrings in the code cite line numbers of this report. All of them are stale. They
-          should cite equation labels.
+          interpolation holds the last value). This is harmless only if the curve ends at zero, and
+          otherwise it is a jump of the kind described in \S\ref{sec:numerical:jump}.
+    \item The docstrings in the code cite line numbers of this report in places. They should cite equation
+          labels.
+    \item A flight stops at a fixed duration unless every member has landed. A scenario field sets it,
+          but a high apogee under a slow drogue can still miss the landing.
+\end{itemize}
+
+\subsubsection{Sensors, estimation, control and actuators}
+\label{sec:backlog:control}
+
+What the loop of \S\ref{sec:control} does not yet have.
+%
+\begin{itemize}
+    \item 3DOF and 6DOF flights, so that a loop can use attitude. The filter then needs a gyroscope and an
+          attitude estimate instead of the assumed rail elevation.
+    \item Lift and moment of an air brake at an angle of attack (\S\ref{model:aerodynamics:airbrake}).
+    \item Reaction wheels inside a flight, with the rocket's own disturbance moments and the body inertia from
+          the mass model (\S\ref{model:actuation:wheels}).
+    \item Several controllers in one flight, for example a brake loop and a wheel loop at different rates
+          (\S\ref{sec:control:loop:limits}).
+    \item The static-pressure error of a barometer near Mach~1 (\S\ref{sec:control:estimation:limits}).
+    \item A random latency drawn from the run's seed. Today it is one fixed number.
+    \item Temperature effects: a flown atmosphere that differs from the ISA changes the barometric height
+          by a scale (\S\ref{model:sensors:barometer}). Accelerometer bias that drifts with temperature
+          and time.
+    \item The bias of the accelerometer is along the axis, and the filter uses it as a vertical
+          acceleration without the factor $\sin\theta_0$ (\S\ref{sec:control:estimation:filter}).
+    \item A filter bias with process noise, and a test of what the filter does when the barometer height
+          has a scale error.
+    \item Sensor errors beyond bias, noise and resolution: scale factor, drift, range, vibration.
+    \item The plan with a fast correction, and the optimiser that is started from the last solution
+          (\S\ref{sec:control:loop:slow}). Today only the start from the future is coded.
+    \item The test of the delay with a tighter target (\S\ref{sec:control:loop:law}).
+    \item Monte Carlo: a spread that adds to a list, correlated draws, and a study with a controller in the
+          loop (\S\ref{sec:analysis:montecarlo:limits}).
+    \item Validation against real flight data: no part of this chain has been compared with a
+          measured flight.
 \end{itemize}
 
 \subsubsection{Missing in the report itself}
@@ -146,10 +172,11 @@ Postponed by the user. Design: \texttt{dev/docs/architecture-eci-frames.md}.
     \item Introduction (\S\ref{sec:intro:overview}) and the list of assumptions
           (\S\ref{sec:assumptions:overview}).
     \item Time integration: the Runge--Kutta scheme, its error and the step size; events
-          (\S\ref{sec:numerical:integration}). Time grids (\S\ref{sec:numerical:sampled}).
-    \item The studies: target apogee, air brake size, choice of motor, dispersion
-          (\S\ref{sec:analysis:studies}).
-    \item Sensors, actuation and control, including control surfaces.
+          (\S\ref{sec:numerical:integration}). The reporting grid (\S\ref{sec:numerical:sampled}).
+    \item The studies: air brake size and choice of motor (\S\ref{sec:analysis:studies}).
+    \item Control surfaces (fins, gimbal) as actuators. The pages for sensors, actuation, estimation,
+          control and the Monte Carlo study are written (\S\ref{model:sensors}, \S\ref{model:actuation},
+          \S\ref{sec:control}, \S\ref{sec:analysis:montecarlo}).
 \end{itemize}
 %
 \emph{Derivations}
@@ -162,7 +189,8 @@ Postponed by the user. Design: \texttt{dev/docs/architecture-eci-frames.md}.
     \item Roll resonance in numbers (\S\ref{sec:analysis:roll}).
     \item Barrowman: other nose shapes (\S\ref{model:aerodynamics:coefficients}).
     \item Opening of the parachute. Structural loads (\S\ref{sec:analysis:metrics}).
-    \item Reaction wheels, from the user's draft.
+    \item Reaction wheels: compare the equations here with the user's draft, which this pass did not read
+          (\S\ref{model:actuation:wheels}).
 \end{itemize}
 %
 \emph{Figures} (the report has none)
@@ -172,6 +200,21 @@ Postponed by the user. Design: \texttt{dev/docs/architecture-eci-frames.md}.
     \item The angles $\vartheta$, $\theta$, $\chi$, $\alpha$; and $\alpha_t$, $\phi$ seen from the nose.
     \item The rail with reaction and friction. Altitude above sea level and above ground.
     \item Static margin, inertia and pitch frequency during a burn.
+    \item Rate against latency: the timeline of \S\ref{sec:control:loop:rate} drawn as two rows of marks.
+    \item The accelerometer reading over a whole flight: pad, burn, coast, descent
+          (\S\ref{model:sensors:accelerometer}).
+    \item The filter: raw barometer height, filtered height and true height, and the bias estimate
+          approaching the true bias (\S\ref{sec:control:estimation:filter}).
+    \item The coast: height gained against $k_D$ for a few speeds (\S\ref{sec:control:loop:law}), and
+          the brake extension and the apogee error of one flight against latency.
+    \item Wheel speed and body rate over time for one wheel, and the momentum $\bm{H}_{\text{tot}}$ staying
+          constant (\S\ref{model:actuation:wheels}).
+    \item The landing points of a Monte Carlo study with the $1\sigma$ and $95\%$ ellipses
+          (\S\ref{sec:analysis:montecarlo:ellipse}).
+    \item Air velocity in the turning frame and in ECI, as two sketches of one fact
+          (\S\ref{sec:systems-frames:air-edge}).
+    \item The error of a step with a jump inside, against the place of the jump
+          (\S\ref{sec:numerical:jump}).
 \end{itemize}
 %
 \emph{Sources}

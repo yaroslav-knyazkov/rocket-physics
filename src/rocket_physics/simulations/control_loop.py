@@ -29,7 +29,7 @@ from rocket_physics.control.target_apogee import CoastModel, StartAhead
 from rocket_physics.control.tasks import Scheduler, Task
 from rocket_physics.dynamics.axis import direction, norm, point_mass_axis
 from rocket_physics.dynamics.surroundings import Surroundings
-from rocket_physics.dynamics.translational import ExtraForce
+from rocket_physics.dynamics.translational import Air, ExtraForce
 from rocket_physics.errors import ConfigError
 from rocket_physics.estimation.pressure_height import height_std, isa_height
 from rocket_physics.estimation.vertical import VerticalEstimate, VerticalFilter
@@ -151,7 +151,7 @@ class FlightControl:
         assumed_elevation: float,
         coast_model: CoastModel | None = None,
     ) -> None:
-        self.actuator, self.force = actuator, force
+        self.actuator, self._force = actuator, force
         self.command = 0.0  # the newest command the actuator has been given
         self._controller = controller
         if coast_model is not None:
@@ -201,6 +201,16 @@ class FlightControl:
         self._scheduler.advance(start.t)
         self._log.append(self._record(start.t))
 
+    def force(
+        self, t: float, step: int, pos: np.ndarray, vel: np.ndarray, mass: np.ndarray, air: Air
+    ) -> np.ndarray:
+        """The actuator's force, as an extra force of the flight. The first stage of a step is at
+        the time the step starts: its size is what the log keeps for that sample."""
+        force = self._force(t, step, pos, vel, mass, air)
+        if self._log and self._log[-1]["t"] == t:
+            self._log[-1]["actuator_force"] = float(norm(force)[0])
+        return force
+
     def histories(self, t: np.ndarray) -> dict[str, np.ndarray]:
         """What was logged, `(1, K)` each, at the samples `t`: the value at the start of the step
         that begins at the sample (the last sample has the value of the last step)."""
@@ -240,6 +250,7 @@ class FlightControl:
             "control_command": self.command,
             "estimated_height": nan if self._ended else estimate.height,
             "estimated_speed": nan if self._ended else estimate.speed,
+            "actuator_force": 0.0,  # set by `force` at the first stage of the step
         }
         if hasattr(self.actuator, "extension"):
             row["airbrake_extension"] = float(self.actuator.extension(t))
