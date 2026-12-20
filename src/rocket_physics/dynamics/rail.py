@@ -52,8 +52,11 @@ def make_rail_rhs(
     sources: ForceSources,
     mass_flow_rate: Callable[[float], ModelOutput],
     rail_direction: np.ndarray,
+    friction: float = 0.0,
 ) -> StepRHS:
-    """The rail RHS on `(N, 3)` states; the rocket axis is the rail direction."""
+    """The rail RHS on `(N, 3)` states; the rocket axis is the rail direction. Sliding friction
+    is `mu N` against the motion, `N = |F - (F.e) e|` the force pressing on the rail; at rest it
+    cancels the push along the rail up to `mu N`."""
 
     def rhs(t: float, r: np.ndarray, step: int) -> np.ndarray:
         s, s_dot, mass = r[:, 0], r[:, 1], r[:, 2]
@@ -66,7 +69,12 @@ def make_rail_rhs(
             mass,
             lambda v_hat: rail_direction,
         )
-        s_ddot = np.sum(rail_direction * force, axis=-1) / mass
+        along = np.sum(rail_direction * force, axis=-1)  # F.e
+        sideways = friction * np.linalg.norm(force - along[:, np.newaxis] * rail_direction, axis=-1)
+        resisting = np.where(
+            s_dot != 0.0, sideways * np.sign(s_dot), np.clip(along, -sideways, sideways)
+        )
+        s_ddot = (along - resisting) / mass
         held = (s_dot <= 0.0) & (s <= 0.0) & (s_ddot <= 0.0)
         dr = np.empty_like(r)
         dr[:, 0] = np.where(held, 0.0, s_dot)

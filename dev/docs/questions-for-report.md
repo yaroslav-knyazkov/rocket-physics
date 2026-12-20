@@ -91,6 +91,25 @@ the computing time of the PC, so that the flight does not depend on the computer
 
 Design: `architecture-control.md`, sections J and K.
 
+## 8. What is the difference between rate and delay? (2026-12-20)
+
+**Rate:** how often an algorithm starts. **Delay** (latency): how long after its start the answer
+arrives. They are independent:
+
+| | Rate | Delay |
+|---|---|---|
+| Live video call over a bad connection | 30 pictures a second | each shows what happened 1 s ago |
+| Photo sent once an hour, instantly | 1 per hour | none |
+
+Example: the brake algorithm runs at 5 Hz with a delay of 0.15 s.
+
+    starts at          0.00   0.20   0.40   s     (rate: every 0.20 s)
+    answer arrives at  0.15   0.35   0.55   s     (delay: 0.15 s later)
+
+A low rate means the command is updated rarely. A delay means every command is based on an old state.
+If the delay is longer than the time between starts, some starts must be skipped on one processor, so
+the delay then also limits the rate.
+
 ## Already on the to-do list for the report
 
 Frames (why ECI, why NED at the pad), and going from 3D to 2D: states and aerodynamic coefficients.

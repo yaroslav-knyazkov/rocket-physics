@@ -18,7 +18,7 @@ Docs: dev/docs/latex/systems/terrain.tex (no equation labels).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 
@@ -50,14 +50,25 @@ def apogee_above_ground(trajectory: Trajectory, ground_height: float | None = No
     return np.nanmax(trajectory.altitude, axis=-1) - _ground(trajectory, ground_height)
 
 
-def impact(trajectory: Trajectory, ground_height: float | None = None) -> Impact:
-    """Impact time, position, ground range and speed, per member."""
+def impact(
+    trajectory: Trajectory,
+    ground_height: float | None = None,
+    landings: Sequence[Landing | None] | None = None,
+) -> Impact:
+    """Impact time, position, ground range and speed, per member. Where `landings` (from the
+    flight, `SimulationResult.landings`) has one, it is used and the answer is exact. Without,
+    the impact is an estimate from the samples: poor when a canopy opens just before touch-down."""
     n_members = trajectory.altitude.shape[0]
     position = trajectory.position_site
     height_agl = trajectory.altitude - _ground(trajectory, ground_height)[:, None]
 
     out = {name: np.full(n_members, np.nan) for name in ("time", "north", "east", "speed")}
     for member in range(n_members):
+        landing = None if landings is None else landings[member]
+        if landing is not None:
+            out["time"][member], out["north"][member] = landing.time, landing.north
+            out["east"][member], out["speed"][member] = landing.east, landing.speed
+            continue
         crossing = _crossing(height_agl[member])
         if crossing is None:
             continue

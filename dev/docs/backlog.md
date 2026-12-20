@@ -28,23 +28,21 @@ item against the code before starting it.
 
 ### B. Ready to code, no open question
 
-- [ ] Thrust corrected for ambient pressure: coded, not used by any run.
-- [ ] Propellant use that follows the thrust curve: coded, not used by any run.
+- [x] Thrust corrected for ambient pressure: `motor.reference_pressure` (control branch).
+- [x] Propellant use that follows the thrust curve: `motor.propellant_use` (control branch).
 - [ ] Centre of mass over time: on the stage 4 branch, not merged.
 - [ ] Moment of inertia over time: pitch value, full tensor, and grain inertia.
 - [ ] Static margin history, then the static stability analysis.
 - [ ] Gravity that weakens with height, with its matching direction; then the J2 correction.
 - [ ] Stop at the ground, and the basic descent events (apogee, impact).
 - [ ] Simplified parachute descent, with a given drag coefficient and area.
-- [ ] Rail friction and reaction force ("Expanded" in the rail section).
+- [x] Rail friction (`site.rail_friction`); the reaction force on the rail is not reported.
 - [ ] Small leftovers of the descent work (`qa-report-descent.md`, round 2):
-  - D6: a horizontal rail (`rail_elevation = 0`) is allowed, but the rocket stops at its end.
-  - D7: `metrics.impact.impact()` is a poor estimate when a canopy opens just before touch-down or
-    the flight has under three samples. `result.landings` is exact.
+  - [x] D6: a moving member held on the ground now lands.
+  - [x] D7: `impact(..., landings=...)` is exact; without it the docstring says "estimate".
   - M1: the "too stiff" error can quote an absurd number of pieces.
-- [ ] Cut the step at burnout. QA of the descent work found an older, small step error in the ascent
-      (apogee about 0.3 ms early at a 0.01 s step). Likely cause, not confirmed: the burn runs on
-      past its end within the last step, leaving the mass about 0.4 g too low.
+- [x] Cut the step at burnout (control branch): the step that started at burnout burned
+      `mdot dt / 6` too much; fixed for every flight (apogee shift in `flight-control-notes.md`).
 
 ### C. Needs the vector form first
 

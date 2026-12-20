@@ -19,6 +19,7 @@ from dataclasses import replace
 import numpy as np
 
 import rocket_physics
+from rocket_physics.actuators.interface import Actuator
 from rocket_physics.config.recovery import Parachute
 from rocket_physics.config.scenario import Scenario
 from rocket_physics.config.schema_version import CURRENT_SCHEMA_VERSION
@@ -30,18 +31,16 @@ from rocket_physics.errors import ConfigError, ModelError
 from rocket_physics.metrics import flight as flight_metrics
 from rocket_physics.metrics import impact as impact_metrics
 from rocket_physics.models.registry import ModelRegistry
-from rocket_physics.numerics.grid import make_step_grid
+from rocket_physics.numerics.grid import SAME_POINT_S, make_step_grid
 from rocket_physics.progress import NullSink, ProgressSink
+from rocket_physics.simulations.control_loop import FlightControl
 from rocket_physics.simulations.march import FlightModels, MarchResult, march
+from rocket_physics.simulations.scenario_control import Controller, control_from_scenario
 from rocket_physics.simulations.scenario_models import resolve_scenario_models
 from rocket_physics.types.frames import LaunchFrame
 from rocket_physics.types.results import Landing, Provenance, SimulationResult
 from rocket_physics.types.state import point_state
 from rocket_physics.types.trajectory import Event, EventLog, Trajectory
-
-#: A fixed, generous flight duration for `run_flight_from_scenario`; the run stops earlier when
-#: every member has landed.
-DEFAULT_FLIGHT_DURATION_S = 120.0
 
 
 def run_flight_from_scenario(
@@ -50,9 +49,16 @@ def run_flight_from_scenario(
     progress: ProgressSink | None = None,
     *,
     n_members: int = 1,
-    flight_duration_s: float = DEFAULT_FLIGHT_DURATION_S,
+    flight_duration_s: float | None = None,
+    controller: Controller | None = None,
+    actuator: Actuator | None = None,
 ) -> SimulationResult:
-    """Run a validated `Scenario`: at rest on the pad at ignition, on the site's rail."""
+    """Run a validated `Scenario`: at rest on the pad at ignition, on the site's rail. The flight
+    lasts `integration.duration` (120 s unless the scenario says), or `flight_duration_s`.
+
+    `[control]` and `[airbrake]` of the scenario close a loop around the flight
+    (`scenario_control.py`). `controller` (any `estimate -> command` callable) and `actuator`
+    (any `Actuator` with a force and no moment) replace the ones its law would build."""
     if scenario.dynamics != "point":
         raise ModelError(
             f"dynamics={scenario.dynamics!r} is not implemented yet "
@@ -63,14 +69,18 @@ def run_flight_from_scenario(
     y0 = np.zeros((n_members, point_state().n_state))
     y0[:, 6] = scenario.rocket.dry_mass + scenario.motor.propellant_mass
     rail = rail_direction_ned(site.rail_elevation, site.rail_azimuth)
+    frame = LaunchFrame(earth="flat", latitude=site.latitude, elevation=site.elevation)
+    duration = scenario.integration.duration if flight_duration_s is None else flight_duration_s
+    control = control_from_scenario(scenario, models, registry, frame, controller, actuator)
     t_grid = make_step_grid(
         0.0,
-        flight_duration_s,
+        duration,
         max_step=scenario.integration.max_step,
         control_sample_rate_hz=scenario.integration.control_sample_rate_hz,
+        extra_points=(scenario.motor.burn_time, *(control.times(duration) if control else ())),
     )
     result = run_flight(
-        LaunchFrame(earth="flat", latitude=site.latitude, elevation=site.elevation),
+        frame,
         y0,
         t_grid,
         rail_direction=np.tile(rail, (n_members, 1)),
@@ -81,12 +91,15 @@ def run_flight_from_scenario(
         mass_flow_rate=models.mass_flow_rate,
         air_velocity=models.air_velocity,
         air_density=models.air_density,
+        thrust_at_altitude=models.thrust_at_altitude,
         parachutes=scenario.recovery.parachutes if scenario.recovery else (),
         burnout_time=scenario.motor.burn_time,
+        rail_friction=site.rail_friction,
         model_selection=models.selection,
         seed=scenario.seed,
         schema_version=scenario.schema_version,
         progress=progress,
+        control=control,
     )
     # The echo lets a result be read (and its aero history computed) without the scenario at hand.
     return replace(result, config_echo=scenario.model_dump(mode="json"))
@@ -106,33 +119,45 @@ def run_flight(
     extra_forces: tuple[ExtraForce, ...] = (),
     air_velocity: AirVelocity | None = None,
     air_density: Callable[[np.ndarray], np.ndarray] | None = None,
+    thrust_at_altitude: Callable[[float, np.ndarray], ModelOutput] | None = None,
     parachutes: Sequence[Parachute] = (),
     burnout_time: float | None = None,
+    rail_friction: float = 0.0,
     model_selection: Mapping[str, str] | None = None,
     seed: int = 0,
     schema_version: int = CURRENT_SCHEMA_VERSION,
     integrator_name: str = "FixedStepRK4",
     progress: ProgressSink | None = None,
+    control: FlightControl | None = None,
 ) -> SimulationResult:
     """Integrate `y0` (`(N, 7)`: pos, vel, mass in the launch-site axes) over `t_grid`, until
     `t_grid` ends or every member has landed. `rail_direction` is `(N, 3)`. `rail_length=None`
     means no rail: the flight is free from the start. `rail_exit_speed` is in the metrics when
     some member started on the rail. `parachutes` need `air_density(altitude)`. `burnout_time`
-    (s) only puts the burnout event in the log."""
+    (s) only puts the burnout event in the log. With a `control` loop (`control_loop.py`) the
+    flight is one member and `t_grid` must hold every time of the loop: build it with
+    `make_step_grid(..., extra_points=control.times(t_end))`."""
     if rail_length is not None and not (math.isfinite(rail_length) and rail_length > 0.0):
         raise ConfigError(f"run_flight: rail_length must be finite and > 0, got {rail_length!r}")
     if parachutes and air_density is None:
         raise ConfigError("run_flight: parachutes need `air_density` (the air they push on)")
+    if control is not None:
+        _check_control_fits(control, y0, t_grid)
+        extra_forces = (*extra_forces, control.force)
     surroundings = Surroundings(frame, gravity, air_velocity)
-    sources = ForceSources(surroundings, thrust, drag, extra_forces, air_density)
+    sources = ForceSources(
+        surroundings, thrust, drag, extra_forces, air_density, thrust_at_altitude
+    )
 
     flown = march(
         y0,
         t_grid,
-        FlightModels(sources, mass_flow_rate),
+        FlightModels(sources, mass_flow_rate, rail_friction),
         rail_direction,
         rail_length,
         tuple(parachutes),
+        () if burnout_time is None else (burnout_time,),
+        None if control is None else control.before_step,
     )
     trajectory = Trajectory(
         t=np.asarray(flown.t, dtype=float),
@@ -142,6 +167,7 @@ def run_flight(
         aux={
             **_axis_angles(surroundings, flown.t, flown.y, rail_direction, flown.on_rail),
             "chute_cd_area": flown.chute_cd_area,
+            **({} if control is None else control.histories(flown.t)),
         },
     )
     (progress or NullSink()).on_step(1.0, "flight complete")
@@ -179,6 +205,19 @@ def run_flight(
         apogee_agl=tuple(float(h) for h in apogee_agl),
         landings=_landings(frame, trajectory, flown),
     )
+
+
+def _check_control_fits(control: FlightControl, y0: np.ndarray, t_grid: np.ndarray) -> None:
+    if y0.shape[0] != 1:
+        raise ConfigError("a flight with a control loop is one member")
+    times = np.asarray(control.times(float(t_grid[-1])))
+    above = np.clip(np.searchsorted(t_grid, times), 1, t_grid.size - 1)
+    gap = np.minimum(np.abs(t_grid[above] - times), np.abs(t_grid[above - 1] - times))
+    if np.any(gap > SAME_POINT_S):
+        raise ConfigError(
+            "t_grid lacks times of the control loop: build it with "
+            "make_step_grid(..., extra_points=control.times(t_end))"
+        )
 
 
 def _landings(

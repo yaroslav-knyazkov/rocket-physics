@@ -47,3 +47,32 @@ def test_grid_rejects_a_non_positive_max_step() -> None:
 def test_grid_rejects_t_end_before_t_start() -> None:
     with pytest.raises(ConfigError):
         make_step_grid(1.0, 0.0, max_step=0.1)
+
+
+def test_an_extra_point_is_exactly_a_grid_point_and_steps_stay_short() -> None:
+    grid = make_step_grid(0.0, 1.0, max_step=0.3, extra_points=[0.37])
+    assert 0.37 in grid
+    assert np.all(np.diff(grid) <= 0.3 + 1e-12)
+
+
+def test_a_boundary_within_a_nanosecond_of_an_extra_point_is_replaced_by_it() -> None:
+    grid = make_step_grid(
+        0.0, 1.0, max_step=0.3, control_sample_rate_hz=2.0, extra_points=[0.5 + 4e-10]
+    )
+    assert 0.5 + 4e-10 in grid
+    assert not np.any(grid == 0.5)
+    assert np.all(np.diff(grid) > 1e-9)
+
+
+def test_no_extra_points_gives_the_same_grid() -> None:
+    plain = make_step_grid(0.0, 1.0, max_step=0.03, control_sample_rate_hz=7.0)
+    assert np.array_equal(
+        plain, make_step_grid(0.0, 1.0, max_step=0.03, control_sample_rate_hz=7.0, extra_points=())
+    )
+
+
+def test_extra_points_outside_the_run_are_ignored() -> None:
+    assert np.array_equal(
+        make_step_grid(0.0, 1.0, max_step=0.3, extra_points=[-1.0, 0.0, 1.0, 2.0]),
+        make_step_grid(0.0, 1.0, max_step=0.3),
+    )

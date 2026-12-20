@@ -39,11 +39,11 @@ def test_a_parachute_in_the_scenario_opens_at_apogee_and_slows_the_landing() -> 
     assert chute.landings[0].time > ballistic.landings[0].time
 
 
-# Landings of the demo scenario before the ground stop (interpolated between samples). The new
-# ones are bisected; the differences are the old interpolation error, which shrinks with the step.
+# Landings of the demo scenario, frozen after the burnout step was fixed (a step that starts at
+# burnout no longer burns propellant). Before it the two steps differed by 3e-4 s and 3e-3 m/s.
 PREVIOUS = {
-    0.1: {"time": 7.924717371115085, "east": 28.303014344906618, "speed": 33.44652298475507},
-    0.01: {"time": 7.924986606637735, "east": 28.30505514397421, "speed": 33.44979191446597},
+    0.1: {"time": 7.924993438214734, "east": 28.30478509119876, "speed": 33.44990213691879},
+    0.01: {"time": 7.924992432789877, "east": 28.305138140675815, "speed": 33.449903326469915},
 }
 
 

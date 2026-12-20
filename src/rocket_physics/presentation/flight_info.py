@@ -64,6 +64,9 @@ class FlightInfo(SectionInfo):
     def info_landing(self) -> None:
         self._print("landing")
 
+    def info_control(self) -> None:
+        self._print("control")
+
     def info_models(self) -> None:
         self._print("models")
 
@@ -84,6 +87,9 @@ class FlightInfo(SectionInfo):
 
     def data_landing(self) -> dict[str, Any]:
         return self._data("landing")
+
+    def data_control(self) -> dict[str, Any]:
+        return self._data("control")
 
     def data_models(self) -> dict[str, Any]:
         return self._data("models")

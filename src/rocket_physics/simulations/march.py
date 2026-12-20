@@ -11,8 +11,9 @@ An open canopy makes the equations stiff: an explicit step is only stable while
 `rho C_D S V / m * dt` is small, so a step with an open canopy is cut into equal pieces until it
 is (`_free_step`), and refused if that takes more than `MAX_PIECES`.
 
-A member on the ground that the forces do not lift stays where it is (like one held on the rail);
-a member released from the rail goes through the same event handling as any free member.
+A member on the ground that the forces do not lift stays where it is (like one held on the rail),
+or lands there if it still moves along the ground; a member released from the rail goes through
+the same event handling as any free member.
 
 Random forces are drawn by the caller once per step: every RHS call receives the step index and
 the four RK4 stages of a step (and the pieces of a cut step) share it.
@@ -51,6 +52,9 @@ from rocket_physics.types.trajectory import Event
 #: (~1e-11 m).
 EVENT_TIME_TOL_S = 1e-12
 
+#: How far from a jump time (s) the steps on either side stop; the state is carried across it.
+JUMP_GAP_S = 1e-12
+
 #: Events closer in time than this (a few bisection tolerances) happen at the same instant.
 SAME_INSTANT_S = 1e-11
 
@@ -68,12 +72,13 @@ class FlightModels:
 
     sources: ForceSources
     mass_flow_rate: Callable[[float], ModelOutput]
+    rail_friction: float = 0.0
 
     def free(self, rail_direction: np.ndarray, chute_cd_area: np.ndarray | None = None) -> StepRHS:
         return make_point_rhs(self.sources, self.mass_flow_rate, rail_direction, chute_cd_area)
 
     def rail(self, rail_direction: np.ndarray) -> StepRHS:
-        return make_rail_rhs(self.sources, self.mass_flow_rate, rail_direction)
+        return make_rail_rhs(self.sources, self.mass_flow_rate, rail_direction, self.rail_friction)
 
 
 @dataclass(frozen=True)
@@ -98,6 +103,18 @@ class MarchResult:
 
 
 @dataclass(frozen=True)
+class StepStart:
+    """The true state of the members at the start of a step, for a control loop. `acceleration()`
+    is the true `dv/dt` of each member from the flight's own equations (zero while held on the
+    pad), shape `(N, 3)`."""
+
+    t: float
+    y: np.ndarray
+    on_rail: np.ndarray
+    acceleration: Callable[[], np.ndarray]
+
+
+@dataclass(frozen=True)
 class _Crossing:
     """A state event: it happens in a step when `before` holds at the start and `after` at the end,
     for a member that is `eligible`. `apply(member, state, time)` records it."""
@@ -115,8 +132,17 @@ def march(
     rail_direction: np.ndarray,
     rail_length: float | None,
     parachutes: tuple[Parachute, ...] = (),
+    jump_times: tuple[float, ...] = (),
+    before_step: Callable[[StepStart], None] | None = None,
 ) -> MarchResult:
-    return _March(y0, t_grid, models, rail_direction, rail_length, parachutes).run()
+    """Fly the members over `t_grid`. At a jump time (burnout: the mass flow switches off) the
+    equations jump, so a step that ends there is integrated to just before it and one that starts
+    there from just after it; each step then sees one side of the jump only. `before_step` is
+    called at the start of every step, never inside one (a control loop changes its command
+    there, so every stage of a step sees the same command)."""
+    return _March(
+        y0, t_grid, models, rail_direction, rail_length, parachutes, jump_times, before_step
+    ).run()
 
 
 class _March:
@@ -128,9 +154,12 @@ class _March:
         rail_direction: np.ndarray,
         rail_length: float | None,
         parachutes: tuple[Parachute, ...],
+        jump_times: tuple[float, ...],
+        before_step: Callable[[StepStart], None] | None,
     ) -> None:
         n_members = y0.shape[0]
-        self.t_grid, self.models = t_grid, models
+        self.t_grid, self.models, self.jump_times = t_grid, models, jump_times
+        self.before_step = before_step
         self.rail_direction, self.rail_length = rail_direction, rail_length
         self.surroundings = models.sources.surroundings
         self.pad_altitude = float(self.surroundings.altitude(np.zeros((1, 3)))[0])
@@ -162,6 +191,12 @@ class _March:
         last = self.t_grid.shape[0] - 1
         for step in range(last):
             t_lo, t_hi = float(self.t_grid[step]), float(self.t_grid[step + 1])
+            if t_lo in self.jump_times:
+                t_lo += JUMP_GAP_S
+            if t_hi in self.jump_times:
+                t_hi -= JUMP_GAP_S
+            if self.before_step is not None:
+                self.before_step(self._step_start(step, t_lo))
             self.y[:, step + 1, :] = self._step(step, t_lo, t_hi)
             self.on_rail_log[:, step + 1] = self.on_rail
             open_canopies = self.deployment.cd_area()
@@ -180,6 +215,19 @@ class _March:
             touchdown_velocity=self.touchdown_velocity,
             chute_cd_area=self.chute_cd_area_log[:, : last + 1],
         )
+
+    def _step_start(self, step: int, t_lo: float) -> StepStart:
+        current = self.y[:, step, :].copy()
+
+        def acceleration() -> np.ndarray:
+            if self.on_rail.all():
+                rail = self.models.rail(self.rail_direction)
+                s_ddot = rail(t_lo, to_rail_state(current, self.rail_direction), step)[:, 1]
+                return s_ddot[:, np.newaxis] * self.rail_direction
+            free = self.models.free(self.rail_direction, self.deployment.cd_area())
+            return free(t_lo, current, step)[:, 3:6]
+
+        return StepStart(t_lo, current, self.on_rail.copy(), acceleration)
 
     def _step(self, step: int, t_lo: float, t_hi: float) -> np.ndarray:
         current = self.y[:, step, :]
@@ -319,6 +367,9 @@ class _March:
         while True:
             y_hi = self._advance(member, y, t_lo, t_hi, step)
             if self._grounded(y[np.newaxis])[0] and self._height(y_hi[np.newaxis])[0] <= 0.0:
+                if np.any(y[3:6] != 0.0):  # still moving along the ground: it lands here
+                    self._land(member, y, t_lo)
+                    return self.rest[member]
                 return self._held(y, y_hi)
             events = self._first_events(member, y, y_hi, t_lo, t_hi, step)
             if not events:

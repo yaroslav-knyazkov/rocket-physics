@@ -151,6 +151,42 @@ def _trajectory_at(f: Any, time: float, values: np.ndarray) -> float:
     return _interpolate(f, time, f.result.trajectory.t, values)
 
 
+def _controlled(f: Any) -> bool:
+    """Whether a control loop flew (the loop logs `estimated_height`)."""
+    return "estimated_height" in f.result.trajectory.aux
+
+
+def _control_value(f: Any, get: Callable[[Any], Any]) -> Any:
+    return get(f.scenario.control) if _controlled(f) else None
+
+
+def _sensor_rate(f: Any, sensor: str) -> float | None:
+    return _control_value(f, lambda c: getattr(c, sensor).sample_rate_hz or c.sample_rate_hz)
+
+
+def _max_extension(f: Any) -> float | None:
+    extension = f.result.trajectory.aux.get("airbrake_extension")
+    return None if extension is None else float(np.max(extension))
+
+
+def _estimate_error(f: Any, name: str, truth: np.ndarray) -> float | None:
+    """RMS of (estimated - true) over the samples where the loop still had an estimate."""
+    if not _controlled(f):
+        return None
+    estimated = f.result.trajectory.aux[name][0]
+    known = np.isfinite(estimated)
+    return float(np.sqrt(np.mean((estimated[known] - truth[known]) ** 2)))
+
+
+def _true_height(f: Any) -> np.ndarray:
+    altitude = f.result.trajectory.altitude[0]
+    return altitude - altitude[0]
+
+
+def _true_speed_up(f: Any) -> np.ndarray:
+    return -f.result.trajectory.y[0, :, 5]
+
+
 # -- a flight -------------------------------------------------------------------------------------
 
 _TIME = Column("time", "Time", "s", lambda f, t: t, ".2f")
@@ -387,6 +423,48 @@ FLIGHT_SECTIONS: tuple[Section, ...] = (
             ),
             Row("bearing", "Bearing from the pad (from North)", "deg", _bearing_deg, ".0f"),
             Row("speed", "Speed at touch-down", "m/s", lambda f: _landing(f, "speed")),
+        ),
+    ),
+    Section(
+        "control",
+        "Control (n/a without a control loop)",
+        rows=(
+            Row("law", "Law", "", lambda f: f.scenario.control.law, ""),
+            Row(
+                "rate",
+                "Controller starts a computation every",
+                "Hz",
+                lambda f: _control_value(f, lambda c: c.sample_rate_hz),
+            ),
+            Row(
+                "latency",
+                "Its result arrives after",
+                "s",
+                lambda f: _control_value(f, lambda c: c.latency),
+                ".2f",
+            ),
+            Row(
+                "accelerometer_rate",
+                "Accelerometer rate",
+                "Hz",
+                lambda f: _sensor_rate(f, "accelerometer"),
+            ),
+            Row("barometer_rate", "Barometer rate", "Hz", lambda f: _sensor_rate(f, "barometer")),
+            Row("max_extension", "Largest brake extension", "-", _max_extension, ".2f"),
+            Row(
+                "height_error",
+                "Estimated minus true height (RMS)",
+                "m",
+                lambda f: _estimate_error(f, "estimated_height", _true_height(f)),
+                ".2f",
+            ),
+            Row(
+                "speed_error",
+                "Estimated minus true speed (RMS)",
+                "m/s",
+                lambda f: _estimate_error(f, "estimated_speed", _true_speed_up(f)),
+                ".2f",
+            ),
         ),
     ),
     Section(

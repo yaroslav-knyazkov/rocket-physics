@@ -45,6 +45,9 @@ class ForceSources:
     extra_forces: tuple[ExtraForce, ...] = ()
     #: `air_density(altitude)`; only needed when a canopy is open.
     air_density: Callable[[np.ndarray], np.ndarray] | None = None
+    #: `thrust_at_altitude(t, altitude)`: if given, used instead of `thrust(t)` (a thrust that
+    #: follows the ambient pressure).
+    thrust_at_altitude: Callable[[float, np.ndarray], ModelOutput] | None = None
 
 
 def total_force(
@@ -63,7 +66,11 @@ def total_force(
     v_rel = vel - air.v_air
     speed = norm(v_rel)
     v_hat = direction(v_rel, speed)
-    thrust = thrust_force(np.asarray(sources.thrust(t)), axis_from(v_hat))
+    if sources.thrust_at_altitude is None:
+        thrust_magnitude = sources.thrust(t)
+    else:
+        thrust_magnitude = sources.thrust_at_altitude(t, air.altitude)
+    thrust = thrust_force(np.asarray(thrust_magnitude), axis_from(v_hat))
     drag_magnitude = np.asarray(sources.drag(t, air.altitude, speed))
     force = thrust + drag_vector(drag_magnitude, v_hat) + weight(mass, air.g)
     if chute_cd_area is not None:

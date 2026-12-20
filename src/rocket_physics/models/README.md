@@ -13,12 +13,12 @@ code package below is checked against its LaTeX counterpart by `tools/check_mode
 | Mass | `models/mass/` | `dev/docs/latex/models/mass.tex` | `tests/unit/models/test_mass_linear_burn.py` | `linear_burn.py` (constant flow rate for the burn duration, RP-008) -- **not** in `register_builtin_adapters` (see below) |
 | Wind | `models/wind/` | `dev/docs/latex/models/wind.tex` | `tests/unit/models/test_wind_zero.py` | `zero.py` (no wind) |
 
-Actuation and sensors have no code package (the stub `models/actuation/` and `models/sensors/`
-placeholders were deleted — none of this family was ever wired into `registry.py`); the LaTeX
-pages (`dev/docs/latex/models/actuation.tex`, `.../sensors.tex`) still describe the physical
-system's reserved families and the `ActuationModel`/`SensorModel` protocols in `protocols.py` and
-`SensorSelection` in `config/selection.py` remain as forward-looking scaffolding, but recreating a
-code package here is a from-scratch decision, not a resume of these stubs.
+Sensors and actuation have packages: `models/sensors/` (the noisy sensor and what each one senses),
+`models/actuation/` (the rate-limited brake position and the reaction wheel parts), and
+`models/aerodynamics/airbrake.py` (the brake drag models, family `airbrake_drag`). The actuators
+themselves, as adapters around the rocket, are in `actuators/`; the loop around a flight is in
+`control/` and `simulations/control_loop.py`. The LaTeX pages (`actuation.tex`, `sensors.tex`)
+still say that nothing is coded.
 
 Every family has a `typing.Protocol` in `protocols.py` (Seam 3, §4.2) regardless of whether an
 adapter exists for it yet. Gravity has two protocols, `GravityMagnitudeModel` and
