@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from rocket_physics.actuators.interface import Actuator, VehicleState
+from rocket_physics.actuators.interface import Actuator, VehicleState, reset_actuator
 from rocket_physics.dynamics.rotational import rigid_body_rates
 from rocket_physics.errors import ConfigError
 from rocket_physics.models.protocols import SensorModel
@@ -62,7 +62,7 @@ def run_rotation(
     gives it. The actuator is reset first, so one actuator object serves any number of runs."""
     if np.max(np.diff(t_grid)) >= actuator.max_step:
         raise ConfigError(f"the step must be below {actuator.max_step} s for this actuator")
-    actuator.reset()
+    reset_actuator(actuator)
 
     q0, omega0 = np.asarray(attitude0, dtype=float), np.asarray(rate0, dtype=float)
     state0 = actuator.initial_state(_vehicle(t_grid[0], q0, omega0))

@@ -32,7 +32,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from rocket_physics.actuators.interface import Actuator
+from rocket_physics.actuators.interface import Actuator, reset_actuator
 from rocket_physics.config.control import ControlSpec
 from rocket_physics.constants import STANDARD_GRAVITY_M_S2
 from rocket_physics.control.target_apogee import CoastModel, StartAhead
@@ -52,9 +52,11 @@ from rocket_physics.simulations.march import StepStart
 #: It does not cover all of it, see `_Estimator`.
 MIN_ACCELERATION_STD = 0.3
 
-#: The spread (m) the filter assumes for a barometer height is at least this, so a barometer with
-#: `noise_std = 0` is not trusted completely (the pad pressure and the table inversion have errors).
-MIN_HEIGHT_STD = 0.1
+#: The spread (m) the filter assumes for a barometer height is at least this: it only keeps a
+#: barometer with `noise_std = 0` from giving a zero spread (a singular update). It is kept at 1 mm
+#: because the filter's own height spread is a few mm: a floor of 0.1 m would make it ignore the
+#: barometer and shift an ideal-sensor flight (see dev/docs/control-fixes-notes.md, F2).
+MIN_HEIGHT_STD = 1e-3
 
 #: Pad readings averaged for the reference pressure `p_pad`.
 PAD_READINGS = 100
@@ -178,7 +180,7 @@ class FlightControl:
         coast_model: CoastModel | None = None,
     ) -> None:
         self.actuator, self._force = actuator, force
-        self.actuator.reset()  # a new loop is a new flight: the actuator starts from its rest
+        reset_actuator(self.actuator)  # a new loop is a new flight: the actuator starts at rest
         self.command = 0.0  # the newest command the actuator has been given
         self._controller = controller
         if coast_model is not None:
@@ -282,6 +284,11 @@ class FlightControl:
         if command is None:
             raise ConfigError(
                 "the controller returned None: it must return the command (a missing `return`?)"
+            )
+        if not math.isfinite(command):
+            raise ConfigError(
+                f"the controller returned {command} at t = {t:g} s: the command must be a finite "
+                "number (check a division by zero or a log of a negative number)"
             )
         return command
 

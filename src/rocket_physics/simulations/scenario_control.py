@@ -16,7 +16,8 @@ Things to know when you bring your own:
 - `MyBrake.loads(...).force` has shape `(1, 3)`, North East Down. Anything else is refused.
 - The loop follows the climb only. At the first controller start with an estimated speed <= 0
   after climbing, it sends command 0 once, also to `MyBrake`, and then goes silent.
-- `MyBrake.reset()` is called when a flight starts, so one object may serve many flights.
+- `MyBrake.reset()` is called when a flight starts, so one object may serve many flights. An
+  actuator that remembers nothing between steps may leave it out.
 - The filter assumes the rail elevation for the whole climb (`estimation/vertical.py`): with wind
   on a tilted rail its speed error is large and the controller's apogee misses by some metres.
 """

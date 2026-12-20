@@ -10,6 +10,7 @@
 - Задержка 0.5 с: при жёсткой цели (1850 при свободных 2084 и полностью открытых 1803) ошибка 2.2 м -> 15.9 м; StartAhead возвращает 9.7 м (1900: 3.3 -> 0.6). Заметки разработчика "задержка почти не важна" верны только для мягких целей.
 - Minor: start_time=0 молча выключает управление; `rail_exit_speed` 0 для не покинувшего рельс; строка лога на выгорании отстаёт на шаг; нулевой шум барометра даёт sigma 0; неизвестные ключи конфига молча игнорируются; несколько ошибок неясны (см. таблицу дефектов).
 - Добавлен tests/unit/simulations/test_qa_control.py (25 тестов + 2 strict xfail на D1, D2).
+- ПЕРЕПРОВЕРКА ИСПРАВЛЕНИЙ (в конце файла): можно сливать, блокеров и major нет. Полёты без управления побитово равны 823e979 (демо, вертикаль, сильный ветер, парашют, Монте-Карло 4 образца); управляемые отличаются только полом сигмы барометра F2 (до 1.9 м апогея при идеальных датчиках) и одной исправленной строкой лога. D1-D4, M1-M4, M7, F2 воспроизведены на старом коде и устранены. LaTeX: ссылки целы, скобки сбалансированы, числа сходятся. Остаток: R1 (minor) собственный актуатор без reset() даёт голый AttributeError, лучше сделать читаемую ConfigError; R2 NaN-команда без ясной причины; R4 отказ от лишних ключей только в блоках control/airbrake.
 
 ## Verdict
 
@@ -330,3 +331,99 @@ Findings:
 Not defects, checked: (a) the axial accelerometer bias as a vertical bias (no sin(elevation)) changes the estimate by < 1e-3 m
 and < 1e-3 m/s at 80 and 85 deg: do not fix; (b) delay: see 6d-f, StartAhead helps clearly (plain 15.9 m -> 9.7 m at 0.5 s latency and
 target 1850; 19.7 -> 5.1 m at 1.0 s and 1900).
+
+
+## Recheck of the fixes
+
+Branch wt/control, tip 1a7681d (parent 823e979). Own scripts (scratch folder `recheck/`), reference = `git archive 823e979 src`.
+Only targeted modules were run: `tests/test_model_docs.py`, `test_control_fixes.py`, `test_qa_control.py`: 64 passed. The full suite
+was not repeated (the developer's run: 1332 passed).
+
+### 1. Uncontrolled and controlled flights against 823e979
+
+Compared `y`, `t`, every `aux` series, metrics, apogee, events, landings with `array_equal` (bitwise).
+
+| Scenario | Result |
+|---|---|
+| demo rocket (85 deg rail, wind profile, two parachutes, step 0.05) | bitwise equal |
+| vertical, no wind, step 0.02, no dispersion | bitwise equal |
+| 78 deg rail, heavier (10.5 kg), strong wind, 200 s | bitwise equal |
+| one parachute at apogee, step 0.1 | bitwise equal |
+| Monte Carlo, 4 samples: demo, vertical fine, one parachute, controlled (target apogee, wind) | metrics and inputs bitwise equal for the first three; controlled one differs (see F2 below) |
+| controlled, `airbrake-fixed` 0.7, ideal sensors | `y`, `t`, apogee bitwise equal; only the log row at t = 3.2 differs (M2) |
+| controlled, target apogee 1900, wind, ideal sensors | apogee differs by 1.88 m (and 1.89 m in the Monte Carlo): the F2 floor, see below |
+| controlled, target 1900, noisy sensors, latency 0.3, StartAhead, vertical | `y`, `t`, apogee bitwise equal; only the t = 3.2 log row differs |
+
+Attribution, checked: with `MIN_HEIGHT_STD` set to 0 in the new code the two ideal-sensor controlled flights and the controlled
+Monte Carlo become bitwise equal to 823e979 in `y`, `t`, apogee, metrics. Only ONE log row (t = 3.2, the burnout sample) differs in
+`control_command`, `estimated_height`, `estimated_speed`, `actuator_force`, `airbrake_extension`: that is M2 (the row was a step stale).
+So the only behaviour change of the physics is F2: with an ideal barometer the filter now trusts the height less (sigma 0.1 m, was 0),
+and a controlled flight with ideal sensors moves by up to about 1.9 m of apogee. Noisy-sensor flights are unchanged. It is the
+intended effect of F2, but the user should know that old controlled results with ideal sensors shift by this much.
+
+### 2. Original defects reproduced with own script (old code vs new code)
+
+| ID | 823e979 | now |
+|---|---|---|
+| D1 | second flight: extension min -22.8 | min 0.0, max 1.0; two flights equal. FIXED |
+| D2 | `start_time = 0`: apogee 2084.2 (free), no control | apogee 1950.0 (target 1950). FIXED |
+| D3 | -1: "t_grid lacks times"; NaN: `ValueError: cannot convert float NaN to integer` | both: `ConfigError ... gains.start_time must be a number >= 0 (s), got -1.0 / nan`. FIXED |
+| D4 | `LinAlgError: Singular matrix` | `ConfigError: a FlightControl serves one flight ... Build a new one`. FIXED |
+| M1 | `rail_exit_speed` 82.5 for a rocket held on a 5000 m rail | metric absent. FIXED |
+| M2 | stale row | only the burnout row differed, now correct (section 1). FIXED |
+| M3 | `None` silently accepted | `ConfigError: the controller returned None ... (a missing return?)`. FIXED |
+| M4 | `IndexError: invalid index to scalar variable.` | `ModelError: the force of the actuator has shape (3,), the flight needs shape (1, 3) ...`. FIXED |
+| M7 | `noise`, `max_rat`, `latency_s`, gain typo, drag param typo all silent | each refused with the key named and the allowed ones listed; the drag param typo is refused when the flight is built (message ends with "allowed parameters: ['alpha', 'mach', 'slope']"), not by `Scenario.validate`. FIXED (see R4) |
+| F2 | min sigma_h fed to the filter 0.0000 | 0.1000. FIXED |
+
+### 3. The user's route: own `MyBrake` through `run_flight_from_scenario(..., controller=..., actuator=...)`
+
+Own stateless actuator (no `reset`), the same with `reset`, own controller, apogee 1915.5 m in the reference code.
+
+| Case | 823e979 | now |
+|---|---|---|
+| `MyBrake` without `reset()` | ran | `AttributeError: 'MyBrake' object has no attribute 'reset'` (raised inside `FlightControl.__init__`) |
+| `MyBrake` with `reset()`; the same object used twice | ran | ran, both flights 1915.5 m |
+| `loads(...).moment = None` | ran silently | ran silently (point mass ignores the moment); accepted |
+| controller returns NaN | `StepFailure: FixedStepRK4: non-finite state at t=3.25` | the same |
+| controller returns `np.float64` | ran | ran |
+
+Judgement:
+- R1 (minor, but it is the user's own route): the missing `reset()` is a bare `AttributeError`. It does name the class and the method, but
+  it does not say why the loop needs it, and it breaks an actuator that worked before and has no memory at all. The expectation (a
+  readable message naming the method, or no need for it when there is no memory) is only half met. Suggest: in `FlightControl.__init__`
+  and `run_rotation`, take `getattr(actuator, "reset", None)`; if missing raise `ConfigError("the actuator MyBrake has no reset(): the loop calls it at the start of a flight; an actuator with nothing to forget can write `def reset(self): pass`")`. Not a blocker: the docstrings
+  of `Actuator` and `scenario_control.py` state the requirement.
+- R2 (minor, known, left by the developer): a NaN command ends as `StepFailure: non-finite state`, which does not say the command was NaN.
+  `moment=None` is accepted silently; harmless for the point mass.
+
+### 4. Unknown-key refusal against valid scenarios
+
+- `examples/demo_rocket.toml` and `tests/data/demo_rocket.toml` validate. `tests/data/openrocket_aero/vehicles.toml` is a vehicle table, not a scenario.
+- The control blocks documented in `architecture-control.md` and `flight-control-notes.md` (all keys: `latency`, `start_ahead`, `gains` with
+  `target_apogee` and `start_time`, `[control.barometer]` with `noise_std` and `sample_rate_hz`, `[control.accelerometer]` with `noise_std` and
+  `bias_std`, `[airbrake]` with `max_rate`, `max_extension`, `drag`) validate and fly (apogee 1952.5 m); the result `config_echo` validates again.
+- An open-loop scenario with `sensor`, `actuator_limits` and a free `gains` (`kp`) is still accepted.
+- Monte Carlo with dispersions on `control.gains.target_apogee`, `airbrake.max_rate`, `control.barometer.noise_std`: 3 of 3 samples fly;
+  `monte_carlo_sample` output validates.
+- R4 (minor, scope): the refusal covers `[control]`, its sensors, `[airbrake]` and its drag selection only; a typo elsewhere
+  (`rocket.dry_mas`) is still accepted silently. This is the stated scope of the fix (flag off by default), listed here so it is not forgotten.
+
+### 5. LaTeX diff (7 files, 36 lines added, 32 removed)
+
+- Every `\ref`/`\eqref` (123 distinct) has a `\label` (210 labels, no duplicates); the new label `eq:thrust:pressure-correction` is unique.
+- Braces balanced and `\begin`/`\end` paired in all seven changed files. LaTeX was not compiled (as the developer said): checked by script and reading.
+- Numbers agree with this report: 74 deg at burnout, 1.5 / 3.1 m/s against 0.2, apogee error -4 to -12 m (ideal) and +5 to +14 m (noisy), still air
+  0.2 to 0.4 m/s (0.17 at 85, 0.36 at 80 deg), delay 2.2 / 15.9 / 9.7 m at target 1850, 0.02 m at 1975, slow brake +7.8 m, wheel speed 1.0003, "40 to 90 percent"
+  for StartAhead (this report: 40-90 %).
+- Remaining `\notsim` in the changed files are real "not simulated/not coded" cases (`eq:control:plan`, wheels in the separate rotation run).
+  Every `eq:` label except `eq:control:plan` has an `Implements:` line in the code. `tests/test_model_docs.py` passes.
+- Text is plain and correct. One nit: "a start on the pad, with the speed still zero" assumes the reader knows D2; fine.
+
+### Verdict of the recheck
+
+Fit to merge. No blocker, no major. All original defects D1-D4, M1-M4, M7, F2 are gone; uncontrolled flights are bitwise equal to 823e979;
+controlled flights differ only by the F2 floor (ideal sensors, up to about 1.9 m of apogee) and the one corrected log row.
+
+Remaining: R1 minor (bare AttributeError for an own actuator without `reset()`, recommended small fix before the user tries it), R2 minor
+(NaN command message; known), R4 minor (typo refusal only in control/airbrake blocks), F1 and F3 as before (design decision and accepted limit).

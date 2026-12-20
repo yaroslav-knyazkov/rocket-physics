@@ -50,3 +50,41 @@ tighter run), actuation.tex (soft speed limit). The same "delay matters little" 
 - The LaTeX was not compiled here (no TeX run); edits are removals of `\notsim` lines and plain paragraphs.
 - Behaviour changes the user will notice: `Actuator` needs `reset()`; `start_time = 0` works; negative start time and unknown keys are refused;
   a rocket held on the rail has no `rail_exit_speed`; barometer sigma floor 0.1 m; the log row at the burnout sample is now right.
+  (Superseded by the final round below: `reset()` is optional again, the floor is 1 mm, a NaN command is refused.)
+
+## Final round (after the recheck)
+
+- R1: `reset_actuator(actuator)` in `actuators/interface.py` (getattr, skip if absent), used at both flight starts
+  (`FlightControl.__init__`, `run_rotation`). The module docstring says an actuator that remembers anything must have `reset`.
+  The Protocol keeps `reset` so the library's own actuators stay checked; mypy is clean.
+- R2: `FlightControl._compute` refuses a NaN/inf command: `ConfigError` "the controller returned nan at t = 3.2 s: the command must
+  be a finite number ..." (next to the None check). The earlier "Not fixed" line on NaN is closed.
+- F2: floor changed from 0.1 m to `MIN_HEIGHT_STD = 1e-3` m. Tests: `test_a_controller_that_returns_a_non_finite_number...` (3),
+  `test_an_actuator_without_reset_...` (2), `test_reset_is_called_when_the_actuator_has_one`,
+  `test_the_floor_is_too_small_to_move_an_ideal_sensor_flight`, and the floor test now asserts `height_std > 0`.
+
+### F2 measurement (apogee minus target, m; demo rocket, ideal sensors, still ISA air, step 0.05 s)
+
+| Case | floor 0 | 1e-3 | 1e-2 | 0.1 |
+|---|---|---|---|---|
+| vertical, target 1950, 50 Hz | +0.09 | 0.00 | 0.00 | 0.00 |
+| vertical, target 1950, 20 Hz | -0.001 | -0.001 | -0.001 | -0.001 |
+| vertical, target 1900, 20 Hz | +0.054 | -0.001 | -0.001 | -0.001 |
+| vertical, target 1850, 10 Hz | +2.20 | +2.19 | +2.18 | +2.11 |
+| 85 deg rail, demo wind, target 1900, 20 Hz | -4.25 | -4.02 | -3.61 | -2.23 |
+
+Finding. In a vertical ideal flight the floor does not matter (any value gives 0.00 to 0.1 m; the +0.09 at floor 0 is the
+singular case itself: the height spread collapses to 0 and the speed spread to 1 mm/s, the filter is overconfident). The shift
+QA saw (about 1.9 m) is in the flight with wind, where the filter's acceleration is wrong (known limit F1: the axis turns away
+from the rail). There the apogee error depends on how fast the barometer pulls the speed back, and that depends on the floor:
+-4.25 m (0), -4.02 (1 mm), -3.61 (1 cm), -2.23 (10 cm). So the 0.1 m floor did not make things worse; it made a wrong filter
+err less, by luck, and it moved results by 2 m. Why 10 cm matters: the filter's own predicted height spread before a barometer
+update is about 2.7 mm (accelerometer noise integrated over one 0.05 s step), so a 10 cm assumed noise is 40 times larger and the
+barometer's weight in the update drops by roughly that factor squared; steady-state speed spread after 2 s is 1.6 cm/s with a
+1 mm floor and 6.0 cm/s with 0.1 m. An "assumed noise" of 10 cm is not small for a filter whose model error is millimetres.
+Chosen: 1 mm, the smallest value that avoids a zero spread and keeps the ideal flight at its old result (wind case moves 0.2 m,
+against 2.0 m with 0.1 m). A floor that makes wind flights better would be a tuning of F1, which is the user's decision.
+
+Numbers updated to the code as it is now: `loop.tex` table (ideal rows: 0.00; 5 Hz/0.5 s latency +0.17 / 0.00; 10 and 20 Hz/0.3 s
+0.00 / 0.00; noisy row unchanged -0.28) and `flight-control-notes.md`; `estimation.tex` floor sentence. QA's tight-target numbers
+(1850 m: 2.2 / 15.9 / 9.7 m; 1975 m: ~0.0) re-measured at 1 mm: 2.19 / 15.84 / 9.70 / 0.00, so the text stands. LaTeX not compiled.

@@ -150,7 +150,9 @@ vector $\bm{G}_{\text{f}}$ as the acceleration itself, so $\bm{Q}$ is the outer 
 $a$ moves speed and height together. The measurement is the height of
 \eqref{eq:sensors:baro-height}, $z = \hat{h}$, with $\sigma_z = \sigma_h$ from
 \eqref{eq:sensors:baro-error}. A barometer with no noise would give $\sigma_h = 0$ and the filter would
-trust it completely, so the loop never uses a $\sigma_h$ below $0.1$ m.
+trust it completely (a zero spread), so the loop never uses a $\sigma_h$ below $1$ mm. The floor is
+that small on purpose: the filter's own height spread is a few millimetres, and a floor of $0.1$ m
+makes it listen to the barometer much less and moves an ideal-sensor flight.
 
 \paragraph{Numbers the loop uses.} The filter's $\sigma_a$ is $\sqrt{\sigma_{\text{acc}}^2 + 0.3^2}$:
 the noise of the accelerometer, and $0.3$ m/s\textsuperscript{2} on top for the errors that the model

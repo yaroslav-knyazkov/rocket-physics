@@ -13,7 +13,7 @@ import pytest
 from wheel_helpers import pyramid
 
 from rocket_physics.actuators.airbrake import AirbrakeActuator
-from rocket_physics.actuators.interface import Loads, VehicleState
+from rocket_physics.actuators.interface import Loads, VehicleState, reset_actuator
 from rocket_physics.actuators.reaction_wheels import ReactionWheels
 from rocket_physics.config.control import ControlSpec
 from rocket_physics.config.scenario import Scenario
@@ -182,13 +182,30 @@ def test_the_height_spread_has_a_floor_when_the_barometer_has_no_noise() -> None
     estimator.accelerometer(0.0, 9.80665)
     estimator.accelerometer(0.1, 9.80665)
     estimator.barometer(0.1, 101325.0)
-    assert estimator.latest().height_std >= 0.05
+    assert estimator.latest().height_std > 0.0
+
+
+def test_the_floor_is_too_small_to_move_an_ideal_sensor_flight() -> None:
+    result = run_flight_from_scenario(
+        Scenario.validate(
+            _data(
+                duration=30.0,
+                law="airbrake-target-apogee",
+                sample_rate_hz=50.0,
+                gains={"target_apogee": 1950.0},
+            )
+        ),
+        _registry(),
+    )
+    assert result.apogee_agl[0] == pytest.approx(1950.0, abs=0.05)  # was 0.09 off with no floor
 
 
 # -- M3, M4: readable errors from your own controller and actuator ---------------------------------
 
 
-class _Push:
+class _Memoryless:
+    """An actuator that remembers nothing between steps: no `reset` at all."""
+
     makes_moment = False
     max_step = np.inf
 
@@ -196,9 +213,6 @@ class _Push:
         self._shape = shape
 
     def command(self, t: float, value: float) -> None:
-        pass
-
-    def reset(self) -> None:
         pass
 
     def initial_state(self, vehicle: VehicleState) -> np.ndarray:
@@ -212,6 +226,11 @@ class _Push:
         return Loads(force=force, moment=np.zeros_like(force))
 
 
+class _Push(_Memoryless):
+    def reset(self) -> None:
+        pass
+
+
 def test_a_controller_that_returns_nothing_is_named() -> None:
     def forgot(estimate: Any) -> None:
         pass
@@ -223,6 +242,54 @@ def test_a_controller_that_returns_nothing_is_named() -> None:
             controller=forgot,  # type: ignore[arg-type]
             actuator=_Push((1, 3)),
         )
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf")])
+def test_a_controller_that_returns_a_non_finite_number_is_named_with_the_time(bad: float) -> None:
+    with pytest.raises(ConfigError, match=rf"returned {bad}.*t = \d"):
+        run_flight_from_scenario(
+            Scenario.validate(_data(brake=False)),
+            _registry(),
+            controller=lambda e: bad,
+            actuator=_Push((1, 3)),
+        )
+
+
+def test_an_actuator_without_reset_flies_in_the_control_loop() -> None:
+    result = run_flight_from_scenario(
+        Scenario.validate(_data(brake=False)),
+        _registry(),
+        controller=lambda e: 0.5,
+        actuator=_Memoryless((1, 3)),
+    )
+    assert result.apogee_agl[0] > 0.0
+
+
+def test_an_actuator_without_reset_runs_in_a_rotation() -> None:
+    class Free(_Memoryless):
+        makes_moment = True
+
+    t = np.linspace(0.0, 0.5, 6)
+    result = run_rotation(
+        np.eye(3),
+        Free((3,)),  # type: ignore[arg-type]
+        t,
+        None,
+        attitude0=np.array([1.0, 0.0, 0.0, 0.0]),
+        rate0=np.zeros(3),
+    )
+    assert np.all(result.rate == 0.0)
+
+
+def test_reset_is_called_when_the_actuator_has_one() -> None:
+    calls: list[int] = []
+
+    class Remembers(_Push):
+        def reset(self) -> None:
+            calls.append(1)
+
+    reset_actuator(Remembers((1, 3)))
+    assert calls == [1]
 
 
 def test_an_actuator_force_of_the_wrong_shape_is_named() -> None:

@@ -98,11 +98,13 @@ bias_std = 0.3
 
 | Run | Apogee error |
 |---|---|
-| ideal sensors, 50 Hz | +0.09 m |
+| ideal sensors, 50 Hz | 0.00 m |
 | noisy sensors (8 Pa, 0.5 m/s^2 + 0.3 bias), 20 Hz | -0.28 m |
-| 5 Hz, latency 0.5 s: without / with StartAhead | +0.85 / +0.60 m |
-| 10 Hz, latency 0.3 s: without / with StartAhead | +0.09 / +0.04 m |
-| 20 Hz, latency 0.3 s: without / with StartAhead | -0.33 / -0.28 m |
+| 5 Hz, latency 0.5 s: without / with StartAhead | +0.17 / 0.00 m |
+| 10 Hz, latency 0.3 s: without / with StartAhead | 0.00 / 0.00 m |
+| 20 Hz, latency 0.3 s: without / with StartAhead | 0.00 / 0.00 m |
+
+(Ideal-sensor rows re-measured with `MIN_HEIGHT_STD = 1e-3`; before F2 they were +0.09, +0.85/+0.60, +0.09/+0.04, -0.33/-0.28.)
 | target 1000 m (unreachable) | same apogee as brake fully open from burnout (0.5 m) |
 | target 2500 m (above the free apogee) | brake never opens, apogee equals the free one |
 

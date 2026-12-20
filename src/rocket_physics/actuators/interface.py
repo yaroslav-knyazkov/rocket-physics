@@ -9,6 +9,9 @@ stage (the force follows the speed inside a step) and must change nothing in the
 `reset` puts the actuator back to what it is at the start of a flight (closed, no command held).
 A flight with a control loop and a rotation run call it first, so one actuator object can serve
 many flights and each starts the same. Everything that `command` changes must be undone by it.
+An actuator that remembers nothing between steps may leave `reset` out (`reset_actuator` skips
+it); one that remembers anything (a held command, a clock, a motor setting) must have it, or a
+second flight starts from the end of the first.
 
 A command reaches the actuator as the controller gave it: the library's air brake clips it to
 its limits, an actuator of your own must do that itself.
@@ -57,3 +60,10 @@ class Actuator(Protocol):
     def initial_state(self, vehicle: VehicleState) -> np.ndarray: ...
     def state_rate(self, vehicle: VehicleState, state: np.ndarray) -> np.ndarray: ...
     def loads(self, vehicle: VehicleState, state: np.ndarray) -> Loads: ...
+
+
+def reset_actuator(actuator: Actuator) -> None:
+    """Call `actuator.reset()` if it has one: an actuator with no memory need not."""
+    reset = getattr(actuator, "reset", None)
+    if reset is not None:
+        reset()
