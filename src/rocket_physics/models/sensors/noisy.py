@@ -5,6 +5,7 @@
 The bias is drawn once, when the sensor is built; the noise once per *reading*. Each sensor owns a
 random stream, so adding one sensor does not change the readings of the others.
 
+Implements: eq:sensors:reading
 Docs: dev/docs/latex/models/sensors.tex.
 """
 

@@ -70,8 +70,6 @@ For one metric (apogee, landing range, \dots) the samples $y_1,\dots,y_N$ give
     \qquad
     \mathrm{SE} = \frac{\hat{\sigma}}{\sqrt{N}} .
 \end{equation}
-%
-\notsim{coded, but not cited by the code yet.}
 The three numbers answer different questions. $\hat{\sigma}$ says \emph{how much the flights differ}. It is a
 property of the rocket and its inputs and does not shrink when more samples are flown. The standard error
 $\mathrm{SE}$ says \emph{how well the mean is known}. It shrinks as $1/\sqrt{N}$, so four times as many
@@ -96,8 +94,6 @@ The landing points are pairs (North, East). Their sample covariance matrix is
     \qquad
     \text{semi-axes } \sqrt{\lambda_1},\ \sqrt{\lambda_2} .
 \end{equation}
-%
-\notsim{coded, but not cited by the code yet.}
 The ellipse is drawn about the mean landing point. Its axes lie along the eigenvectors $\hat{\bm{u}}_i$ of
 $\bm{\Sigma}_{\text{L}}$, and its semi-axes are the standard deviations along them. The bearing is that of the long
 axis, measured clockwise from North and given between $0^\circ$ and $180^\circ$ (an axis has no

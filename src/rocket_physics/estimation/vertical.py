@@ -10,10 +10,18 @@ upward acceleration the accelerometer reports, over a step `dt`:
     z  = h + noise                        H = [1, 0, 0]
 
 Only valid while the rocket still climbs: after apogee the sign of the vertical part of the
-accelerometer reading is wrong. A tilt away from the assumed one is an error in `a`; keep
-`acceleration_std` at 0.3 m/s^2 or more to cover it.
+accelerometer reading is wrong.
 
-Docs: dev/docs/latex/models/sensors.tex.
+The filter does not know the tilt of the rocket: whoever feeds it `a` has to assume the axis
+elevation. A tilt away from the assumed one is an error in `a`. `acceleration_std` of 0.3 m/s^2
+or more covers a small one, but NOT the turn of the axis into the wind: on an 85 degree rail with
+wind the speed error was 1.5 m/s rms (3.1 max) against a reported spread of 0.2 m/s (QA, check 4),
+and the apogee under control then misses by -4 to -12 m (ideal sensors) or +5 to +14 m (noisy).
+Without wind, or on a vertical rail, the error is small. The filter design is unchanged on
+purpose: an attitude input is a decision for the user.
+
+Implements: eq:estimation:vertical-model
+Docs: dev/docs/latex/control/estimation.tex.
 """
 
 from __future__ import annotations

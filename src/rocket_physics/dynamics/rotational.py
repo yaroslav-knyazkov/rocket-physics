@@ -3,8 +3,10 @@
     I domega/dt = M - omega x (I omega)          dq/dt = 1/2 q (x) (0, omega)
 
 `M` is every moment on the body about its centre of mass: external ones and those of actuators.
-The body does not know what made them.
+The body does not know what made them. With reaction wheels `M` includes the wheel moment and `I`
+is the body inertia without the wheels' spin inertia (`eq:actuation:wheel-body`).
 
+Implements: eq:actuation:wheel-body
 Docs: dev/docs/latex/models/actuation.tex.
 """
 

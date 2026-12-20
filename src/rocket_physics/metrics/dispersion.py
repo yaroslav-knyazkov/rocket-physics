@@ -1,5 +1,9 @@
 """`metrics/dispersion.py` -- what a set of Monte Carlo values says: statistics, the landing
 scatter ellipse, and the share of samples below a limit. Missing values are NaN and left out.
+
+Implements: eq:montecarlo:std-error
+Implements: eq:montecarlo:ellipse
+Docs: dev/docs/latex/analysis/montecarlo.tex.
 """
 
 from __future__ import annotations

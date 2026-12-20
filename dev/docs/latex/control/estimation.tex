@@ -57,7 +57,6 @@ The uncertainty grows, because the model is not exact:
     \bm{P} \leftarrow \bm{\Phi}\, \bm{P}\, \bm{\Phi}^{\!\top} + \bm{Q} .
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet.}
 $\bm{\Phi}$ is the transition matrix of the model, $a$ a known input (here the accelerometer reading)
 with the input matrix $\bm{G}_{\text{f}}$, and $\bm{Q}$ the covariance of the noise that the model
 leaves out. The term $\bm{\Phi}\bm{P}\bm{\Phi}^{\!\top}$ says how the old uncertainty is carried along
@@ -77,7 +76,6 @@ towards the reading by a fraction of the difference between what was read and wh
         + \bm{K}_{\text{g}}\,(z - \bm{C}\hat{\bm{x}}_{\text{f}}) .
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet.}
 $s_{\text{inn}}$ is the variance of the expected reading: what the filter is unsure about plus what the sensor is
 unsure about. The gain $\bm{K}_{\text{g}}$ sets how far to move. For a single number
 ($\bm{C} = 1$, $P$ the variance of the guess) it is $K = P / (P + \sigma_z^2)$, between zero and one.
@@ -132,7 +130,6 @@ acceleration is $a - b$. Constant acceleration gives
     \end{aligned}
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet.}
 The bias does not change in the model. In matrix form, matching the predict step
 \eqref{eq:estimation:predict},
 %
@@ -152,7 +149,8 @@ $\sigma_a$ is the noise of the acceleration. It enters the height and the speed 
 vector $\bm{G}_{\text{f}}$ as the acceleration itself, so $\bm{Q}$ is the outer product: an error in
 $a$ moves speed and height together. The measurement is the height of
 \eqref{eq:sensors:baro-height}, $z = \hat{h}$, with $\sigma_z = \sigma_h$ from
-\eqref{eq:sensors:baro-error}.
+\eqref{eq:sensors:baro-error}. A barometer with no noise would give $\sigma_h = 0$ and the filter would
+trust it completely, so the loop never uses a $\sigma_h$ below $0.1$ m.
 
 \paragraph{Numbers the loop uses.} The filter's $\sigma_a$ is $\sqrt{\sigma_{\text{acc}}^2 + 0.3^2}$:
 the noise of the accelerometer, and $0.3$ m/s\textsuperscript{2} on top for the errors that the model
@@ -183,6 +181,14 @@ the floor $0.3$ m/s\textsuperscript{2} in $\sigma_a$ and for treating this filte
 the simulator the point-mass axis follows the relative velocity, so $\Delta\theta$ is the angle
 between the velocity and the rail.
 
+This floor does not cover a flight with wind. There the axis turns into the relative wind: on an
+$85^\circ$ rail it was at $74^\circ$ at burnout. The speed error of the filter was then $1.5$ m/s rms
+($3.1$ m/s at most), while the filter reported $0.2$ m/s. The controller trusts the estimate, so the
+target apogee was missed by $4$ to $12$ m (too low) with ideal sensors and by $5$ to $14$ m (too high)
+with noisy ones. In still air, or on a vertical rail, the error is small ($0.2$ to $0.4$ m/s).
+The filter is left as it is on purpose. Giving it the tilt of the axis would be a change of design, and
+that is for the user to decide.
+
 \paragraph{Near Mach 1.} The static pressure at the ports is disturbed by the shock waves. The
 reading is wrong by an amount that depends on the speed and the position of the ports, for a short
 time. The filter takes it as noise of size $\sigma_h$, and a few readings of this kind pull the
@@ -191,7 +197,8 @@ height by metres. No model of it exists in the code (\S\ref{sec:backlog:control}
 \paragraph{After apogee.} The assumption that the axis points up is false when the rocket tips over.
 In the simulator the point-mass axis follows the relative velocity, so on the way down the axis points
 down and the sign of the vertical part of the reading is wrong. The loop therefore ends for good at the
-first controller start with an estimated speed of zero or below. It sends the command zero once and
+first controller start with an estimated speed of zero or below, once it has seen the rocket climb
+(a start on the pad, with the speed still zero, does not end it). It sends the command zero once and
 is silent after that.
 
 \paragraph{The atmosphere is not the ISA.} The height from the pressure carries the temperature error

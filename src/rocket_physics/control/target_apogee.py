@@ -12,10 +12,21 @@ Mach frozen at their present values, the rate limit of the brake ignored. The dr
 overestimated early and the brakes open a little late; every new sample corrects it. The apogee can
 only be lowered, and only as far as fully open brakes allow.
 
-`StartAhead` is for a slow computer: the answer arrives `latency` seconds after the estimate it was
-computed from, so it is computed from the estimate coasted forward to that time.
+The ignored rate limit has a price (QA, check 6): with a slow brake (`max_rate` 0.5 per second) and
+a target that needs most of the brake (1850 m for a free apogee of 2084 m) the apogee ends 7.8 m
+high even with no latency. A fast brake does not show it.
 
-Docs: dev/docs/latex/models/aerodynamics.tex.
+`StartAhead` is for a slow computer: the answer arrives `latency` seconds after the estimate it was
+computed from, so it is computed from the estimate coasted forward to that time. It helps most
+for a gentle target and cannot help when the brake is already fully open. The delay itself matters
+only for a target that needs most of the brake: with a rate of 2 per second and 10 Hz, a latency
+of 0.5 s costs nothing for a gentle target (1975 m: 0.02 m), but 15.9 m for 1850 m (2.2 m with no
+latency), and `StartAhead` brings that to 9.7 m.
+
+Implements: eq:control:coast-gain
+Implements: eq:control:coast-time
+Implements: eq:control:drag-needed
+Docs: dev/docs/latex/control/loop.tex.
 """
 
 from __future__ import annotations

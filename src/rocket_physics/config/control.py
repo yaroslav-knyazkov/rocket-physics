@@ -12,9 +12,21 @@ Two numbers set the clock of the controller and are easy to mix up:
                      seconds after it started
 
 A sensor with no block is ideal; `sample_rate_hz` of a sensor defaults to the controller's.
+
+There are three sample-rate keys and they are different things: `[control].sample_rate_hz` is how
+often the controller starts, `[control.barometer].sample_rate_hz` and
+`[control.accelerometer].sample_rate_hz` are the rates of those sensors (default: the
+controller's), and `[integration].control_sample_rate_hz` only forces the step grid onto one
+rate and must be absent or equal to the controller's.
+
+Keys the model does not know are refused, with the allowed ones listed. `gains` holds the gain of
+the law and, for a law with a brake, `start_time` (s, from 0; default: the burn time), the first
+start of the controller.
 """
 
 from __future__ import annotations
+
+import math
 
 import pydantic
 
@@ -27,6 +39,8 @@ REQUIRED_GAIN = {"airbrake-fixed": "extension", "airbrake-target-apogee": "targe
 
 
 class ControlSpec(ConfigModel):
+    refuses_unknown_keys = True
+
     law: str
     sample_rate_hz: float = pydantic.Field(gt=0.0)  # computations started per second
     latency: float = pydantic.Field(default=0.0, ge=0.0, allow_inf_nan=False)  # s, start to result
@@ -44,6 +58,15 @@ class ControlSpec(ConfigModel):
             raise ValueError(f"unknown control law {self.law!r}; known: {list(LAWS)}")
         if self.law == "open-loop":
             return self
+        allowed_gains = [REQUIRED_GAIN[self.law], "start_time"]
+        unknown = sorted(set(self.gains) - set(allowed_gains))
+        if unknown:
+            raise ValueError(
+                f"law {self.law!r}: unknown gain(s) {unknown}; allowed gains: {allowed_gains}"
+            )
+        start_time = self.gains.get("start_time", 0.0)
+        if not (math.isfinite(start_time) and start_time >= 0.0):
+            raise ValueError(f"gains.start_time must be a number >= 0 (s), got {start_time!r}")
         if self.start_ahead and self.law != "airbrake-target-apogee":
             raise ValueError("start_ahead belongs to the law 'airbrake-target-apogee'")
         needed = REQUIRED_GAIN[self.law]

@@ -3,6 +3,7 @@ the position is an exact function of time:
 
     x(t) = x_k + clip(cmd - x_k, -r (t - t_k), +r (t - t_k)),     lower <= x <= upper
 
+Implements: eq:actuation:rate-limit
 Docs: dev/docs/latex/models/actuation.tex.
 """
 

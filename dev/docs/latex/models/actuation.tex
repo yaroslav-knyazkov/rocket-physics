@@ -2,8 +2,7 @@
 % (src/rocket_physics/models/actuation/, actuators/), so the \reservedfamily marker is gone.
 % The force of the air brake and the moment of the wheels are defined in systems/forces.tex
 % (Actuators), as the report's rule asks; this page gives the models behind the numbers.
-% Equations with an eq: label carry a \notsim marker only because the code does not cite them yet
-% (see dev/docs/latex-control-notes.md for the wanted `Implements:` lines).
+% Every equation with an eq: label is cited by an `Implements:` line in the code.
 
 \subsection{Actuation}
 \label{model:actuation}
@@ -53,7 +52,6 @@ the extension was $\mathit{ext}_k$, is followed by
         -\Lambda_{\text{b}}(t - t_k),\; +\Lambda_{\text{b}}(t - t_k) \Big) ,
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet.}
 with the command first limited to the travel, $0 \le \mathit{ext}_{\text{cmd}} \le \mathit{ext}_{\max}$.
 The extension moves in a straight line at full speed towards the command and stops there. A new
 command starts from where the extension is at that moment, so the motion has no jump. With
@@ -136,8 +134,7 @@ rotating rocket axes is $\mathrm{d}\bm{H}_{\text{tot}}/\mathrm{d}t + \bm{\omega}
     \end{aligned}
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet. The wheel moment $\bm{M}_{\text{w}}$ is also
-\eqref{eq:actuators:wheel-moment}.}
+The wheel moment $\bm{M}_{\text{w}}$ is also \eqref{eq:actuators:wheel-moment}.
 The left side is the body equation \eqref{eq:flight:newton} with $\bm{I}_{\text{b}}$ in place of
 $\bm{I}$. All the effect of the wheels is in $\bm{M}_{\text{w}}$, which is the actuator's moment of
 \S\ref{sec:systems-actuators}. The body equation does not know about wheels.
@@ -164,7 +161,6 @@ $\tau_{\text{m},i}$ minus viscous friction with the coefficient $c_{\text{w}}$:
     \tau_i = \tau_{\text{m},i} - c_{\text{w}}\, \nu_i .
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet.}
 The motor has two limits. The torque is limited, $\lvert\tau_{\text{m},i}\rvert \le \tau_{\max}$. The
 wheel has a top speed $\nu_{\max}$. If it ran at full torque up to the speed limit and then dropped
 to zero, the equations would have a corner, and the integration scheme would chatter around it.
@@ -177,7 +173,10 @@ the wheel up:
     \qquad \text{when } \tau_{\text{m},i}\,\nu_i > 0 .
 \end{equation}
 %
-Slowing the wheel down is always allowed at full torque. The fade-out is continuous, which is what
+Slowing the wheel down is always allowed at full torque. The speed limit is soft: it only stops the
+motor from adding speed. The speed $\nu_i$ is relative to the body, so a body that turns about the
+wheel axis can carry the wheel a little past the limit (a hard test turn gave $1.0003\,\nu_{\max}$).
+The fade-out is continuous, which is what
 the integrator needs, but only if a step does not jump over it. The step must be smaller than the time
 the wheel needs to cross the fade-out at full torque, $\Delta t < 0.05\, J_{\text{w}}\nu_{\max} /
 \tau_{\max}$, and the code refuses a longer step.
@@ -195,7 +194,6 @@ left out,
     \bm{A}_{\text{w}}^{+} = \bm{A}_{\text{w}}^{\!\top}\big(\bm{A}_{\text{w}}\bm{A}_{\text{w}}^{\!\top}\big)^{-1} .
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet.}
 Three wheels on three independent axes have exactly one solution. Four wheels, for example in a
 pyramid, have many, and the pseudo-inverse $\bm{A}_{\text{w}}^{+}$ picks the one with the smallest
 $\sum\tau_{\text{m},i}^2$. If any wheel would pass its torque limit, all are divided by one factor, so

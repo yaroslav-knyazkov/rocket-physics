@@ -3,7 +3,12 @@
 Height above the pad is `isa_height(p) - isa_height(p_pad)`. A barometer bias is in both pressures,
 so it cancels to first order.
 
-Docs: dev/docs/latex/models/atmosphere.tex.
+`height_std` is the spread of that height for a pressure spread; it is zero for a noiseless
+barometer, so the loop (`simulations/control_loop.py`) keeps it above a floor.
+
+Implements: eq:sensors:baro-height
+Implements: eq:sensors:baro-error
+Docs: dev/docs/latex/control/estimation.tex, dev/docs/latex/models/sensors.tex.
 """
 
 from __future__ import annotations

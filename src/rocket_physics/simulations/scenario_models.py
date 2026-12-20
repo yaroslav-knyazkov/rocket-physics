@@ -101,8 +101,12 @@ def _model_config(
     try:
         return entry.config_model(**selection.params)
     except pydantic.ValidationError as exc:
+        allowed = ""
+        if any(error["type"] == "extra_forbidden" for error in exc.errors()):
+            allowed = f"\nallowed parameters: {sorted(entry.config_model.model_fields)}"
         raise ConfigError(
             f"{where} = {selection.name!r}: the parameters are not valid for this model\n{exc}"
+            f"{allowed}"
         ) from exc
 
 

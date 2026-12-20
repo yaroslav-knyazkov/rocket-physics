@@ -8,7 +8,9 @@ The covariance uses the Joseph form: it stays symmetric and non-negative under r
 different rates need no extra code: predict every tick, call `update` when a reading arrives, with
 that sensor's `H` and `R`.
 
-Docs: dev/docs/latex/models/sensors.tex.
+Implements: eq:estimation:predict
+Implements: eq:estimation:update
+Docs: dev/docs/latex/control/estimation.tex.
 """
 
 from __future__ import annotations

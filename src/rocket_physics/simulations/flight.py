@@ -136,7 +136,8 @@ def run_flight(
     """Integrate `y0` (`(N, 7)`: pos, vel, mass in the launch-site axes) over `t_grid`, until
     `t_grid` ends or every member has landed. `rail_direction` is `(N, 3)`. `rail_length=None`
     means no rail: the flight is free from the start. `rail_exit_speed` is in the metrics when
-    some member started on the rail. `parachutes` and actuators need the `atmosphere`.
+    some member left the rail (a rocket that stays on it has no exit speed). `parachutes` and
+    actuators need the `atmosphere`.
     `burnout_time` (s) only puts the burnout event in the log. With a `control` loop
     (`control_loop.py`) the flight is one member and `t_grid` must hold every time of the loop:
     build it with `make_step_grid(..., extra_points=control.times(t_end))`."""

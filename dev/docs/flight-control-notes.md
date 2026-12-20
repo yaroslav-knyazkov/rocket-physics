@@ -106,10 +106,12 @@ bias_std = 0.3
 | target 1000 m (unreachable) | same apogee as brake fully open from burnout (0.5 m) |
 | target 2500 m (above the free apogee) | brake never opens, apogee equals the free one |
 
-The delay matters little here because the controller solves for the opening again at every start:
-the target is gentle (134 m below the free apogee), so a late command is corrected by the next. A
-tighter target (fully open brakes reach 1800 m) would show more. 10 noisy seeds: mean error within
-1 % of the target.
+The delay matters little in THIS test only, because the controller solves for the opening again at
+every start: the target is gentle (134 m below the free apogee), so a late command is corrected by the
+next. QA (qa-report-control.md, 6d-f) ran tighter targets: target 1850 m (free 2084 m), error 2.2 m
+with no latency, 15.9 m with 0.5 s, 9.7 m with 0.5 s and StartAhead; for 1975 m the latency costs
+nothing. So the delay matters when the target needs most of the brake. 10 noisy seeds: mean error
+within 1 % of the target.
 
 ### Defaults chosen (the user was asleep)
 

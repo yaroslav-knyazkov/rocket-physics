@@ -11,6 +11,12 @@ feels `-tau_i a_i`.
 The motor loses its torque over the last 5% of the speed range. That is continuous, so RK4 does not
 chatter at the limit, provided the step is below `inertia 0.05 Omega_max / u_max`.
 
+The speed limit is soft. It only stops the *motor* from adding speed; `Omega_i` is relative to the
+body, so a body that turns about the wheel axis can carry the wheel past the limit by up to
+`|a_i . d omega|` (QA saw 1.0003 of the limit in a hard turn).
+
+Implements: eq:actuation:wheel-torque
+Implements: eq:actuation:allocation
 Docs: dev/docs/latex/models/actuation.tex.
 """
 

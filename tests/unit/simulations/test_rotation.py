@@ -177,6 +177,8 @@ class ConstantMoment:
 
     def command(self, t: float, value: object) -> None: ...
 
+    def reset(self) -> None: ...
+
     def initial_state(self, vehicle: VehicleState) -> np.ndarray:
         return np.zeros(0)
 

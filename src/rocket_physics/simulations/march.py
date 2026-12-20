@@ -55,8 +55,9 @@ EVENT_TIME_TOL_S = 1e-12
 #: How far from a jump time (s) the steps on either side stop; the state is carried across it.
 JUMP_GAP_S = 1e-12
 
-#: Events closer in time than this (a few bisection tolerances) happen at the same instant.
-SAME_INSTANT_S = 1e-11
+#: Events of a flying member (found by bisection) closer in time than this (a few bisection
+#: tolerances) happen at the same instant. Not the same as the task times of a control loop.
+SAME_EVENT_TIME_S = 1e-11
 
 #: A step with an open canopy is cut until `rho C_D S V / m * dt` is below this. RK4 is stable up
 #: to about 2.8; this keeps the error of the fast decay after an instant opening near 1e-5.
@@ -85,7 +86,7 @@ class FlightModels:
 class MarchResult:
     """States `(N, K, 7)` at the `K` samples the run reached, whether each member is on the rail
     at each sample `(N, K)`, each member's rail exit speed `(N,)` (NaN for a member that never was
-    on the rail, its last speed if it never left), the events, the velocity at touch-down
+    on the rail or never left it), the events, the velocity at touch-down
     `(N, 3)` (NaN for a member that did not land), and `C_D S` of the open canopies at each
     sample `(N, K)`, zero while none is open."""
 
@@ -205,7 +206,6 @@ class _March:
             if self.landed.all():
                 last = step + 1
                 break
-        self.exit_speed[self.on_rail] = np.linalg.norm(self.y[self.on_rail, last, 3:6], axis=-1)
         return MarchResult(
             t=self.t_grid[: last + 1],
             y=self.y[:, : last + 1],
@@ -415,7 +415,7 @@ class _March:
         if not found:
             return []
         first = min(tau for tau, _ in found)
-        same = [event for event in found if event[0] <= first + SAME_INSTANT_S]
+        same = [event for event in found if event[0] <= first + SAME_EVENT_TIME_S]
         return sorted(same, key=lambda event: event[1] == self._land)  # stable: land goes last
 
     def _crossing_time(

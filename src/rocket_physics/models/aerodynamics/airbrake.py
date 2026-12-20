@@ -11,6 +11,7 @@ Tables are linear interpolation, inputs clamped to the axes, read at `|alpha|`. 
 list with the **last axis fastest**, in the order (mach, alpha, extension); without `alpha` that
 axis is absent.
 
+Implements: eq:aero:airbrake-models
 Docs: dev/docs/latex/models/aerodynamics.tex.
 """
 
@@ -54,6 +55,8 @@ class _Table:
 
 
 class ConstantAirbrakeConfig(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(extra="forbid")  # a misspelt key is an error, not ignored
+
     delta_cd: float
 
 
@@ -70,6 +73,8 @@ class ConstantAirbrake:
 
 
 class LinearizedAirbrakeConfig(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(extra="forbid")
+
     mach: list[float]
     slope: list[float]
     alpha: list[float] | None = None
@@ -102,6 +107,8 @@ def flat_plate_slope(brake_area: float, reference_area: float, plate_cd: float =
 
 
 class IncrementTableAirbrakeConfig(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(extra="forbid")
+
     mach: list[float]
     extension: list[float]
     increment: list[float]
@@ -120,6 +127,8 @@ class IncrementTableAirbrake:
 
 
 class TableAirbrakeConfig(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(extra="forbid")
+
     mach: list[float]
     extension: list[float]
     cd: list[float]

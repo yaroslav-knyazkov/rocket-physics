@@ -30,6 +30,9 @@ class SideForce:
     def command(self, t: float, value: float) -> None:
         self._newtons = value
 
+    def reset(self) -> None:
+        self._newtons = 0.0
+
     def initial_state(self, vehicle: VehicleState) -> np.ndarray:
         return np.zeros(0)
 

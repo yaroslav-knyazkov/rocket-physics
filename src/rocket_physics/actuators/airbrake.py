@@ -5,7 +5,8 @@
 `dC_D(M, alpha, ext)` comes from a drag model (`models/aerodynamics/airbrake.py`). The brake moves
 to its commanded extension at a limited rate. Lift and moment of a brake at incidence are zero.
 
-Docs: dev/docs/latex/models/aerodynamics.tex.
+Implements: eq:actuators:brake-force
+Docs: dev/docs/latex/models/aerodynamics.tex (section "Air brake drag").
 """
 
 from __future__ import annotations
@@ -37,6 +38,10 @@ class AirbrakeActuator:
     def command(self, t: float, value: float) -> None:
         """The extension wanted from time `t` on, 0 closed to 1 open."""
         self._extension.set(t, value)
+
+    def reset(self) -> None:
+        """Closed, with no command held: the state a new flight starts from."""
+        self._extension.reset()
 
     def extension(self, t: float) -> float:
         return self._extension.at(t)

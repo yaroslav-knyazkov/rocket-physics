@@ -1,5 +1,5 @@
 """QA checks of the control work (qa-report-control.md): odd rates over a long flight, the skip
-rule, and two defects found (kept as strict xfails so they flip when fixed)."""
+rule, and two defects found by QA (D1, D2), now fixed."""
 
 from __future__ import annotations
 
@@ -75,9 +75,6 @@ def _registry() -> ModelRegistry:
     return registry
 
 
-@pytest.mark.xfail(
-    strict=True, reason="QA D1: an AirbrakeActuator used in a second flight keeps its clock"
-)
 def test_an_airbrake_actuator_reused_in_a_second_flight_starts_closed() -> None:
     data = _flight_data(12.0)  # the loop is still on when the flight ends
     scenario, registry = Scenario.validate(data), _registry()
@@ -92,7 +89,6 @@ def test_an_airbrake_actuator_reused_in_a_second_flight_starts_closed() -> None:
     assert extension.min() >= 0.0 and extension.max() <= 1.0
 
 
-@pytest.mark.xfail(strict=True, reason="QA D2: gains.start_time = 0 silently switches the loop off")
 def test_a_controller_start_time_of_zero_still_controls() -> None:
     data = _flight_data(30.0)
     data["control"].update(

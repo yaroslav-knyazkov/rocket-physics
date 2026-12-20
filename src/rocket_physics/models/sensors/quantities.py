@@ -1,5 +1,6 @@
 """What the sensors sense. Vectors are `(..., 3)`; gravity `g` is the vector, Down positive in NED.
 
+Implements: eq:sensors:specific-force
 Docs: dev/docs/latex/models/sensors.tex.
 """
 

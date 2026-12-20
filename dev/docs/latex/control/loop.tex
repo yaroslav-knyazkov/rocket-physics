@@ -178,7 +178,6 @@ so the coast gains the height
     \Delta h_{\text{coast}}(v, k_D) = \frac{1}{2 k_D}\,\ln\!\left( 1 + \frac{k_D\, v^2}{g} \right) .
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet.}
 For $k_D \to 0$ the logarithm is $\ln(1 + x) \approx x$ and the formula becomes $v^2/(2g)$, the height
 of a throw without drag. With drag the coast is always shorter. The same equation has a solution in
 time, which is used to move an estimate forward,
@@ -192,7 +191,6 @@ time, which is used to move an estimate forward,
     \end{aligned}
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet.}
 valid until $v$ reaches zero at the top. The first form can be checked by differentiating:
 $\mathrm{d}v/\mathrm{d}t = -g \sec^2(\cdot) = -g (1 + \tan^2(\cdot)) = -(g + k_D v^2)$.
 
@@ -206,7 +204,6 @@ $\hat{v}$. It looks for the drag per mass $k_D$ that ends the climb at the targe
     C_{D,\text{needed}} = \frac{2\, m\, k_D}{\rho\, S_{\text{ref}}} .
 \end{equation}
 %
-\notsim{coded, but not cited by the code yet.}
 Since $\Delta h_{\text{coast}}$ falls as $k_D$ grows, there is one solution, and a numerical root
 finder gets it. The needed drag coefficient is the one of the whole rocket. The brake's extension is the one at which the drag table
 $C_D(\mathit{Ma}, \mathit{ext})$ of body plus brake has this value at the present Mach number, by linear
@@ -229,7 +226,9 @@ controller starts at burnout. The rate limit of the brake is ignored, and the dr
 the same to the top. The density falls on the way up, so the real drag will be smaller than the frozen
 value says. The controller then asks for a little less drag than is needed: the brake opens a little too
 little, and the apogee is a little high. Every new start sees the real state and corrects this. The
-method works because it is repeated, not because one answer is exact.
+method works because it is repeated, not because one answer is exact. The ignored rate limit shows
+for a slow brake: at $0.5$ per second and a target of $1850$ m the apogee was $7.8$ m high even with no
+latency.
 
 \paragraph{A test case.} A vertical flight of the demonstration rocket in still ISA air, a free apogee of $2084.2$ m
 above the pad, a target of $1950$ m and a step of $0.05$ s. Error is apogee minus target.
@@ -249,18 +248,25 @@ above the pad, a target of $1950$ m and a step of $0.05$ s. Error is apogee minu
 \end{tabular}
 \end{center}
 %
-The loop works: the apogee lands within a metre of the target. The delay and the start from the
-future change the result by tenths of a metre, which is not much. The reason is the test, not the
-method. The target is only $134$ m below the free apogee, so a late command is corrected by the next
-one. A target that fully open brakes only just reach ($1800$ m for this rocket) would show more. The run
-for it was not done. \restodo{run the tighter target and the same table for it.}
+The loop works: the apogee lands within a metre of the target. In this table the delay and the start
+from the future change the result by tenths of a metre. That is true only for a gentle target. This one
+is $134$ m below the free apogee, so a late command is corrected by the next one.
+
+A tighter target shows the delay. In a later check (vertical, still air, ideal sensors, $10$ Hz, a
+brake that moves $2$ per second) a target of $1850$ m, which needs most of the brake, was missed by
+$2.2$ m with no latency, by $15.9$ m with a latency of $0.5$ s, and by $9.7$ m with the same latency
+and the start from the future. A target of $1975$ m was hit to $0.02$ m with the latency too. So a
+latency matters when the target needs most of the brake. The start from the future then takes away a
+good part of the loss ($40$ to $90$ percent in the cases tried), but nothing when the brake is
+already fully open.
 
 \subsubsection{What the loop does not do}
 \label{sec:control:loop:limits}
 
 \begin{itemize}
-    \item It follows the climb of a \emph{vertical} flight. It ends at the first controller start with an estimated
-          speed of zero or below (\S\ref{sec:control:estimation:limits}).
+    \item It follows the climb of a \emph{vertical} flight. Once the estimated speed has been positive, it
+          ends at the first controller start with an estimated speed of zero or below
+          (\S\ref{sec:control:estimation:limits}).
     \item Only one controller and one actuator run in a flight. Two controllers, for example a brake and a
           wheel loop with different rates, need the task list to be extended.
     \item The actuator's own delay is part of the latency, and the latency is constant.

@@ -10,6 +10,8 @@ _NonNegative = pydantic.Field(default=0.0, ge=0.0, allow_inf_nan=False)
 
 
 class SensorSpec(ConfigModel):
+    refuses_unknown_keys = True
+
     noise_std: float = _NonNegative  # per reading
     bias: float = pydantic.Field(default=0.0, allow_inf_nan=False)
     bias_std: float = _NonNegative  # spread of the bias drawn when the sensor is built

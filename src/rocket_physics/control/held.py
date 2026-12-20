@@ -11,9 +11,14 @@ from rocket_physics.models.protocols import ActuationModel
 class HeldCommand:
     def __init__(self, actuator: ActuationModel, start: float = 0.0) -> None:
         self._actuator = actuator
+        self._initial = start
+        self.reset()
+
+    def reset(self) -> None:
+        """Back to the start of a flight: at rest at the initial position, clock at 0."""
         self._start_time = 0.0
-        self._start_position = start
-        self._command = start
+        self._start_position = self._initial
+        self._command = self._initial
 
     def set(self, t: float, command: float) -> None:
         """A new command from time `t`; the motion starts where the actuator is now, so the

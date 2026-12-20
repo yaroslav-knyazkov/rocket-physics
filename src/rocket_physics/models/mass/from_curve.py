@@ -1,15 +1,14 @@
 """`models/mass/from_curve.py` -- the thrust-curve-coupled `MassModel` adapter (§4.2 Seam 3):
 depletion driven by the actual thrust curve via specific impulse (`thrust.tex`
-§model:thrust:depletion, "Thrust-curve coupled", line 90-115),
+§model:thrust:depletion, paragraph "Flow from the thrust curve"),
 
     mdot(t) = T(t) / (g0 * Isp) ,
     m(t) = m0 - (1/(g0*Isp)) * integral_0^t T(tau) dtau ,
     m_b = m0 - I_tot/(g0*Isp) ,     I_tot = integral_0^{t_b} T(t) dt .
 
-`thrust.tex:53`'s own `\\notsim` flags this as "the one place in the report where 'coded' and
-'written down' come apart" -- the constant-flow-rate model (`linear_burn.py`) runs every M1
-flight; this is the sibling method cited by the same depletion identity (`eq:mass:prop`) but
-previously absent from the simulator.
+The constant-flow-rate model (`linear_burn.py`) is the default of a run; this is the sibling
+method cited by the same depletion identity (`eq:mass:prop`). A run selects it with
+`motor.propellant_use = "thrust-curve"`.
 
 `flow_rate(t, thrust)` takes the current thrust *value* as a parameter rather than holding its
 own `ThrustModel` reference: `MassModel.flow_rate`'s protocol shape (`models/protocols.py`)

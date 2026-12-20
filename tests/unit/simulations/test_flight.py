@@ -199,7 +199,7 @@ def test_vehicle_never_leaves_the_pad_when_thrust_never_exceeds_weight() -> None
     )
     np.testing.assert_array_equal(_pos(result), 0.0)
     np.testing.assert_array_equal(_vel(result), 0.0)
-    assert result.metrics["rail_exit_speed"] == 0.0
+    assert "rail_exit_speed" not in result.metrics  # it never left the rail
 
 
 def test_vehicle_cannot_slide_below_the_pad_after_a_short_burst() -> None:

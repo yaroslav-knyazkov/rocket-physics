@@ -12,7 +12,9 @@ The second term is the gyroscopic one: the total momentum `H = I_b omega + A h` 
 
 The command is the body torque wanted, `(3,)` in rocket axes; the wheels share it (`allocate`).
 
-Docs: dev/docs/latex/models/actuation.tex.
+Implements: eq:actuation:wheel-body
+Implements: eq:actuators:wheel-moment
+Docs: dev/docs/latex/models/actuation.tex, dev/docs/latex/systems/forces.tex.
 """
 
 from __future__ import annotations
@@ -48,6 +50,10 @@ class ReactionWheels:
     def command(self, t: float, value: np.ndarray) -> None:
         """The body torque wanted from now on, `(3,)` rocket axes; held."""
         self._motor_command = allocate(self._wheels, np.asarray(value, dtype=float))
+
+    def reset(self) -> None:
+        """No torque wanted: what a new run starts from. (The wheel speed is state of the run.)"""
+        self._motor_command = np.zeros(len(self._wheels))
 
     def initial_state(self, vehicle: VehicleState) -> np.ndarray:
         assert vehicle.rate is not None

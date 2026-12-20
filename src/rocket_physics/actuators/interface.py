@@ -6,6 +6,13 @@
 The command changes once per control sample and is held. `loads` is asked at every integration
 stage (the force follows the speed inside a step) and must change nothing in the actuator.
 
+`reset` puts the actuator back to what it is at the start of a flight (closed, no command held).
+A flight with a control loop and a rotation run call it first, so one actuator object can serve
+many flights and each starts the same. Everything that `command` changes must be undone by it.
+
+A command reaches the actuator as the controller gave it: the library's air brake clips it to
+its limits, an actuator of your own must do that itself.
+
 An actuator may have a state of its own that the simulation integrates together with the body
 (wheel momentum): `initial_state` gives it, `state_rate` its derivative. An actuator without one
 returns an empty array.
@@ -46,6 +53,7 @@ class Actuator(Protocol):
     max_step: float  # the longest integration step the actuator is valid for; inf if none
 
     def command(self, t: float, value: Any) -> None: ...
+    def reset(self) -> None: ...
     def initial_state(self, vehicle: VehicleState) -> np.ndarray: ...
     def state_rate(self, vehicle: VehicleState, state: np.ndarray) -> np.ndarray: ...
     def loads(self, vehicle: VehicleState, state: np.ndarray) -> Loads: ...

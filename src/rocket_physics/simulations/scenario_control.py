@@ -8,6 +8,17 @@ The law picks the controller: `airbrake-target-apogee` (`control/target_apogee.p
 
 `my_law(estimate) -> command` sees only a `VerticalEstimate` (height, speed and their spread);
 `MyBrake` is any `Actuator` that makes a force and no moment (`actuators/interface.py`).
+
+Things to know when you bring your own:
+
+- `my_law` must return the command. Returning nothing is refused (a forgotten `return`).
+- The command reaches `MyBrake.command` as `my_law` gave it, unclipped: keep it in range yourself.
+- `MyBrake.loads(...).force` has shape `(1, 3)`, North East Down. Anything else is refused.
+- The loop follows the climb only. At the first controller start with an estimated speed <= 0
+  after climbing, it sends command 0 once, also to `MyBrake`, and then goes silent.
+- `MyBrake.reset()` is called when a flight starts, so one object may serve many flights.
+- The filter assumes the rail elevation for the whole climb (`estimation/vertical.py`): with wind
+  on a tilted rail its speed error is large and the controller's apogee misses by some metres.
 """
 
 from __future__ import annotations

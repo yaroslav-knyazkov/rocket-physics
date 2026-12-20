@@ -26,8 +26,9 @@ from typing import Any
 
 from rocket_physics.errors import ConfigError
 
-#: Times closer than this (s) are the same instant.
-SAME_INSTANT_S = 1e-9
+#: Two task times closer than this (s) are the same instant. It equals the grid's `SAME_POINT_S`
+#: (`numerics/grid.py`): the step grid merges times that close into one point.
+SAME_TASK_TIME_S = 1e-9
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,11 @@ class Scheduler:
         for task in tasks:
             if not task.rate_hz > 0.0 or task.latency < 0.0:
                 raise ConfigError(f"task {task.name!r}: rate_hz must be > 0 and latency >= 0")
+            if not task.start_time >= 0.0:  # also refuses NaN
+                raise ConfigError(
+                    f"task {task.name!r}: start_time must be >= 0 (a flight starts at 0), "
+                    f"got {task.start_time!r}"
+                )
         self._tasks = tuple(tasks)
         self._events = sorted(_schedule(self._tasks, t_end), key=_order)
         self._next = 0
@@ -69,7 +75,7 @@ class Scheduler:
     def advance(self, t: float) -> None:
         """Do everything that happens up to time `t`."""
         while (
-            self._next < len(self._events) and self._events[self._next].time <= t + SAME_INSTANT_S
+            self._next < len(self._events) and self._events[self._next].time <= t + SAME_TASK_TIME_S
         ):
             event = self._events[self._next]
             self._next += 1
@@ -88,9 +94,9 @@ def _schedule(tasks: tuple[Task, ...], t_end: float) -> list[_Event]:
     events = []
     for i, task in enumerate(tasks):
         busy_until = -float("inf")
-        for k in range(int((t_end - task.start_time) * task.rate_hz + SAME_INSTANT_S) + 1):
+        for k in range(int((t_end - task.start_time) * task.rate_hz + SAME_TASK_TIME_S) + 1):
             start = task.start_time + k / task.rate_hz
-            if start < busy_until - SAME_INSTANT_S:
+            if start < busy_until - SAME_TASK_TIME_S:
                 continue  # still computing: this start is skipped
             events.append(_Event(start, False, i, start))
             busy_until = start + task.latency
@@ -101,4 +107,4 @@ def _schedule(tasks: tuple[Task, ...], t_end: float) -> list[_Event]:
 
 def _order(event: _Event) -> tuple[int, bool, int]:
     """Time (to a nanosecond), then results before starts, then the task list."""
-    return round(event.time / SAME_INSTANT_S), not event.publishes, event.task
+    return round(event.time / SAME_TASK_TIME_S), not event.publishes, event.task

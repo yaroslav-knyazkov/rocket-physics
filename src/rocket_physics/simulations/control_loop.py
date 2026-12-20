@@ -6,13 +6,23 @@ Each box is a task with its own rate and latency (`control/tasks.py`). The contr
 filter's estimate (`VerticalEstimate`); `VerticalSensing` is the one place that reads the true
 state. Any callable `estimate -> command` is a controller, and any `Actuator` can be commanded.
 
-    control = FlightControl(my_controller, my_actuator, force, sensing, spec, start_time=3.0)
+    control = FlightControl(
+        my_controller, my_actuator, force, sensing, spec, start_time=3.0, assumed_elevation=1.5
+    )
     run_flight(..., control=control)
 
-The loop follows the climb only: it ends for good at the first controller start with an estimated
-speed <= 0 (the filter assumes the rocket points up), sends command 0 once, and is silent after.
+`FlightControl` takes many parts that must be built by hand (`force` from `point_mass_force`,
+`sensing`, a step grid that holds `control.times(t_end)`). The practical way in is a `Scenario`
+with a `[control]` block: `run_flight_from_scenario(...)` builds all of it
+(`simulations/scenario_control.py`). A `FlightControl` serves one flight; build a new one for the
+next (a second flight on the same object is refused).
 
-Docs: dev/docs/latex/models/sensors.tex.
+The loop follows the climb only: once it has seen a positive estimated speed, it ends for good at
+the first controller start with an estimated speed <= 0 (the filter assumes the rocket points up),
+sends command 0 once, and is silent after. That command 0 also reaches an actuator of your own.
+
+Implements: eq:sensors:baro-height
+Docs: dev/docs/latex/control/loop.tex, dev/docs/latex/control/estimation.tex.
 """
 
 from __future__ import annotations
@@ -30,7 +40,7 @@ from rocket_physics.control.tasks import Scheduler, Task
 from rocket_physics.dynamics.axis import direction, norm, point_mass_axis
 from rocket_physics.dynamics.surroundings import Surroundings
 from rocket_physics.dynamics.translational import Air, ExtraForce
-from rocket_physics.errors import ConfigError
+from rocket_physics.errors import ConfigError, ModelError
 from rocket_physics.estimation.pressure_height import height_std, isa_height
 from rocket_physics.estimation.vertical import VerticalEstimate, VerticalFilter
 from rocket_physics.models.protocols import AtmosphereModel
@@ -39,7 +49,12 @@ from rocket_physics.models.sensors.quantities import axial, specific_force
 from rocket_physics.simulations.march import StepStart
 
 #: The filter's `acceleration_std` is at least this (m/s^2): it covers a tilt the filter ignores.
+#: It does not cover all of it, see `_Estimator`.
 MIN_ACCELERATION_STD = 0.3
+
+#: The spread (m) the filter assumes for a barometer height is at least this, so a barometer with
+#: `noise_std = 0` is not trusted completely (the pad pressure and the table inversion have errors).
+MIN_HEIGHT_STD = 0.1
 
 #: Pad readings averaged for the reference pressure `p_pad`.
 PAD_READINGS = 100
@@ -70,6 +85,7 @@ class VerticalSensing:
             if start.on_rail[0]
             else point_mass_axis(v_hat, self._rail_direction)
         )
+        # `start.acceleration()` is the flight's own true dv/dt: the accelerometer is fed the truth.
         force = specific_force(start.acceleration()[:1], air.g)
         return float(self._accelerometer.measure(axial(force, axis))[0])
 
@@ -92,7 +108,16 @@ class VerticalSensing:
 class _Estimator:
     """Feeds the readings to the filter. The accelerometer is its input: the filter predicts at
     every reading with the mean of the last two. A barometer reading first brings the filter up to
-    its time with the newest acceleration, then corrects the height."""
+    its time with the newest acceleration, then corrects the height.
+
+    Known limit: the filter takes the rocket axis to stay at `assumed_elevation` (the rail's) for
+    the whole climb. The accelerometer reads along the axis, so when the axis turns away from the
+    rail the vertical acceleration is wrong. In still air the axis stays close to the rail and the
+    error is small (speed error 0.17 m/s rms on an 85 degree rail, 0.36 m/s at 80 degrees). With
+    wind the axis turns into the relative wind (74 degrees at burnout on an 85 degree rail) and the
+    speed error is 1.5 m/s rms (3.1 max) against a reported spread of 0.2 m/s. The target apogee
+    is then missed by -4 to -12 m with ideal sensors (too low) and by +5 to +14 m with noisy ones
+    (too high; QA check 6d). A vertical rail has no such error."""
 
     def __init__(self, spec: ControlSpec, p_pad: float, assumed_elevation: float) -> None:
         accel, baro = spec.accelerometer, spec.barometer
@@ -114,7 +139,8 @@ class _Estimator:
     def barometer(self, t: float, pressure: float) -> None:
         self._advance(t, self._acceleration)
         height = float(isa_height(pressure) - isa_height(self._p_pad))
-        self._filter.update_height(height, height_std(pressure, self._pressure_std))
+        sigma = max(height_std(pressure, self._pressure_std), MIN_HEIGHT_STD)
+        self._filter.update_height(height, sigma)
 
     def estimate(self, t: float) -> VerticalEstimate:
         self._advance(t, self._acceleration)
@@ -152,16 +178,20 @@ class FlightControl:
         coast_model: CoastModel | None = None,
     ) -> None:
         self.actuator, self._force = actuator, force
+        self.actuator.reset()  # a new loop is a new flight: the actuator starts from its rest
         self.command = 0.0  # the newest command the actuator has been given
         self._controller = controller
         if coast_model is not None:
             self._controller = StartAhead(
                 controller, coast_model, spec.latency, lambda: self.command
             )
-        self._now: StepStart | None = None  # the true state the tasks that start now look at
+        # The true state the tasks that start now look at. A sensor task reads it, not the `t` the
+        # scheduler passes: at the burnout jump the step starts 1e-12 s after the task's time.
+        self._now: StepStart | None = None
         self._estimator = _Estimator(spec, sensing.pad_pressure(), assumed_elevation)
+        self._climbing = False  # an estimated speed > 0 has been seen
         self._ended = False
-        self._log: list[dict[str, float]] = []
+        self._log: list[dict[str, float]] = []  # one row per step, in the order of the steps
         rate = spec.sample_rate_hz
         self._tasks = (
             Task(
@@ -197,6 +227,11 @@ class FlightControl:
     def before_step(self, start: StepStart) -> None:
         """Called at the start of every step: do what falls due, then log the state."""
         assert self._scheduler is not None, "call `times` before the flight"
+        if self._log and start.t <= self._log[-1]["t"]:
+            raise ConfigError(
+                "a FlightControl serves one flight: its filter and log hold the last one. "
+                "Build a new one (run_flight_from_scenario does) for the next flight."
+            )
         self._now = start
         self._scheduler.advance(start.t)
         self._log.append(self._record(start.t))
@@ -205,17 +240,23 @@ class FlightControl:
         self, t: float, step: int, pos: np.ndarray, vel: np.ndarray, mass: np.ndarray, air: Air
     ) -> np.ndarray:
         """The actuator's force, as an extra force of the flight. The first stage of a step is at
-        the time the step starts: its size is what the log keeps for that sample."""
+        the time the step starts: its size is what the log keeps for that sample. (The march gives
+        the first stage the very float it gave `before_step` as `StepStart.t`, so `==` is exact.)"""
         force = self._force(t, step, pos, vel, mass, air)
+        if force.shape != pos.shape:
+            raise ModelError(
+                f"the force of the actuator has shape {force.shape}, the flight needs "
+                f"shape {pos.shape} (one row of 3 numbers, NED, per member)"
+            )
         if self._log and self._log[-1]["t"] == t:
             self._log[-1]["actuator_force"] = float(norm(force)[0])
         return force
 
     def histories(self, t: np.ndarray) -> dict[str, np.ndarray]:
         """What was logged, `(1, K)` each, at the samples `t`: the value at the start of the step
-        that begins at the sample (the last sample has the value of the last step)."""
-        times = np.array([row["t"] for row in self._log])
-        at = np.clip(np.searchsorted(times, t, side="right") - 1, 0, len(times) - 1)
+        that begins at the sample (the last sample has the value of the last step). The march calls
+        `before_step` once per step, so row `k` belongs to sample `k`."""
+        at = np.minimum(np.arange(t.size), len(self._log) - 1)
         return {
             name: np.array([row[name] for row in self._log])[at][np.newaxis]
             for name in self._log[0]
@@ -232,10 +273,17 @@ class FlightControl:
         if self._ended:
             return None
         estimate = self._estimator.estimate(t)
-        if estimate.speed <= 0.0:  # the apogee: the filter is not valid after it
+        if estimate.speed > 0.0:
+            self._climbing = True
+        elif self._climbing:  # the apogee: the filter is not valid after it
             self._ended = True
             return 0.0
-        return self._controller(estimate)
+        command = self._controller(estimate)
+        if command is None:
+            raise ConfigError(
+                "the controller returned None: it must return the command (a missing `return`?)"
+            )
+        return command
 
     def _send(self, t: float, command: float | None) -> None:
         if command is not None:

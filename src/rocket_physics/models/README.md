@@ -17,8 +17,8 @@ Sensors and actuation have packages: `models/sensors/` (the noisy sensor and wha
 `models/actuation/` (the rate-limited brake position and the reaction wheel parts), and
 `models/aerodynamics/airbrake.py` (the brake drag models, family `airbrake_drag`). The actuators
 themselves, as adapters around the rocket, are in `actuators/`; the loop around a flight is in
-`control/` and `simulations/control_loop.py`. The LaTeX pages (`actuation.tex`, `sensors.tex`)
-still say that nothing is coded.
+`control/` and `simulations/control_loop.py`. The LaTeX pages `actuation.tex` and `sensors.tex`
+describe them, and the filter and the loop are in `dev/docs/latex/control/`.
 
 Every family has a `typing.Protocol` in `protocols.py` (Seam 3, §4.2) regardless of whether an
 adapter exists for it yet. Gravity has two protocols, `GravityMagnitudeModel` and

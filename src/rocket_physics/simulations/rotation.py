@@ -50,10 +50,19 @@ def run_rotation(
     gyro: SensorModel | None = None,
     external_torque: Callable[[float], np.ndarray] | None = None,
 ) -> RotationResult:
-    """`inertia` is the body's `(3, 3)` inertia in rocket axes, `external_torque(t)` a moment in
-    rocket axes."""
+    """`inertia` is the `(3, 3)` inertia of the body in rocket axes, `external_torque(t)` a moment
+    in rocket axes.
+
+    With reaction wheels, `inertia` must be the body inertia WITHOUT the wheels' own spin inertia,
+    `actuator.body_inertia(cad_inertia)`; the CAD value (wheels locked) counts that inertia twice
+    and the run is wrong without a word.
+
+    `controller(t, rate)` sees the body rate (through `gyro` if given) and nothing else: no
+    attitude and no wheel speeds. Pointing control or momentum dumping needs more than this run
+    gives it. The actuator is reset first, so one actuator object serves any number of runs."""
     if np.max(np.diff(t_grid)) >= actuator.max_step:
         raise ConfigError(f"the step must be below {actuator.max_step} s for this actuator")
+    actuator.reset()
 
     q0, omega0 = np.asarray(attitude0, dtype=float), np.asarray(rate0, dtype=float)
     state0 = actuator.initial_state(_vehicle(t_grid[0], q0, omega0))
