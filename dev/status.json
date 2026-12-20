@@ -52,6 +52,13 @@
   ],
   "decisions": [
     {
+      "date": "2026-12-20",
+      "topic": "Control and Monte Carlo finished on wt/control, QA passed",
+      "choice": "Steps 1-5, 8 and 9 of the night plan are done on wt/control (it contains wt/monte-carlo). Actuators are adapters that return forces and moments, as the user asked. Steps 6 and 7 were cancelled by the user. QA: no blockers, 1339 tests pass. Waiting for the user: the yes to merge into main, and how the height/speed filter should get the rocket's tilt in wind (finding F1 in dev/docs/qa-report-control.md).",
+      "author": "orchestrator",
+      "user_approved": false
+    },
+    {
       "date": "2026-12-19",
       "topic": "Next work: Monte Carlo, console output, demo, sensors + Kalman, air brakes, reaction wheel, small flight features",
       "choice": "User's order: Monte Carlo and console output first, then any demo flight (he redoes it himself later). Sensors + Kalman filter separate from the actuators. Air brakes three ways: constant, linearized c_r = c_r0 + c(M,alpha)*ext (nonlinear c_a(M,ext) optional), table c_r(M,alpha,ext). Reaction wheel: 1DOF first, then n wheels with given axes. Then the small flight features. LaTeX waits for his next prompt. Orchestrator defaults: Monte Carlo flies one ordinary flight per sample in a process pool; reaction wheels are a standalone rotation simulation because the point mass has no attitude. Design: dev/docs/architecture-control.md (branch wt/control), not yet shown to the user in detail; merging needs his yes.",
