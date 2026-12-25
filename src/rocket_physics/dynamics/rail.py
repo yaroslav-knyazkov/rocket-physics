@@ -68,6 +68,7 @@ def make_rail_rhs(
             s_dot[:, np.newaxis] * rail_direction,
             mass,
             lambda v_hat: rail_direction,
+            axial_only=False,  # the rail reaction takes the sideways part
         )
         along = np.sum(rail_direction * force, axis=-1)  # F.e
         sideways = friction * np.linalg.norm(force - along[:, np.newaxis] * rail_direction, axis=-1)

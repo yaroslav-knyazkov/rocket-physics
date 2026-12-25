@@ -185,13 +185,13 @@ def test_a_per_step_random_force_is_reproducible_with_a_seed_and_held_across_sta
     t_grid = _grid(0.01, 3.0)
 
     def noisy_run(seed: int):
-        table = np.random.default_rng(seed).normal(0.0, 5.0, size=(t_grid.size, 1, 3))
+        table = np.random.default_rng(seed).normal(0.0, 0.1, size=(t_grid.size, 1, 1))
         seen: dict[int, np.ndarray] = {}
 
         def noise(t, step, pos, vel, mass, air):
             seen.setdefault(step, table[step].copy())
             np.testing.assert_array_equal(seen[step], table[step])  # held across all stages
-            return table[step]
+            return table[step] * air.v_rel  # N per m/s: along the axis, as the point mass requires
 
         return _run(t_grid, extra_forces=(noise,)).trajectory.y
 

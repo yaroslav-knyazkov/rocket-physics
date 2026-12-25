@@ -256,7 +256,7 @@ def test_the_history_has_no_actuator_force_without_control() -> None:
 
 
 def test_your_own_actuator_force_is_logged_without_knowing_what_it_is() -> None:
-    result = _fly(_data(brake=False), controller=lambda estimate: 5.0, actuator=SideForce())
+    result = _fly(_data(brake=False), controller=lambda estimate: 5.0, actuator=BrakeForce())
     force = result.trajectory.aux["actuator_force"][0]
     assert force.max() == 5.0 and force[0] == 0.0  # the loop starts at burnout
     assert not np.isnan(force).any()
@@ -265,7 +265,7 @@ def test_your_own_actuator_force_is_logged_without_knowing_what_it_is() -> None:
 def test_an_actuator_is_told_the_real_mass() -> None:
     masses: list[float] = []
 
-    class MassReader(SideForce):
+    class MassReader(BrakeForce):
         def loads(self, vehicle: VehicleState, state: np.ndarray) -> Loads:
             masses.append(float(vehicle.mass[0]))
             return super().loads(vehicle, state)
@@ -279,8 +279,9 @@ def test_an_actuator_is_told_the_real_mass() -> None:
 # -- your own controller and actuator --------------------------------------------------------------
 
 
-class SideForce:
-    """A toy actuator: a push to the East that follows the command (newtons)."""
+class BrakeForce:
+    """A toy actuator: a push against the airflow that follows the command (newtons). The point
+    mass takes only forces along its axis, so it cannot push sideways."""
 
     makes_moment = False
     max_step = np.inf
@@ -301,21 +302,24 @@ class SideForce:
         return np.zeros(0)
 
     def loads(self, vehicle: VehicleState, state: np.ndarray) -> Loads:
-        force = np.zeros_like(vehicle.velocity_air)
-        force[..., 1] = self._newtons
+        speed = np.linalg.norm(vehicle.velocity_air, axis=-1, keepdims=True)
+        along = np.divide(
+            vehicle.velocity_air, speed, out=np.zeros_like(vehicle.velocity_air), where=speed > 0.0
+        )
+        force = -self._newtons * along
         return Loads(force=force, moment=np.zeros_like(force))
 
 
 def test_your_own_controller_and_actuator_run_in_a_scenario_without_a_brake() -> None:
     seen: list[VerticalEstimate] = []
 
-    def push_east(estimate: VerticalEstimate) -> float:
+    def push_back(estimate: VerticalEstimate) -> float:
         seen.append(estimate)
-        return 5.0
+        return 50.0
 
-    result = _fly(_data(brake=False), controller=push_east, actuator=SideForce())
+    result = _fly(_data(brake=False), controller=push_back, actuator=BrakeForce())
     assert len(seen) > 10
-    assert result.trajectory.y[0, -1, 1] > 1.0  # it was pushed East
+    assert result.apogee_agl[0] < FREE_APOGEE - 10.0  # it was pushed against the climb
     assert all(isinstance(e, VerticalEstimate) for e in seen)
 
 
