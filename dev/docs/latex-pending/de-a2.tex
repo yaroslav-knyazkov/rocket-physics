@@ -1,0 +1,27 @@
+% DE-A2: mass properties and supersonic fin slope. To be merged into models/mass.tex and
+% models/aerodynamics.tex when the LaTeX rework lands.
+
+% --- mass.tex ---
+Propellant left from the integrated mass $m$, with $m_p = \operatorname{clip}(m - m_{dry}, 0, m_{p0})$:
+\begin{equation}\label{eq:mass:cg-of-mass}
+  x_{cg} = \frac{m_{dry}\, x_{dry} + m_p\, x_p}{m_{dry} + m_p}
+\end{equation}
+\begin{equation}\label{eq:mass:inertia-of-mass}
+  \mathbf I = \mathbf I_{dry} + \mathbf I_p + \mu \left(|\mathbf d|^2 \mathbf 1 - \mathbf d\,\mathbf d^{\mathsf T}\right),
+  \quad \mu = \frac{m_{dry} m_p}{m_{dry} + m_p},\quad \mathbf d = (x_p - x_{dry})\,\mathbf e_x
+\end{equation}
+$\mathbf I_p = (m_p / m_{p0})\,\mathbf I_{p0}$ for an explicit inertia at ignition, or, for a hollow
+cylindrical grain of length $L$, outer radius $R$ burning from the core outward
+(constant density, $r^2 = R^2 - (R^2 - r_0^2)\, m_p / m_{p0}$):
+\begin{equation}\label{eq:mass:grain-inertia}
+  I_x = \tfrac{1}{2} m_p (R^2 + r^2), \qquad
+  I_y = I_z = \tfrac{1}{12} m_p \left(3 (R^2 + r^2) + L^2\right)
+\end{equation}
+
+% --- aerodynamics.tex ---
+Supersonic single-fin slope at small angle of attack (thesis 3.41, $\alpha \to 0$), $\beta = \sqrt{\mathit{Ma}^2 - 1}$,
+used for $\mathit{Ma} \ge 1.5$; between $\mathit{Ma} = 1$ and $1.5$ the slope is linear in $\mathit{Ma}$
+between the two end values (project bridge, not from the thesis); the build-up ends at $\mathit{Ma} = 3$:
+\begin{equation}\label{eq:aero:fin-cna-supersonic}
+  (C_{N\alpha})_1 = \frac{A_{fin}}{A_{ref}}\,\frac{2}{\beta}
+\end{equation}

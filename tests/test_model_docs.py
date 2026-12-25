@@ -281,6 +281,24 @@ PENDING_DOC_LABELS = frozenset(
         "eq:sensors:reading",
         "eq:sensors:specific-force",
         "eq:thrust:pressure-correction",
+        # DE-A2 (equations in dev/docs/latex-pending/de-a2.tex)
+        "eq:aero:fin-cna-supersonic",
+        "eq:mass:cg-of-mass",
+        "eq:mass:grain-inertia",
+        "eq:mass:inertia-of-mass",
+        # DE-S1 (equations in dev/docs/latex-pending/de-s1.tex)
+        "eq:sensors:baro",
+        "eq:sensors:gauss-markov",
+        "eq:sensors:gps",
+        "eq:sensors:imu-truth",
+        "eq:sensors:inertial",
+        "eq:sensors:mag",
+        # DE-E1
+        "eq:estimation:ekf-error",
+        "eq:estimation:ekf-predict",
+        "eq:estimation:ekf-q",
+        "eq:estimation:ekf-update",
+        "eq:estimation:gate",
     }
 )
 

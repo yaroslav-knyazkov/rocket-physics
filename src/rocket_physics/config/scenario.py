@@ -70,6 +70,27 @@ class Scenario(ConfigModel):
             )
         return self
 
+    @pydantic.model_validator(mode="after")
+    def _check_rigid_body_inputs(self) -> Scenario:
+        """Planar and 6dof flight need the rotational inputs; name every one that is missing."""
+        if self.dynamics == "point":
+            return self
+        missing: list[str] = []
+        if self.rocket.inertia_dry is None:
+            missing.append("rocket.inertia_dry (roll, pitch, yaw)")
+        if self.rocket.rigid_body is None:
+            missing.append("rocket.rigid_body (c_mq, ...)")
+        elif self.dynamics == "6dof" and self.rocket.rigid_body.c_lp is None:
+            missing.append("rocket.rigid_body.c_lp")
+        if self.motor.propellant_inertia is None and self.motor.grain is None:
+            missing.append(
+                "exactly one of motor.propellant_inertia (roll, pitch) or motor.grain "
+                "(length, outer_diameter, core_diameter)"
+            )
+        if missing:
+            raise ValueError(f"dynamics = {self.dynamics!r} needs: " + "; ".join(missing))
+        return self
+
     @classmethod
     def json_schema(cls) -> dict[str, Any]:
         """For the §6.2 catalogue (`api.list_simulations()` et al., Seam 1, RP-008): a plain
