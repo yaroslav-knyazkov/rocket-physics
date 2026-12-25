@@ -31,6 +31,8 @@ _MARKED = {"burnout": "burnout", "apogee": "apogee", "airbrake_open": "airbrake"
 _MERGE_SHARE = 0.04
 # Seconds shown before and after a canopy opens.
 _OPENING_WINDOW = (1.0, 4.0)
+# Drag coefficients closer than this share are one curve.
+_SAME_CD_RTOL = 0.01
 
 
 class FlightData:
@@ -291,11 +293,37 @@ def ground_track(ax: Axes, flight: FlightData, labels: bool = False) -> None:
     x, y = flight.get("x_E"), flight.get("x_N")
     style(ax)
     ax.plot(x, y, linewidth=2, gid="track")
+    marks = [] if (apogee := flight.time_of("apogee")) is None else [(apogee, "apogee")]
+    _path_points(ax, flight, x, y, marks)
+    ax.set_xlabel(flight.label("x_E", "East"))
+    ax.set_ylabel(flight.label("x_N", "North"))
+    title(ax, "Ground track")
 
+
+def side_profile(ax: Axes, flight: FlightData, labels: bool = False) -> None:
+    """Height above the pad against the distance from it, with equal scales; the events are
+    named on the path (`labels` is not used: there is no time axis)."""
+    distance = np.hypot(flight.get("x_N"), flight.get("x_E"))
+    height = flight.get("altitude_agl")
+    style(ax)
+    ax.plot(distance, height, linewidth=2, gid="profile")
+    marks = [(time, text) for time, text in flight.marks() if text != "landing"]  # it is the end
+    _path_points(ax, flight, distance, height, marks)
+    ax.set_xlabel(flight.label("x_N", "distance from pad"))
+    ax.set_ylabel(flight.label("altitude_agl", "altitude above pad"))
+    title(ax, "Side profile")
+
+
+def _path_points(
+    ax: Axes, flight: FlightData, x: np.ndarray, y: np.ndarray, marks: list[tuple[float, str]]
+) -> None:
+    """Dots on the path `(x, y)` at the pad, at the `(time, name)` `marks` and at its end, with
+    equal scales; the names of dots that nearly coincide are written as one."""
     points = [(float(x[0]), float(y[0]), "pad")]
-    if (apogee := flight.time_of("apogee")) is not None:
-        px, py = (float(np.interp(apogee, flight.t, c)) for c in (x, y))
-        points.append((px, py, "apogee"))
+    for time, text in marks:
+        points.append(
+            (float(np.interp(time, flight.t, x)), float(np.interp(time, flight.t, y)), text)
+        )
     end = "end of run" if flight.time_of("ground_impact") is None else "landing"
     points.append((float(x[-1]), float(y[-1]), end))
 
@@ -308,16 +336,50 @@ def ground_track(ax: Axes, flight: FlightData, labels: bool = False) -> None:
                 break
         else:
             named.append((px, py, text))
-        ax.plot(px, py, "o", color=INK, markersize=6, markeredgecolor="white")
+        ax.plot(px, py, "o", color=INK, markersize=6, markeredgecolor="white", gid="mark")
     for px, py, text in named:
         ax.annotate(
             text, (px, py), xytext=(0, 8), textcoords="offset points", fontsize=8, ha="center"
         )
     ax.set_aspect("equal", adjustable="datalim")
     ax.margins(0.1, 0.2)
-    ax.set_xlabel(flight.label("x_E", "East"))
-    ax.set_ylabel(flight.label("x_N", "North"))
-    title(ax, "Ground track")
+
+
+def drag_coefficient_mach(ax: Axes, flight: FlightData, labels: bool = False) -> None:
+    """The drag coefficient against Mach number up to apogee, as one curve unless it differs
+    between the motor burning and coasting (`labels` is not used: there is no time axis)."""
+    keep = flight.ascent()
+    mach, cd = flight.get("mach")[keep], flight.get("drag_coefficient")[keep]
+    powered = flight.get("thrust")[keep] > 0
+    style(ax)
+    if _phases_differ(mach, cd, powered):
+        for part, gid, text in (
+            (powered, "powered", "motor burning"),
+            (~powered, "coasting", "coasting"),
+        ):
+            ax.plot(mach[part], cd[part], linewidth=2, label=text, gid=gid)
+        ax.legend(frameon=False, fontsize=9)
+    else:
+        ax.plot(mach, cd, linewidth=2, gid="drag_coefficient")
+    if not (np.isfinite(mach) & np.isfinite(cd)).any():
+        note(ax, "no data")
+    ax.set_xlabel("Mach [-]")
+    ax.set_ylabel(flight.label("drag_coefficient", "drag coefficient"))
+    title(ax, flight.to_apogee("Drag coefficient against Mach"))
+
+
+def _phases_differ(mach: np.ndarray, cd: np.ndarray, powered: np.ndarray) -> bool:
+    """Whether coasting has another drag coefficient than powered flight at the same Mach number,
+    over the Mach numbers both pass."""
+    finite = np.isfinite(mach) & np.isfinite(cd)
+    burning, coasting = finite & powered, finite & ~powered
+    if not coasting.any():
+        return False
+    order = np.argsort(mach[coasting])
+    coast_mach, coast_cd = mach[coasting][order], cd[coasting][order]
+    both = burning & (mach >= coast_mach[0]) & (mach <= coast_mach[-1])
+    gap = np.abs(np.interp(mach[both], coast_mach, coast_cd) - cd[both])
+    return bool((gap > _SAME_CD_RTOL * np.abs(cd[both])).any())
 
 
 def state_groups(flight: FlightData) -> dict[tuple[str, str], list[str]]:

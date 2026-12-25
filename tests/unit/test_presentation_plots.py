@@ -17,9 +17,11 @@ from rocket_physics.errors import ConfigError
 from rocket_physics.presentation import (
     FlightInfo,
     flight_columns,
+    metric_sensitivity,
     plot_acceleration,
     plot_altitude,
     plot_apogee_histogram,
+    plot_drag_coefficient_mach,
     plot_forces_dashboard,
     plot_ground_track,
     plot_landing_scatter,
@@ -28,6 +30,8 @@ from rocket_physics.presentation import (
     plot_motion_dashboard,
     plot_overview_dashboard,
     plot_position_dashboard,
+    plot_sensitivity,
+    plot_side_profile,
     plot_speed,
     plot_states_dashboard,
     plot_thrust_drag,
@@ -55,6 +59,8 @@ FLIGHT_FIGURES = (
     plot_acceleration,
     plot_thrust_drag,
     plot_ground_track,
+    plot_side_profile,
+    plot_drag_coefficient_mach,
 )
 DASHBOARDS = (
     plot_overview_dashboard,
@@ -215,7 +221,14 @@ def test_a_dashboard_and_the_single_figure_plot_the_same_data(flight: FlightInfo
 
 def test_the_position_dashboard(flight: FlightInfo, columns) -> None:
     panels = _panels(plot_position_dashboard(flight))
-    assert list(panels) == ["Altitude", "North", "East", "Downrange distance", "Ground track"]
+    assert list(panels) == [
+        "Altitude",
+        "North",
+        "East",
+        "Downrange distance",
+        "Side profile",
+        "Ground track",
+    ]
     np.testing.assert_array_equal(_data(panels["North"], "x_N")[1], columns["x_N"])
     np.testing.assert_array_equal(_data(panels["East"], "x_E")[1], columns["x_E"])
     np.testing.assert_allclose(
@@ -242,6 +255,7 @@ def test_the_forces_dashboard_zooms_on_each_parachute_opening(flight: FlightInfo
         "Thrust and drag, to apogee",
         "Dynamic pressure, to apogee",
         "Drag coefficient, to apogee",
+        "Drag coefficient against Mach, to apogee",
         "Parachute 1 opening",
         "Parachute 2 opening",
     ]
@@ -267,7 +281,66 @@ def test_no_parachute_no_parachute_panel() -> None:
         "Thrust and drag, to apogee",
         "Dynamic pressure, to apogee",
         "Drag coefficient, to apogee",
+        "Drag coefficient against Mach, to apogee",
     ]
+
+
+# -- side profile and drag against Mach ----------------------------------------------------------
+
+
+def test_the_side_profile_is_altitude_against_downrange(flight: FlightInfo, columns) -> None:
+    (ax,) = plot_side_profile(flight).axes
+    distance, altitude = _data(ax, "profile")
+    np.testing.assert_allclose(distance, np.hypot(columns["x_N"], columns["x_E"]))
+    np.testing.assert_array_equal(altitude, columns["altitude_agl"])
+    assert ax.get_xlabel() == "distance from pad [m]"
+    assert ax.get_ylabel() == "altitude above pad [m]"
+    assert ax.get_aspect() == 1.0
+    for word in ("pad", "burnout", "apogee", "chute 1", "chute 2", "landing"):
+        assert word in _texts(ax.figure)
+    apogee = _apogee(flight)
+    marked = [line.get_xydata()[0] for line in ax.get_lines() if line.get_gid() == "mark"]
+    at_apogee = (
+        np.interp(apogee, columns["t"], distance),
+        np.interp(apogee, columns["t"], altitude),
+    )
+    assert any(np.allclose(point, at_apogee) for point in marked)
+
+
+def _with_history(flight: FlightInfo, **changes) -> FlightInfo:
+    info = FlightInfo(flight.result)
+    info.__dict__["history"] = replace(flight.history, **changes)
+    return info
+
+
+def test_one_drag_curve_when_powered_and_coasting_agree(flight: FlightInfo, columns) -> None:
+    (ax,) = plot_drag_coefficient_mach(flight).axes
+    ascent = columns["t"] <= _apogee(flight)
+    mach, cd = _data(ax, "drag_coefficient")
+    np.testing.assert_array_equal(mach, columns["mach"][ascent])
+    np.testing.assert_array_equal(cd, columns["drag_coefficient"][ascent])
+    assert ax.get_legend() is None
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ("Mach [-]", "drag coefficient [-]")
+
+
+def test_powered_and_coasting_drag_are_told_apart(flight: FlightInfo, columns) -> None:
+    mach, thrust = flight.history.mach, flight.history.thrust
+    cd = np.where(thrust > 0, 0.4, 0.6) + 0.1 * mach
+    (ax,) = plot_drag_coefficient_mach(_with_history(flight, drag_coefficient=cd)).axes
+    ascent = columns["t"] <= _apogee(flight)
+    for gid, keep in (("powered", ascent & (thrust > 0)), ("coasting", ascent & (thrust <= 0))):
+        x, y = _data(ax, gid)
+        np.testing.assert_array_equal(x, mach[keep])
+        np.testing.assert_array_equal(y, cd[keep])
+    legend = [text.get_text() for text in ax.get_legend().get_texts()]
+    assert legend == ["motor burning", "coasting"]
+
+
+def test_drag_against_mach_without_a_speed_of_sound_says_so(flight: FlightInfo) -> None:
+    info = _with_history(flight, mach=np.full_like(flight.history.t, np.nan))
+    figure = plot_drag_coefficient_mach(info)
+    figure.draw_without_rendering()
+    assert "no data" in _texts(figure)
 
 
 def test_an_actuator_force_gets_a_panel(flight: FlightInfo) -> None:
@@ -441,6 +514,54 @@ def test_a_study_where_nothing_landed(failed: int) -> None:
     figure.draw_without_rendering()
     assert "no sample landed" in _texts(figure)
     assert not figure.axes[0].patches
+
+
+def _sensitive_study(samples: int = 20) -> MonteCarloResult:
+    rng = np.random.default_rng(3)
+    inputs = {
+        "rocket.dry_mass": rng.normal(8.0, 0.1, samples),
+        "recovery.parachutes.0.drag_coefficient": rng.normal(1.0, 0.1, samples),
+        "motor.thrust_curve.F": rng.normal(1.0, 0.03, samples),
+    }
+    study = _study(samples, landed=samples, failed=0)
+    study.metrics["apogee_agl"] = (
+        2000.0
+        - 100.0 * inputs["rocket.dry_mass"]
+        + 1000.0 * inputs["motor.thrust_curve.F"]
+        + rng.normal(0.0, 1.0, samples)
+    )
+    return replace(study, inputs=inputs)
+
+
+def test_the_sensitivity_chart_shows_signed_effects_largest_on_top() -> None:
+    study = _sensitive_study()
+    expected = metric_sensitivity(study)
+    (ax,) = plot_sensitivity(study).axes
+    bars = ax.patches
+    np.testing.assert_allclose([bar.get_width() for bar in bars], expected.effect)
+    assert [label.get_text() for label in ax.get_yticklabels()] == list(expected.inputs)
+    assert ax.yaxis_inverted()  # the first, largest, is drawn at the top
+    assert bars[0].get_width() > 0 > bars[1].get_width()
+    for share in expected.share:
+        assert f"{share:.1f} %" in _texts(ax.figure)
+    title = ax.get_title(loc="left")
+    assert f"linear approximation error {expected.lae:.1f} %" in title
+    assert ax.get_xlabel().endswith("[m]")
+    ax.figure.draw_without_rendering()
+
+
+def test_the_monte_carlo_dashboard_gets_a_sensitivity_panel() -> None:
+    figure = plot_monte_carlo_dashboard(_sensitive_study())
+    assert len(figure.axes) == 6
+    assert figure.axes[-1].get_title(loc="left").startswith("Apogee above the pad: sensitivity")
+    figure.draw_without_rendering()
+
+
+def test_a_study_too_small_for_the_fit_has_its_dashboard_without_the_panel() -> None:
+    study = _sensitive_study(samples=3)
+    assert len(plot_monte_carlo_dashboard(study).axes) == 5
+    with pytest.raises(ConfigError, match="at least 5"):
+        plot_sensitivity(study)
 
 
 # -- saving and the optional extra ---------------------------------------------------------------

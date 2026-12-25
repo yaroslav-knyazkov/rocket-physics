@@ -38,6 +38,7 @@ from rocket_physics.types.results import SimulationResult
 #: What each flight reports, in the order of the result.
 METRICS = (
     "apogee_agl",
+    "apogee_time",
     "max_speed",
     "max_mach",
     "rail_exit_speed",
@@ -199,6 +200,7 @@ def _sample_metrics(
     landing = result.landings[0]
     return {
         "apogee_agl": result.apogee_agl[0],
+        "apogee_time": result.metrics["apogee_time"],  # since ignition
         "max_speed": float(np.max(history.speed)),
         "max_mach": float(np.max(history.mach)) if np.isfinite(history.mach).any() else np.nan,
         "rail_exit_speed": result.metrics.get("rail_exit_speed", np.nan),

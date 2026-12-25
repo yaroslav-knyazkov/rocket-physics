@@ -124,9 +124,23 @@ into this repo as an add-in. It starts after the CSV export and the plots (`wt/f
    - A point mass has no angle of attack, so no real bending or shear. Until 3DOF: an assumed alpha
      from a gust, about atan(wind / speed).
    - The parachute model opens almost at once, so its peak force is not a design load yet.
+   - **Example from the user:** `temp/rocket_loads_2.m.txt` (main repo, untracked MATLAB script).
+     It defines sections (length, diameter, wall, weight), joints (screws, bolt circle, allowable),
+     point masses, motor, fins, brake and parachutes, then marches N, V and M from nose to tail with
+     inertia relief (free body: the acceleration balances the applied forces). The loads must close
+     to zero at the tail. It ends with the load on the worst screw and a screening stress.
+   - Keep from it: the input structure, the march, the closure check, the joint and screw model.
+   - Change: its worst case combines limits typed by hand (top speed, largest angle, peak thrust at
+     the same time). Replace them with the states of the trajectory and of the Monte Carlo runs, and
+     keep the typed limits as an optional conservative envelope.
+   - Not in it: torsion, local fin loads, buckling, hole stress. It is planar, quasi-static and
+     subsonic (it warns above Mach 0.8).
+   - First test: reproduce the numbers of the script for the same inputs, then sweep a trajectory.
 6. [ ] Fin sizing (needs 3DOF for the full version): vary span, chords, sweep, thickness and
        position against mass, drag and lift. Constraint: a minimum static margin, which sets the
        normal force slope and the centre of pressure. Fin flutter is a likely second constraint.
+   - Stability map, from the user's plot in `temp/` (WhatsApp image, 2026-12-25): the largest
+     allowable normal force slope of the air brakes against fin size, fin location and brake location.
 
 **Watch out.** Apogee does not always rise when mass falls: a light rocket loses more speed to drag
 while coasting. So mass must enter through the simulation, not as a simple penalty.

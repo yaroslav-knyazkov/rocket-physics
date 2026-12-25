@@ -7,8 +7,10 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from rocket_physics.presentation.plot_style import BLUE, INK, ORANGE, note, style, title
+from rocket_physics.presentation.layout import MC_METRICS
+from rocket_physics.presentation.plot_style import BLUE, INK, MUTED, ORANGE, note, style, title
 from rocket_physics.presentation.quantities import QUANTITIES, header
+from rocket_physics.presentation.sensitivity import Sensitivity
 from rocket_physics.types.monte_carlo import MonteCarloResult
 
 if TYPE_CHECKING:
@@ -63,6 +65,25 @@ def landing_scatter(ax: Axes, study: MonteCarloResult) -> None:
     ax.set_xlabel(header("East", unit))
     ax.set_ylabel(header("North", unit))
     title(ax, f"Landing points, {int(landed.sum())} of {study.samples} flights")
+
+
+def sensitivity(ax: Axes, drivers: Sensitivity) -> None:
+    """A bar per input, the most influential on top: the signed effect of +1 sigma on the metric,
+    with the share of the variance written at its end."""
+    style(ax)
+    ax.grid(False, axis="y")
+    rows = range(len(drivers.inputs))
+    colors = [BLUE if effect >= 0 else ORANGE for effect in drivers.effect]
+    bars = ax.barh(rows, drivers.effect, color=colors, height=0.7)
+    ax.bar_label(bars, labels=[f"{s:.1f} %" for s in drivers.share], padding=3, fontsize=8)
+    ax.axvline(0.0, color=MUTED, linewidth=0.8)
+    ax.set_yticks(rows, drivers.inputs, fontsize=8)
+    ax.invert_yaxis()
+    ax.margins(x=0.12)
+    unit = QUANTITIES.get(drivers.metric, ("-",))[0]
+    ax.set_xlabel(header("effect of +1 sigma of the input (label: share of the variance)", unit))
+    name = MC_METRICS.get(drivers.metric, (drivers.metric,))[0].split(" [")[0]
+    title(ax, f"{name}: sensitivity, linear approximation error {drivers.lae:.1f} %")
 
 
 def histogram(ax: Axes, study: MonteCarloResult, metric: str, heading: str) -> None:

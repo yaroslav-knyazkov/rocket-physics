@@ -275,6 +275,7 @@ def test_the_study_csv_has_a_row_for_every_sample(
     assert columns["index"] == [str(k) for k in range(study.samples)]
     _same(columns["rocket.dry_mass [kg]"], study.inputs["rocket.dry_mass"])
     _same(columns["apogee_agl [m]"], study.metrics["apogee_agl"])
+    _same(columns["apogee_time [s]"], study.metrics["apogee_time"])
     _same(columns["landing_north [m]"], study.metrics["landing_north"])
     _same(columns["flight_time [s]"], study.metrics["flight_time"])
     reasons = {item.index: item.reason for item in study.failed}
@@ -292,13 +293,13 @@ def test_a_new_metric_and_an_unknown_input_appear_by_themselves(
 ) -> None:
     extended = replace(
         study,
-        metrics={**study.metrics, "apogee_time": np.ones(12), "wobble": np.zeros(12)},
+        metrics={**study.metrics, "wobble": np.zeros(12)},
         inputs={**study.inputs, "motor.cg_offset": np.zeros(12)},
         distributions={**study.distributions, "motor.cg_offset": {"normal": [0.1, 0.0]}},
     )
     write_study_csv(extended, tmp_path / "study.csv")
     header = _read(tmp_path / "study.csv")[0]
-    assert {"apogee_time [s]", "wobble", "motor.cg_offset"} <= set(header)
+    assert {"wobble", "motor.cg_offset"} <= set(header)
 
 
 def test_a_re_flown_sample_is_the_flight_of_the_study(

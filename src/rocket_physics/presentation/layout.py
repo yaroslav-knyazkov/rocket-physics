@@ -553,6 +553,7 @@ FLIGHT_SECTIONS: tuple[Section, ...] = (
 #: name -> (label with unit, format); the order is the order of every statistics table.
 MC_METRICS: dict[str, tuple[str, str]] = {
     "apogee_agl": ("Apogee above the pad [m]", ".1f"),
+    "apogee_time": ("Time of apogee [s]", ".2f"),
     "max_speed": ("Max speed [m/s]", ".1f"),
     "max_mach": ("Max Mach number [-]", ".2f"),
     "rail_exit_speed": ("Rail exit speed [m/s]", ".1f"),

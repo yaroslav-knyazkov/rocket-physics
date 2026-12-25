@@ -130,6 +130,7 @@ def _difference(study: MonteCarloResult, index: int, result: SimulationResult) -
     landing = result.landings[0]
     flown = {
         "apogee_agl": result.apogee_agl[0],
+        "apogee_time": result.metrics["apogee_time"],
         "landing_north": math.nan if landing is None else landing.north,
         "landing_east": math.nan if landing is None else landing.east,
         "flight_time": math.nan if landing is None else landing.time,
