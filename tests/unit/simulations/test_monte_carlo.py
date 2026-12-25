@@ -64,8 +64,19 @@ def test_a_sample_is_the_flight_of_its_own_scenario() -> None:
     flown = api.run_simulation("flight", api.monte_carlo_sample(_scenario(), 2))
     assert flown.apogee_agl[0] == study.metrics["apogee_agl"][2]
     assert flown.landings[0].ground_range == study.metrics["landing_range"][2]  # type: ignore[union-attr]
-    assert flown.metrics["apogee_time"] == study.metrics["apogee_time"][2]
+    (event,) = [e for e in flown.events.events if e.kind == "apogee"]
+    assert study.metrics["apogee_time"][2] == event.time
     assert study.statistics["apogee_time"].count == 3
+
+
+def test_a_flight_that_ends_before_apogee_has_no_apogee_time() -> None:
+    config = _scenario()
+    config["integration"]["duration"] = 2.0
+    study = api.run_monte_carlo(config, samples=2)
+    assert not study.failed
+    assert np.isnan(study.metrics["apogee_time"]).all()
+    assert study.statistics["apogee_time"].count == 0
+    assert np.isfinite(study.metrics["apogee_agl"]).all()
 
 
 def test_the_study_reports_statistics_and_the_landing_ellipse() -> None:

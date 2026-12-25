@@ -42,12 +42,14 @@ def metric_sensitivity(study: MonteCarloResult, metric: str = "apogee_agl") -> S
 
         share_j = 100 sigma_j^2 beta_j^2 / (sigma_eps^2 + sum_k sigma_k^2 beta_k^2)
 
-    and `lae` is the same with `sigma_eps^2` on top. All deviations are sample ones (N - 1).
+    and `lae` is the same with `sigma_eps^2` on top. The deviations of the inputs are sample ones
+    (N - 1); that of the residuals has `N - p - 1` degrees of freedom, `p` being the inputs that
+    vary.
 
     This assumes that the metric responds nearly linearly to the inputs and that the inputs are
     independent (they are drawn independently). A large `lae` says the first does not hold, and
-    the shares then mean little. With few samples the fit follows the noise: `lae` comes out low
-    and inputs without influence get a share.
+    the shares then mean little. With few samples the fit follows the noise: `lae` is uncertain and
+    inputs without influence get a share.
 
     Failed samples and samples without a finite value are left out; an input that did not vary
     has no influence. `ConfigError` for an unknown metric, a study without inputs, a metric that
@@ -82,7 +84,8 @@ def metric_sensitivity(study: MonteCarloResult, metric: str = "apogee_agl") -> S
     effect = np.zeros(len(names))
     effect[varies] = coefficients[1:]
 
-    error_variance = np.var(y - design @ coefficients, ddof=1)
+    residual = y - design @ coefficients  # zero mean: the fit has an intercept
+    error_variance = np.sum(residual**2) / (len(y) - design.shape[1])
     total = error_variance + np.sum(effect**2)
     order = np.argsort(-np.abs(effect), kind="stable")
     return Sensitivity(

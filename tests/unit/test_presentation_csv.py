@@ -22,6 +22,7 @@ from rocket_physics.presentation import (
     write_sample_csvs,
     write_study_csv,
 )
+from rocket_physics.presentation.monte_carlo_info import MonteCarloInfo
 from rocket_physics.types.frames import LaunchFrame
 from rocket_physics.types.results import Provenance, SimulationResult
 from rocket_physics.types.state import State
@@ -351,6 +352,58 @@ def test_a_refused_config_leaves_no_files_behind(
     with pytest.raises(ConfigError, match="landing_speed"):
         write_sample_csvs(_study_config(), other, tmp_path, good[:2])
     assert not list(tmp_path.iterdir())
+
+
+def _contents(directory: Path) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in directory.iterdir()}
+
+
+@pytest.mark.parametrize("matching", [True, False])
+def test_files_from_before_the_call_are_left_alone(
+    study: api.MonteCarloResult, tmp_path: Path, matching: bool
+) -> None:
+    good = [k for k in range(12) if k not in {item.index for item in study.failed}]
+    write_sample_csvs(_study_config(), study, tmp_path, good[1:2])
+    before = _contents(tmp_path)
+    if not matching:
+        speeds = study.metrics["landing_speed"].copy()
+        speeds[good[1]] += 1.0
+        study = replace(study, metrics={**study.metrics, "landing_speed": speeds})
+
+    with pytest.raises(ConfigError, match="already exists"):
+        write_sample_csvs(_study_config(), study, tmp_path, good[:2])
+    assert _contents(tmp_path) == before
+
+
+def test_a_repeated_index_is_written_once(study: api.MonteCarloResult, tmp_path: Path) -> None:
+    good = [k for k in range(12) if k not in {item.index for item in study.failed}]
+    paths = write_sample_csvs(_study_config(), study, tmp_path, [good[0], good[0], good[1]])
+    assert [p.name for p in paths] == [f"sample_{k:02d}.csv" for k in good[:2]]
+
+
+def test_a_repeated_index_with_a_mismatch_reports_the_mismatch(
+    study: api.MonteCarloResult, tmp_path: Path
+) -> None:
+    good = [k for k in range(12) if k not in {item.index for item in study.failed}]
+    speeds = study.metrics["landing_speed"].copy()
+    speeds[good[1]] += 1.0
+    other = replace(study, metrics={**study.metrics, "landing_speed": speeds})
+    with pytest.raises(ConfigError, match="landing_speed"):
+        write_sample_csvs(_study_config(), other, tmp_path, [good[0], good[0], good[1]])
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_study_that_ends_before_apogee_is_exported_and_reported(tmp_path: Path) -> None:
+    config = _study_config()
+    config["integration"]["duration"] = 2.0
+    study = api.run_monte_carlo(config, samples=3)
+    write_study_csv(study, tmp_path / "study.csv")
+    assert set(_read(tmp_path / "study.csv")[1]["apogee_time [s]"]) == {"nan"}
+    assert study.succeeded
+    assert len(write_sample_csvs(config, study, tmp_path / "runs")) == study.succeeded
+    info = MonteCarloInfo(study)
+    info.info_all()
+    assert info.data_statistics()
 
 
 def test_an_index_outside_the_study_is_refused(study: api.MonteCarloResult, tmp_path: Path) -> None:

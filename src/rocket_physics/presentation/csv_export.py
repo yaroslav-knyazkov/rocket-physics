@@ -25,6 +25,7 @@ from rocket_physics.config.scenario import Scenario
 from rocket_physics.errors import ConfigError
 from rocket_physics.presentation.flight_info import FlightInfo
 from rocket_physics.presentation.quantities import INPUT_UNITS, QUANTITIES, header
+from rocket_physics.simulations.monte_carlo import apogee_event_time
 from rocket_physics.types.monte_carlo import MonteCarloResult
 from rocket_physics.types.results import SimulationResult
 from rocket_physics.types.trajectory import Trajectory
@@ -93,10 +94,11 @@ def write_sample_csvs(
     indices: Iterable[int] | None = None,
 ) -> list[Path]:
     """Fly the samples `indices` (all by default) of `study` again and write one flight CSV each,
-    `sample_<index>.csv`; failed samples are skipped. A study keeps no trajectories, so this costs
-    one full flight per file. `config` must be the one the study was run from: `ConfigError` for
-    another seed or dispersion, or for a flight whose apogee or landing is not the study's (the
-    files of this call are then removed)."""
+    `sample_<index>.csv`; failed samples are skipped and a repeated index is written once. A study
+    keeps no trajectories, so this costs one full flight per file. No file is ever overwritten:
+    `ConfigError`, before any flight, if one of them already exists. `config` must be the one the
+    study was run from: `ConfigError` for another seed or dispersion, or for a flight whose apogee
+    or landing is not the study's. A call that fails removes the files it wrote."""
     scenario = api.validate(config)
     if scenario.seed != study.seed:
         raise ConfigError(f"the config has seed {scenario.seed}, the study seed {study.seed}")
@@ -109,19 +111,23 @@ def write_sample_csvs(
 
     failed = {item.index for item in study.failed}
     directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
     width = len(str(study.samples - 1))
+    targets = {k: directory / f"sample_{k:0{width}d}.csv" for k in chosen if k not in failed}
+    if existing := [path for path in targets.values() if path.exists()]:
+        raise ConfigError(f"{existing[0]} already exists; choose another directory or remove it")
+    directory.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []
-    for k in chosen:
-        if k in failed:
-            continue
-        result = api.run_simulation("flight", api.monte_carlo_sample(scenario, k))
-        if (difference := _difference(study, k, result)) is not None:
-            for path in paths:
-                path.unlink()
-            raise ConfigError(f"sample {k}: {difference}; this is not the config of the study")
-        paths.append(directory / f"sample_{k:0{width}d}.csv")
-        write_flight_csv(result, paths[-1])
+    try:
+        for k, path in targets.items():
+            result = api.run_simulation("flight", api.monte_carlo_sample(scenario, k))
+            if (difference := _difference(study, k, result)) is not None:
+                raise ConfigError(f"sample {k}: {difference}; this is not the config of the study")
+            paths.append(path)
+            write_flight_csv(result, path)
+    except BaseException:
+        for path in paths:
+            path.unlink(missing_ok=True)
+        raise
     return paths
 
 
@@ -130,7 +136,7 @@ def _difference(study: MonteCarloResult, index: int, result: SimulationResult) -
     landing = result.landings[0]
     flown = {
         "apogee_agl": result.apogee_agl[0],
-        "apogee_time": result.metrics["apogee_time"],
+        "apogee_time": apogee_event_time(result),
         "landing_north": math.nan if landing is None else landing.north,
         "landing_east": math.nan if landing is None else landing.east,
         "flight_time": math.nan if landing is None else landing.time,

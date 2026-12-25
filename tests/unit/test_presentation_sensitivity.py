@@ -84,6 +84,16 @@ def test_failed_samples_and_non_finite_values_are_left_out() -> None:
     assert got.lae == pytest.approx(expected.lae)
 
 
+def test_the_residual_variance_counts_the_fitted_coefficients() -> None:
+    study = _linear(samples=6)  # 3 inputs and the intercept leave 2 degrees of freedom
+    got = sensitivity(study)
+    design = np.column_stack([np.ones(6), *study.inputs.values()])
+    y = study.metrics["apogee_agl"]
+    residual = y - design @ np.linalg.lstsq(design, y, rcond=None)[0]
+    error = float(np.sum(residual**2)) / 2
+    assert got.lae == pytest.approx(100.0 * error / (error + np.sum(got.effect**2)), rel=1e-6)
+
+
 @pytest.mark.parametrize("samples", [0, 1, 4])
 def test_too_few_samples_says_how_many_are_needed(samples: int) -> None:
     study = _linear(samples=samples)  # 3 inputs: one more than the 4 unknowns of the fit
