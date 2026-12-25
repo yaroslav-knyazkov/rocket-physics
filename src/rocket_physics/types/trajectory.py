@@ -72,11 +72,10 @@ class Trajectory:
                 )
 
     def _vector_field(self, name: str) -> np.ndarray:
-        if self.layout.kind != "point":
-            raise ConfigError(
-                f"accessors are only built for the point layout, not {self.layout.kind!r}"
-            )
-        return self.y[..., self.layout.slices[name]]
+        columns = self.layout.slices
+        if name not in columns:
+            raise ConfigError(f"layout {self.layout.kind!r} has no {name!r} field")
+        return self.y[..., columns[name]]
 
     def _launch_frame(self) -> LaunchFrame:
         if self.frame is None:

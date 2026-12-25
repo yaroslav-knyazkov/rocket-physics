@@ -16,10 +16,11 @@ Per `decision_required #5` (final decision: Option B), `R(q)` is built by wrappi
 `scipy.spatial.transform.Rotation` rather than hand-rolling the Hamilton-quaternion-to-DCM
 formula: zero new rotation math to verify, scipy's own test suite backs it. The price is a
 silent scalar-first <-> scalar-last reindex, which this module confines to exactly one place
-(`rotation_matrix`, see its docstring) and documents explicitly so no call site has to guess at
-it. `rotation_matrix`'s own unit tests check the §5.4 formula's hand-computed numeric values
-independently of scipy (not just scipy's self-consistency) precisely to catch a wrong reindex,
-per the architecture spec's explicit non-circularity requirement.
+(`rotation_matrix`, see its docstring; `quat_from_matrix` undoes it in one line of its own) and
+documents explicitly so no call site has to guess at it. `rotation_matrix`'s own unit tests check
+the §5.4 formula's hand-computed numeric values independently of scipy (not just scipy's
+self-consistency) precisely to catch a wrong reindex, per the architecture spec's explicit
+non-circularity requirement.
 
 Scope, as directed: one small, isolated, pure utility that constructs/applies `R(q)` -- not
 wiring it into a planar or 6-DOF dynamics (only the point-mass dynamics exists; the attitude-
@@ -56,6 +57,35 @@ def rotation_matrix(q: np.ndarray) -> np.ndarray:
 
     matrices = Rotation.from_quat(q_scalar_last).as_matrix()  # always (N, 3, 3) for 2-D input
     return matrices.reshape(*leading_shape, 3, 3)
+
+
+def quat_multiply(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Hamilton product `a (x) b` of scalar-first quaternions, `(..., 4)` each (broadcasting).
+    Rotation matrices multiply the same way: `R(a (x) b) = R(a) R(b)`."""
+    a, b = np.broadcast_arrays(np.asarray(a, dtype=float), np.asarray(b, dtype=float))
+    a_vector, b_vector = a[..., 1:], b[..., 1:]
+    scalar = a[..., :1] * b[..., :1] - np.sum(a_vector * b_vector, axis=-1, keepdims=True)
+    vector = a[..., :1] * b_vector + b[..., :1] * a_vector + np.cross(a_vector, b_vector)
+    return np.concatenate([scalar, vector], axis=-1)
+
+
+def quat_exp(rotation_vector: np.ndarray) -> np.ndarray:
+    """The unit quaternion of a rotation by the vector `phi` (axis `phi/|phi|`, angle `|phi|`):
+    `(cos(|phi|/2), sin(|phi|/2) phi/|phi|)`, `(..., 3) -> (..., 4)`. Exact at `phi = 0`."""
+    phi = np.asarray(rotation_vector, dtype=float)
+    angle = np.linalg.norm(phi, axis=-1, keepdims=True)
+    vector_gain = 0.5 * np.sinc(angle / (2.0 * np.pi))  # sin(angle/2) / angle, finite at 0
+    return np.concatenate([np.cos(0.5 * angle), vector_gain * phi], axis=-1)
+
+
+def quat_from_matrix(matrix: np.ndarray) -> np.ndarray:
+    """The scalar-first unit quaternion (scalar part `>= 0`) of a rotation matrix `(..., 3, 3)`,
+    the inverse of `rotation_matrix`; it reindexes scipy's scalar-last order back."""
+    matrix = np.asarray(matrix, dtype=float)
+    scalar_last = Rotation.from_matrix(matrix.reshape(-1, 3, 3)).as_quat()
+    q = scalar_last[:, [3, 0, 1, 2]]
+    q = np.where(q[:, :1] < 0.0, -q, q)
+    return q.reshape(*matrix.shape[:-2], 4)
 
 
 def quaternion_rate(q: np.ndarray, omega: np.ndarray) -> np.ndarray:

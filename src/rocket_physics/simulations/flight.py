@@ -25,6 +25,7 @@ from rocket_physics.config.scenario import Scenario
 from rocket_physics.config.schema_version import CURRENT_SCHEMA_VERSION
 from rocket_physics.dynamics.axis import direction, norm, point_mass_axis
 from rocket_physics.dynamics.frames import rail_direction_ned
+from rocket_physics.dynamics.models import Dynamics, PointMass
 from rocket_physics.dynamics.surroundings import AirVelocity, Gravity, Surroundings
 from rocket_physics.dynamics.translational import DragFn, ExtraForce, ForceSources, ModelOutput
 from rocket_physics.errors import ConfigError, ModelError
@@ -40,7 +41,7 @@ from rocket_physics.simulations.scenario_control import Controller, control_from
 from rocket_physics.simulations.scenario_models import resolve_scenario_models
 from rocket_physics.types.frames import LaunchFrame
 from rocket_physics.types.results import Landing, Provenance, SimulationResult
-from rocket_physics.types.state import point_state
+from rocket_physics.types.state import State
 from rocket_physics.types.trajectory import Event, EventLog, Trajectory
 
 
@@ -67,8 +68,10 @@ def run_flight_from_scenario(
         )
     models = resolve_scenario_models(scenario, registry)
     site = scenario.site
-    y0 = np.zeros((n_members, point_state().n_state))
-    y0[:, 6] = scenario.rocket.dry_mass + scenario.motor.propellant_mass
+    dynamics = PointMass()
+    y0 = np.zeros((n_members, dynamics.layout.n_state))
+    liftoff_mass = scenario.rocket.dry_mass + scenario.motor.propellant_mass
+    y0[:, dynamics.layout.slices["mass"]] = liftoff_mass
     rail = rail_direction_ned(site.rail_elevation, site.rail_azimuth)
     frame = LaunchFrame(earth="flat", latitude=site.latitude, elevation=site.elevation)
     duration = scenario.integration.duration if flight_duration_s is None else flight_duration_s
@@ -102,6 +105,7 @@ def run_flight_from_scenario(
         schema_version=scenario.schema_version,
         progress=progress,
         control=control,
+        dynamics=dynamics,
     )
     # The echo lets a result be read (and its aero history computed) without the scenario at hand.
     return replace(result, config_echo=scenario.model_dump(mode="json"))
@@ -132,8 +136,10 @@ def run_flight(
     integrator_name: str = "FixedStepRK4",
     progress: ProgressSink | None = None,
     control: FlightControl | None = None,
+    dynamics: Dynamics | None = None,
 ) -> SimulationResult:
-    """Integrate `y0` (`(N, 7)`: pos, vel, mass in the launch-site axes) over `t_grid`, until
+    """Integrate `y0` (`(N, n_state)` of the `dynamics` layout, the point mass by default: pos,
+    vel, mass in the launch-site axes, `n_state = 7`) over `t_grid`, until
     `t_grid` ends or every member has landed. `rail_direction` is `(N, 3)`. `rail_length=None`
     means no rail: the flight is free from the start. `rail_exit_speed` is in the metrics when
     some member left the rail (a rocket that stays on it has no exit speed). `parachutes` and
@@ -141,6 +147,12 @@ def run_flight(
     `burnout_time` (s) only puts the burnout event in the log. With a `control` loop
     (`control_loop.py`) the flight is one member and `t_grid` must hold every time of the loop:
     build it with `make_step_grid(..., extra_points=control.times(t_end))`."""
+    dynamics = PointMass() if dynamics is None else dynamics
+    if y0.shape[1] != dynamics.layout.n_state:
+        raise ConfigError(
+            f"run_flight: y0 has {y0.shape[1]} columns but the {dynamics.layout.kind!r} layout "
+            f"has {dynamics.layout.n_state}"
+        )
     if rail_length is not None and not (math.isfinite(rail_length) and rail_length > 0.0):
         raise ConfigError(f"run_flight: rail_length must be finite and > 0, got {rail_length!r}")
     if parachutes and atmosphere is None:
@@ -156,7 +168,7 @@ def run_flight(
     flown = march(
         y0,
         t_grid,
-        FlightModels(sources, mass_flow_rate, rail_friction),
+        FlightModels(sources, mass_flow_rate, rail_friction, dynamics),
         rail_direction,
         rail_length,
         tuple(parachutes),
@@ -166,10 +178,12 @@ def run_flight(
     trajectory = Trajectory(
         t=np.asarray(flown.t, dtype=float),
         y=flown.y,
-        layout=point_state(),
+        layout=dynamics.layout,
         frame=frame,
         aux={
-            **_axis_angles(surroundings, flown.t, flown.y, rail_direction, flown.on_rail),
+            **_axis_angles(
+                surroundings, flown.t, flown.y, rail_direction, flown.on_rail, dynamics.layout
+            ),
             "chute_cd_area": flown.chute_cd_area,
             **({} if control is None else control.histories(flown.t)),
         },
@@ -268,11 +282,12 @@ def _axis_angles(
     y: np.ndarray,
     rail_direction: np.ndarray,
     on_rail: np.ndarray,
+    layout: State,
 ) -> dict[str, np.ndarray]:
     """Elevation and azimuth of the rocket axis at every sample, `(N, K)`: the rail direction on
-    the rail, the unit relative velocity after."""
+    the rail, the unit relative velocity after (the point mass's axis)."""
     e = rail_direction[:, np.newaxis, :]
-    pos, vel = y[..., 0:3], y[..., 3:6]
+    pos, vel = y[..., layout.slices["pos"]], y[..., layout.slices["vel"]]
     v_rel = vel - surroundings.at(np.broadcast_to(t, pos.shape[:-1]), pos).v_air
     axis = np.where(on_rail[..., np.newaxis], e, point_mass_axis(direction(v_rel, norm(v_rel)), e))
     return {

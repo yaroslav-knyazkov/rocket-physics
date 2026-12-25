@@ -1,4 +1,8 @@
-"""`simulations/march.py` -- L3: the step loop of a flight of the point mass.
+"""`simulations/march.py` -- L3: the step loop of a flight.
+
+The state is read through the layout of the flight's `Dynamics` (`dynamics/models.py`): the loop
+knows the `pos`, `vel` and `mass` columns and carries every other column along, so the events,
+the landing, the hold-down and the canopies need no code per model.
 
 Every member starts on the rail if it starts on the pad, and leaves it once its travel reaches
 `rail_length`. A flying member meets four kinds of event: apogee (the Down velocity turns from up
@@ -23,15 +27,15 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
 from rocket_physics.config.recovery import Parachute
 from rocket_physics.dynamics.axis import norm
+from rocket_physics.dynamics.models import Dynamics, PointMass
 from rocket_physics.dynamics.parachute import stiffness_rate
 from rocket_physics.dynamics.rail import (
-    from_rail_state,
     make_rail_rhs,
     starts_on_rail,
     to_rail_state,
@@ -41,11 +45,11 @@ from rocket_physics.dynamics.translational import (
     ModelOutput,
     StepRHS,
     canopy_density,
-    make_point_rhs,
 )
 from rocket_physics.errors import ModelError, StepFailure
 from rocket_physics.numerics.rk4 import FixedStepRK4
 from rocket_physics.simulations.deployment import Deployment
+from rocket_physics.types.state import point_state
 from rocket_physics.types.trajectory import Event
 
 #: Bisection tolerance (s) of an event time; the residual position error is this times the speed
@@ -66,6 +70,9 @@ CANOPY_RATE_DT_LIMIT = 0.25
 #: The most pieces a step may be cut into; beyond it the canopy is too heavy for the body.
 MAX_PIECES = 10_000
 
+#: The velocity columns: the point-mass columns come first in every layout.
+_VEL = point_state().slices["vel"]
+
 
 @dataclass(frozen=True)
 class FlightModels:
@@ -74,9 +81,12 @@ class FlightModels:
     sources: ForceSources
     mass_flow_rate: Callable[[float], ModelOutput]
     rail_friction: float = 0.0
+    dynamics: Dynamics = field(default_factory=PointMass)
 
     def free(self, rail_direction: np.ndarray, chute_cd_area: np.ndarray | None = None) -> StepRHS:
-        return make_point_rhs(self.sources, self.mass_flow_rate, rail_direction, chute_cd_area)
+        return self.dynamics.free_rhs(
+            self.sources, self.mass_flow_rate, rail_direction, chute_cd_area
+        )
 
     def rail(self, rail_direction: np.ndarray) -> StepRHS:
         return make_rail_rhs(self.sources, self.mass_flow_rate, rail_direction, self.rail_friction)
@@ -84,9 +94,9 @@ class FlightModels:
 
 @dataclass(frozen=True)
 class MarchResult:
-    """States `(N, K, 7)` at the `K` samples the run reached, whether each member is on the rail
-    at each sample `(N, K)`, each member's rail exit speed `(N,)` (NaN for a member that never was
-    on the rail or never left it), the events, the velocity at touch-down
+    """States `(N, K, n_state)` at the `K` samples the run reached, whether each member is on the
+    rail at each sample `(N, K)`, each member's rail exit speed `(N,)` (NaN for a member that never
+    was on the rail or never left it), the events, the velocity at touch-down
     `(N, 3)` (NaN for a member that did not land), and `C_D S` of the open canopies at each
     sample `(N, K)`, zero while none is open."""
 
@@ -105,14 +115,18 @@ class MarchResult:
 
 @dataclass(frozen=True)
 class StepStart:
-    """The true state of the members at the start of a step, for a control loop. `acceleration()`
-    is the true `dv/dt` of each member from the flight's own equations (zero while held on the
-    pad), shape `(N, 3)`."""
+    """The true state of the members at the start of a step, for a control loop. `rates()` is the
+    true `dy/dt` of each member from the flight's own equations (zero velocity and acceleration
+    while held on the pad), shape `(N, n_state)`; `acceleration()` is its velocity part `dv/dt`,
+    shape `(N, 3)`."""
 
     t: float
     y: np.ndarray
     on_rail: np.ndarray
-    acceleration: Callable[[], np.ndarray]
+    rates: Callable[[], np.ndarray]
+
+    def acceleration(self) -> np.ndarray:
+        return self.rates()[:, _VEL]
 
 
 @dataclass(frozen=True)
@@ -164,6 +178,11 @@ class _March:
         self.rail_direction, self.rail_length = rail_direction, rail_length
         self.surroundings = models.sources.surroundings
         self.pad_altitude = float(self.surroundings.altitude(np.zeros((1, 3)))[0])
+        self.dynamics = models.dynamics
+        columns = self.dynamics.layout.slices
+        self._pos, self._vel = columns["pos"], columns["vel"]
+        self._mass = columns["mass"].start
+        self._v_down = self._vel.start + 2  # NED: Down is the last of the three
         self.deployment = Deployment(parachutes, n_members)
 
         self.on_rail = (
@@ -219,15 +238,23 @@ class _March:
     def _step_start(self, step: int, t_lo: float) -> StepStart:
         current = self.y[:, step, :].copy()
 
-        def acceleration() -> np.ndarray:
+        def rates() -> np.ndarray:
             if self.on_rail.all():
-                rail = self.models.rail(self.rail_direction)
-                s_ddot = rail(t_lo, to_rail_state(current, self.rail_direction), step)[:, 1]
-                return s_ddot[:, np.newaxis] * self.rail_direction
+                return self._rail_rates(t_lo, current, step)
             free = self.models.free(self.rail_direction, self.deployment.cd_area())
-            return free(t_lo, current, step)[:, 3:6]
+            return free(t_lo, current, step)
 
-        return StepStart(t_lo, current, self.on_rail.copy(), acceleration)
+        return StepStart(t_lo, current, self.on_rail.copy(), rates)
+
+    def _rail_rates(self, t: float, y: np.ndarray, step: int) -> np.ndarray:
+        """`dy/dt` of members on the rail: they move along it, the other columns do not change."""
+        rail = self.models.rail(self.rail_direction)
+        s_dot, s_ddot, mass_rate = rail(t, to_rail_state(y, self.rail_direction), step).T
+        rates = np.zeros_like(y)
+        rates[:, self._pos] = s_dot[:, np.newaxis] * self.rail_direction
+        rates[:, self._vel] = s_ddot[:, np.newaxis] * self.rail_direction
+        rates[:, self._mass] = mass_rate
+        return rates
 
     def _step(self, step: int, t_lo: float, t_hi: float) -> np.ndarray:
         current = self.y[:, step, :]
@@ -263,7 +290,7 @@ class _March:
         rail_rhs = self.models.rail(self.rail_direction)
         r = _rk4(rail_rhs, to_rail_state(current, self.rail_direction), t_lo, t_hi, step)
         r[self.on_rail & (r[:, 0] < 0.0), 0:2] = 0.0  # slid back after a thrust shortfall
-        nxt[self.on_rail] = from_rail_state(r, self.rail_direction)[self.on_rail]
+        nxt[self.on_rail] = self.dynamics.on_rail_state(r, self.rail_direction)[self.on_rail]
         for member in np.flatnonzero(self.on_rail & (r[:, 0] >= self.rail_length)):
             nxt[member] = self._release(int(member), current[member], t_lo, t_hi, step)
             self.on_rail[member] = False
@@ -284,7 +311,7 @@ class _March:
 
         tau = _first_true(lambda s: rail_state_after(s)[0, 0] >= self.rail_length, t_hi - t_lo)
         r_release = rail_state_after(tau)
-        y_release = from_rail_state(r_release, self.rail_direction[one])
+        y_release = self.dynamics.on_rail_state(r_release, self.rail_direction[one])
         self.exit_speed[member] = r_release[0, 1]
         self.events.append(Event(time=t_lo + tau, index=member, kind="rail_exit"))
         if t_hi - (t_lo + tau) > 0.0:
@@ -295,15 +322,15 @@ class _March:
 
     def _height(self, y: np.ndarray) -> np.ndarray:
         """Height above the pad (flat ground at the pad's height), per row of `y`."""
-        return self.surroundings.altitude(y[:, 0:3]) - self.pad_altitude
+        return self.surroundings.altitude(y[:, self._pos]) - self.pad_altitude
 
     def _crossings(self) -> list[_Crossing]:
         """In the order they win a tie: apogee, canopies at a height, touch-down."""
         crossings = [
             _Crossing(
                 eligible=~self.apogee_seen,
-                before=lambda y: y[:, 5] < 0.0,
-                after=lambda y: y[:, 5] >= 0.0,
+                before=lambda y: y[:, self._v_down] < 0.0,
+                after=lambda y: y[:, self._v_down] >= 0.0,
                 apply=self._apogee,
             )
         ]
@@ -341,8 +368,8 @@ class _March:
     def _land(self, member: int, y: np.ndarray, t: float) -> None:
         """Touch-down: the member rests where it hit, on the ground plane (Down = 0 at the pad)."""
         self.landed[member] = True
-        self.touchdown_velocity[member] = y[3:6]
-        self.rest[member] = [y[0], y[1], 0.0, 0.0, 0.0, 0.0, y[6]]
+        self.touchdown_velocity[member] = y[self._vel]
+        self.rest[member] = self.dynamics.at_rest(y, y[self._mass], 0.0)
         self.events.append(Event(time=t, index=member, kind="ground_impact"))
 
     def _has_event(
@@ -367,7 +394,7 @@ class _March:
         while True:
             y_hi = self._advance(member, y, t_lo, t_hi, step)
             if self._grounded(y[np.newaxis])[0] and self._height(y_hi[np.newaxis])[0] <= 0.0:
-                if np.any(y[3:6] != 0.0):  # still moving along the ground: it lands here
+                if np.any(y[self._vel] != 0.0):  # still moving along the ground: it lands here
                     self._land(member, y, t_lo)
                     return self.rest[member]
                 return self._held(y, y_hi)
@@ -386,13 +413,12 @@ class _March:
 
     def _grounded(self, y: np.ndarray) -> np.ndarray:
         """Members at or below the pad that are not moving up (they are on the ground)."""
-        return (self._height(y) <= 0.0) & (y[:, 5] >= 0.0)
+        return (self._height(y) <= 0.0) & (y[:, self._v_down] >= 0.0)
 
-    @staticmethod
-    def _held(y: np.ndarray, y_hi: np.ndarray) -> np.ndarray:
+    def _held(self, y: np.ndarray, y_hi: np.ndarray) -> np.ndarray:
         """A member on the ground that the forces do not lift: it stays put (the mass still
         changes), like a member held on the rail. It is not a landing."""
-        return np.array([*y[0:3], 0.0, 0.0, 0.0, y_hi[6]])
+        return self.dynamics.at_rest(y, y_hi[self._mass], y[self._pos][2])
 
     def _first_events(
         self, member: int, y_lo: np.ndarray, y_hi: np.ndarray, t_lo: float, t_hi: float, step: int
@@ -476,7 +502,7 @@ class _March:
             return y.copy()
         rhs = self.models.free(rail_direction, cd_area)
         if cd_area is None:
-            return _rk4(rhs, y, t_lo, t_hi, step)
+            return self.dynamics.after_step(_rk4(rhs, y, t_lo, t_hi, step))
         dt = t_hi - t_lo
         pieces = self._check_pieces(
             math.ceil(self._worst_rate(y, cd_area, live, t_lo) * dt / CANOPY_RATE_DT_LIMIT), dt
@@ -506,7 +532,7 @@ class _March:
         piece = (t_hi - t_lo) / pieces
         for a, b in zip(edges[:-1], edges[1:], strict=True):
             try:
-                y = _rk4(rhs, y, float(a), float(b), step)
+                y = self.dynamics.after_step(_rk4(rhs, y, float(a), float(b), step))
             except StepFailure:
                 return None, math.inf
             worst = self._worst_rate(y, cd_area, live, float(b))
@@ -516,13 +542,13 @@ class _March:
 
     def _worst_rate(self, y: np.ndarray, cd_area: np.ndarray, live: np.ndarray, t: float) -> float:
         """The largest `rho C_D S V / m` over the live members, `V` the speed through the air."""
-        air = self.surroundings.at(t, y[:, 0:3])
+        air = self.surroundings.at(t, y[:, self._pos])
         atmosphere = self.models.sources.atmosphere
         rate = stiffness_rate(
             canopy_density(None if atmosphere is None else atmosphere.state(air.altitude)),
             cd_area,
-            norm(y[:, 3:6] - air.v_air),
-            y[:, 6],
+            norm(y[:, self._vel] - air.v_air),
+            y[:, self._mass],
         )
         return float(np.max(rate[live], initial=0.0))
 

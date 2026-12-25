@@ -2,9 +2,9 @@
 state vector — not a per-step object (§5.2). `Trajectory` accessors are built against this
 descriptor, so a metric written against named fields survives a later change of layout.
 
-Layouts: `point` (the point mass, architecture-eci-frames §7), `planar` and `6dof` (deferred
-placeholders that exist only to prove the layout-descriptor mechanism generalises — do not
-extend them).
+Layouts: `point` (the point mass, architecture-eci-frames §7), and `planar` and `6dof` (the rigid
+body, architecture-dof-ekf §3.2). Every layout starts with the point-mass columns `pos`, `vel`,
+`mass`, so code that only needs those reads them by slice in any model.
 """
 
 from __future__ import annotations
@@ -45,25 +45,18 @@ def point_state() -> State:
     return State(kind="point", fields=fields, n_state=7)
 
 
+def _rigid_body_fields() -> tuple[Field, ...]:
+    """The point-mass columns, then the attitude: `quat` scalar-first body-to-NED, `omega` the body
+    rate in body axes."""
+    return (*point_state().fields, ("quat", 4), ("omega", 3))
+
+
 def planar_state() -> State:
-    """Placeholder only (§5.4) — proves the mechanism generalises, M2's scope otherwise."""
-    fields: tuple[Field, ...] = (
-        ("pos", 2),
-        ("vel", 2),
-        ("pitch", 1),
-        ("pitch_rate", 1),
-        ("mass", 1),
-    )
-    return State(kind="planar", fields=fields, n_state=7)
+    """Planar 3DOF: the 6DOF columns with the motion held in a plane by the model, not by dropping
+    components (architecture-dof-ekf §3.2)."""
+    return State(kind="planar", fields=_rigid_body_fields(), n_state=14)
 
 
 def sixdof_state() -> State:
-    """Placeholder only (§5.4) — proves the mechanism generalises, M3's scope otherwise."""
-    fields: tuple[Field, ...] = (
-        ("pos", 3),
-        ("vel", 3),
-        ("quat", 4),
-        ("omega", 3),
-        ("mass", 1),
-    )
-    return State(kind="6dof", fields=fields, n_state=14)
+    """Six degrees of freedom: position, velocity, mass, attitude quaternion, body rate."""
+    return State(kind="6dof", fields=_rigid_body_fields(), n_state=14)
