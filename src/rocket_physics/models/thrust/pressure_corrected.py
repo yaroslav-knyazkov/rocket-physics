@@ -1,5 +1,5 @@
 """`PressureCorrectedThrust` (§4.2 Seam 3): the ambient-pressure correction
-(`thrust.tex` §model:thrust:magnitude, "Ambient-pressure correction", line 37-48),
+(`thrust.tex` §model:thrust:magnitude, paragraph "Ambient pressure"),
 
     T(p_a) = T_meas(p_a,0) + A_e * (p_a,0 - p_a) ,
 
@@ -8,11 +8,11 @@ only while the motor burns"); after burnout the thrust is whatever the base give
 correction cannot create thrust out of nothing.
 
 layered over an existing `ThrustModel` rather than built as a standalone curve holder.
-`thrust.tex:38`'s own `\\notsim` gave the reason this was not coded as "no simulated run reads
-an air state at all" -- now false (ISA/Wyoming adapters supply `ambient_pressure`,
-`models/atmosphere/isa.py`/`wyoming_sounding.py`), which is what makes this a self-contained
-new adapter rather than a protocol change: `ThrustModel.thrust(t, ambient_pressure)` already
-carries the parameter this correction needs (`models/protocols.py`).
+The ISA/Wyoming adapters supply `ambient_pressure` (`models/atmosphere/isa.py`,
+`wyoming_sounding.py`), which is what makes this a self-contained adapter rather than a protocol
+change: `ThrustModel.thrust(t, ambient_pressure)` already carries the parameter this correction
+needs (`models/protocols.py`). A run selects it with `motor.reference_pressure` and
+`motor.nozzle_exit_area`.
 
 Composition, not a standalone adapter: `PressureCorrectedThrust` wraps any `base: ThrustModel`
 (a motor data sheet's `ConstantThrust`, or a real curve such as `models/thrust/curve.py`'s
@@ -22,9 +22,8 @@ object. A standalone adapter duplicating the base's own thrust-value/curve stora
 re-implement `ConstantThrust`/`ThrustCurve` a second time for no reason -- this correction is a
 single additive term on top of whatever `T_meas` already is, not a new way of producing it.
 
-Docs: dev/docs/latex/models/thrust.tex (§8.1); no `Implements:` line -- the corrected-thrust
-equation at line 43-45 carries no `\\label{}` of its own (only the (unrelated) general thrust
-definition and the depletion identity in this file are labelled).
+Implements: eq:thrust:pressure-correction
+Docs: dev/docs/latex/models/thrust.tex (§8.1).
 """
 
 from __future__ import annotations

@@ -58,6 +58,17 @@ def rotation_matrix(q: np.ndarray) -> np.ndarray:
     return matrices.reshape(*leading_shape, 3, 3)
 
 
+def quaternion_rate(q: np.ndarray, omega: np.ndarray) -> np.ndarray:
+    """`dq/dt = 1/2 q (x) (0, omega)` (`eq:flight:m3`), `omega` the body rate in rocket axes:
+    `q0' = -1/2 q_v . omega`, `q_v' = 1/2 (q0 omega + q_v x omega)`."""
+    q = np.asarray(q, dtype=float)
+    omega = np.asarray(omega, dtype=float)
+    q_vector = q[..., 1:]
+    scalar_rate = -0.5 * np.sum(q_vector * omega, axis=-1, keepdims=True)
+    vector_rate = 0.5 * (q[..., :1] * omega + np.cross(q_vector, omega))
+    return np.concatenate([scalar_rate, vector_rate], axis=-1)
+
+
 def rotate_rocket_to_ned(q: np.ndarray, v_rocket: np.ndarray) -> np.ndarray:
     """Convenience wrapper: `rotation_matrix(q) @ v_rocket`, `v_rocket`: `(..., 3)` ->
     `(..., 3)`."""

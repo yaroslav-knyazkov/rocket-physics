@@ -51,3 +51,9 @@ class Motor(ConfigModel):
     # FinSet.station, config/geometry.py). Separate from cg_offset above: cg_offset's meaning is
     # undocumented and intentionally not reinterpreted or derived from here (RP-029 D4, option C).
     propellant_station: float = pydantic.Field(ge=0.0)
+    # Pressure (Pa) the thrust curve was measured at; if given, the thrust follows the ambient
+    # pressure as it climbs (thrust.tex, "Ambient-pressure correction").
+    reference_pressure: float | None = pydantic.Field(default=None, gt=0.0, allow_inf_nan=False)
+    # "constant-rate": the propellant burns at a steady rate over the burn time;
+    # "thrust-curve": it burns in proportion to the thrust.
+    propellant_use: Literal["constant-rate", "thrust-curve"] = "constant-rate"

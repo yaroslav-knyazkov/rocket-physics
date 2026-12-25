@@ -169,7 +169,7 @@ def test_step_index_is_constant_inside_the_release_bisection_too() -> None:
     t_grid = _grid(0.05, 1.0)
     calls: list[tuple[float, int]] = []
 
-    def record(t, step, pos, vel):
+    def record(t, step, pos, vel, mass, air):
         calls.append((t, step))
         return np.zeros((pos.shape[0], 3))
 
@@ -188,7 +188,7 @@ def test_a_per_step_random_force_is_reproducible_with_a_seed_and_held_across_sta
         table = np.random.default_rng(seed).normal(0.0, 5.0, size=(t_grid.size, 1, 3))
         seen: dict[int, np.ndarray] = {}
 
-        def noise(t, step, pos, vel):
+        def noise(t, step, pos, vel, mass, air):
             seen.setdefault(step, table[step].copy())
             np.testing.assert_array_equal(seen[step], table[step])  # held across all stages
             return table[step]

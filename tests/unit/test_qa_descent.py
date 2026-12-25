@@ -23,6 +23,7 @@ from rocket_physics.config.schema_version import CURRENT_SCHEMA_VERSION
 from rocket_physics.dynamics.frames import rail_direction_ned
 from rocket_physics.errors import ModelError
 from rocket_physics.metrics import impact as impact_metrics
+from rocket_physics.models.atmosphere.constant import ConstantAtmosphere, ConstantAtmosphereConfig
 from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.models.wind.uniform import wind_vector
 from rocket_physics.simulations.flight import run_flight
@@ -30,6 +31,7 @@ from rocket_physics.types.frames import LaunchFrame
 
 DEMO = Path(__file__).resolve().parent.parent / "data" / "demo_rocket.toml"
 RHO = 1.2
+AIR = ConstantAtmosphere(ConstantAtmosphereConfig(density_kg_m3=RHO))
 FRAME = LaunchFrame(earth="flat", latitude=39.0, elevation=100.0)
 
 
@@ -66,7 +68,7 @@ def _fly(
         drag=lambda t, h, v: 0.5 * RHO * body_cda * np.asarray(v) ** 2,
         mass_flow_rate=mass_flow_rate,
         parachutes=chutes,
-        air_density=lambda h: np.full_like(np.asarray(h, dtype=float), RHO),
+        atmosphere=AIR,
         extra_forces=extra_forces,
         burnout_time=burnout_time,
     )
@@ -250,11 +252,12 @@ def test_a_two_canopy_flight_in_isa_air_and_a_sheared_wind_matches_solve_ivp_end
 
 
 def test_the_ascent_of_the_demo_flight_is_what_the_previous_code_gave() -> None:
-    """Frozen from the code before this stage (main at 9fc0f0c), demo scenario, step 0.01: the
-    samples before touch-down agree to 1e-13, so only the landing reading changed."""
+    """Frozen from the code before this stage (main at 9fc0f0c), demo scenario, step 0.01. The
+    apogee moved from 158.74900851931102 when the step that starts at burnout stopped burning
+    propellant (+5e-5 m)."""
     data = tomllib.loads(DEMO.read_text(encoding="utf-8"))
     result = api.run_simulation("flight", data)
-    assert result.metrics["apogee"] == pytest.approx(158.74900851931102, rel=1e-12)
+    assert result.metrics["apogee"] == pytest.approx(158.74906213793724, rel=1e-12)
     assert result.metrics["rail_exit_speed"] == pytest.approx(10.008529883980088, rel=1e-12)
     assert _times(result, "rail_exit")[0] == pytest.approx(0.6863548557035, abs=1e-9)
     assert _kinds(result) == ["rail_exit", "burnout", "apogee", "ground_impact"]
@@ -349,7 +352,7 @@ def test_random_extra_forces_stay_constant_over_a_step_when_the_step_is_cut_by_e
     def noise(step: int) -> float:
         return amp * math.sin(step * 12.9898 + 1.0)
 
-    def extra(t: float, step: int, pos: np.ndarray, vel: np.ndarray) -> np.ndarray:
+    def extra(t, step, pos, vel, mass, air) -> np.ndarray:
         force = np.zeros_like(pos)
         force[:, 1] = noise(step)
         return force
@@ -478,7 +481,7 @@ def test_an_apogee_in_the_release_step_is_an_event_and_opens_the_apogee_canopy()
         elevation=90.0,
         rail_length=5e-4,
         parachutes=[_chute(1.0)],
-        air_density=lambda h: np.full_like(np.asarray(h, dtype=float), RHO),
+        atmosphere=AIR,
     )
     assert _times(result, "apogee") == pytest.approx([0.5 / G], abs=2e-3)
     assert len(_times(result, "parachute_open")) == 1
@@ -610,7 +613,7 @@ def test_a_release_apogee_canopy_and_touchdown_in_one_coarse_step_stay_in_order_
         rail_length=0.02,
         thrust=lambda t: 150.0 if t < 0.05 else 0.0,
         parachutes=[_chute(3.0), _chute(8.0, "height", height=0.5)],
-        air_density=lambda h: np.full_like(np.asarray(h, dtype=float), RHO),
+        atmosphere=AIR,
     )
     assert _kinds(result) == ["rail_exit", "apogee", "parachute_open", "ground_impact"]
     assert result.landings[0] is not None and result.landings[0].time < 1.0
@@ -631,7 +634,7 @@ def _light_body_flight(wind: float, dt: float, chute: Parachute, up: float = 10.
         drag=lambda t, h, v: 0.0 * np.asarray(v),
         mass_flow_rate=lambda t: 0.0,
         parachutes=[chute],
-        air_density=lambda h: np.full_like(np.asarray(h, dtype=float), RHO),
+        atmosphere=AIR,
         air_velocity=lambda t, pos: np.broadcast_to(air, np.shape(pos)).copy(),
     )
 
@@ -690,7 +693,7 @@ def test_a_stiff_step_that_is_restarted_gives_the_same_events_and_forces_each_ru
     def noise(step: int) -> float:
         return amp * math.sin(step * 12.9898 + 1.0)
 
-    def extra(t: float, step: int, pos: np.ndarray, vel: np.ndarray) -> np.ndarray:
+    def extra(t, step, pos, vel, mass, air) -> np.ndarray:
         force = np.zeros_like(pos)
         force[:, 1] = noise(step)
         return force
@@ -747,11 +750,6 @@ def test_a_stiff_step_that_is_restarted_gives_the_same_events_and_forces_each_ru
     assert landing.east == pytest.approx(land[1][1], abs=1e-5)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="D6: a member leaving a horizontal rail (rail_elevation = 0 is allowed) is at pad "
-    "height with no upward speed, so it is 'held' and frozen dead at the end of the rail",
-)
 def test_a_member_leaving_a_horizontal_rail_is_not_frozen_at_the_end_of_it() -> None:
     result = run_along_rail(
         _grid(3.0, 0.01),
@@ -765,16 +763,12 @@ def test_a_member_leaving_a_horizontal_rail_is_not_frozen_at_the_end_of_it() -> 
     assert result.landings[0] is not None or north_end > 1.5  # observed: held at 1.0, speed 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="D7: metrics.impact.impact() extrapolates the speed linearly, so a canopy that opened "
-    "a few samples before touch-down gives an impact speed 15% off the true one",
-)
 def test_the_impact_metric_of_a_stopped_run_follows_a_canopy_opened_just_before_touchdown() -> None:
+    """Given the flight's own landings the impact is exact (the samples alone are 15% off)."""
     result = _fly(_up(60.0), [_chute(2.0, "height", height=3.0)], t_end=100.0, dt=0.1)
-    found = impact_metrics.impact(result.trajectory)
+    found = impact_metrics.impact(result.trajectory, landings=result.landings)
     assert result.landings[0] is not None
-    assert found.speed[0] == pytest.approx(result.landings[0].speed, rel=0.05)  # observed: 15%
+    assert found.speed[0] == pytest.approx(result.landings[0].speed, rel=1e-12)
 
 
 def test_the_impact_metric_of_a_stopped_run_is_close_to_the_landing_for_a_ballistic_fall() -> None:

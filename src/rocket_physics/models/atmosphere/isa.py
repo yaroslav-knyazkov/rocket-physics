@@ -122,10 +122,9 @@ class Isa:
         layer_index = np.maximum(np.searchsorted(_BASE_HEIGHTS, height, side="right") - 1, 0)
         temperature = np.empty_like(height)
         pressure = np.empty_like(height)
-        for index, layer in enumerate(_LAYERS):
+        for index in np.unique(layer_index):  # only the layers the heights are in
             in_layer = layer_index == index
-            if in_layer.any():
-                temperature[in_layer], pressure[in_layer] = layer.at(height[in_layer])
+            temperature[in_layer], pressure[in_layer] = _LAYERS[index].at(height[in_layer])
 
         # An unknown altitude gives an unknown state, not the top layer's.
         temperature[np.isnan(height)] = np.nan

@@ -141,15 +141,16 @@ def test_the_demo_flight_matches_the_numbers_of_the_previous_V_theta_model() -> 
     it is now located by bisection, so it differs from the frozen numbers by about that much."""
     result = _run(_load_demo_rocket_data(), 120.0)
     rtol = REGRESSION.rtol
-    assert result.metrics["apogee"] == pytest.approx(158.749008511, rel=rtol)
+    # 158.749008511 before the burnout step was fixed (+5e-5 m since).
+    assert result.metrics["apogee"] == pytest.approx(158.74906213793724, rel=rtol)
     assert result.metrics["apogee_time"] == pytest.approx(4.44)
     assert result.metrics["rail_exit_speed"] == pytest.approx(10.008529884, rel=rtol)
     landing = result.landings[0]
     assert landing is not None
     interpolation_rtol = 1e-5
-    assert landing.time == pytest.approx(7.924986606867973, rel=interpolation_rtol)
-    assert landing.speed == pytest.approx(33.44979191447737, rel=interpolation_rtol)
-    assert landing.ground_range == pytest.approx(28.305055202447228, rel=interpolation_rtol)
+    assert landing.time == pytest.approx(7.924992432789877, rel=interpolation_rtol)
+    assert landing.speed == pytest.approx(33.449903326469915, rel=interpolation_rtol)
+    assert landing.ground_range == pytest.approx(28.305138140675815, rel=interpolation_rtol)
     assert landing.north == pytest.approx(0.0, abs=1e-9)  # the rail points due East
 
 

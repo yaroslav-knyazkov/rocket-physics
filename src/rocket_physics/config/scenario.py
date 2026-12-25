@@ -15,7 +15,9 @@ import pydantic
 
 from rocket_physics.config._base import ConfigModel
 from rocket_physics.config._migration_hints import schema_version_hint
+from rocket_physics.config.airbrake import Airbrake
 from rocket_physics.config.control import ControlSpec
+from rocket_physics.config.dispersion import Dispersion
 from rocket_physics.config.environment import Environment
 from rocket_physics.config.motor import Motor
 from rocket_physics.config.recovery import Recovery
@@ -30,6 +32,8 @@ class IntegrationSpec(ConfigModel):
 
     max_step: float = pydantic.Field(gt=0.0)
     control_sample_rate_hz: float | None = pydantic.Field(default=None, gt=0.0)
+    # The longest flight (s); the run stops earlier once every member has landed.
+    duration: float = pydantic.Field(default=120.0, gt=0.0, allow_inf_nan=False)
     event_time_tolerance_s: float = pydantic.Field(default=1e-6, gt=0.0)
 
 
@@ -42,6 +46,8 @@ class Scenario(ConfigModel):
     dynamics: Literal["point", "planar", "6dof"]
     integration: IntegrationSpec
     recovery: Recovery | None = None  # additive: absent means a ballistic flight
+    airbrake: Airbrake | None = None  # additive: absent means no brake
+    dispersion: Dispersion = Dispersion()  # only a Monte Carlo study reads it
     seed: int = pydantic.Field(ge=0)
     schema_version: int = CURRENT_SCHEMA_VERSION
 
@@ -51,6 +57,18 @@ class Scenario(ConfigModel):
         if value != CURRENT_SCHEMA_VERSION:
             raise ValueError(schema_version_hint(value))
         return value
+
+    @pydantic.model_validator(mode="after")
+    def _check_control(self) -> Scenario:
+        if self.control.law.startswith("airbrake") and self.airbrake is None:
+            raise ValueError(f"control law {self.control.law!r} needs an [airbrake] block")
+        rate = self.integration.control_sample_rate_hz
+        if self.control.controlled and rate not in (None, self.control.sample_rate_hz):
+            raise ValueError(
+                "integration.control_sample_rate_hz differs from control.sample_rate_hz; "
+                "leave it out, the controller's rate sets the grid"
+            )
+        return self
 
     @classmethod
     def json_schema(cls) -> dict[str, Any]:

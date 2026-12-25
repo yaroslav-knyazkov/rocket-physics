@@ -15,3 +15,4 @@ class Site(ConfigModel):
     rail_length: float = pydantic.Field(gt=0.0, allow_inf_nan=False)
     rail_azimuth: float = pydantic.Field(ge=0.0, lt=360.0)
     rail_elevation: float = pydantic.Field(ge=0.0, le=90.0)
+    rail_friction: float = pydantic.Field(default=0.0, ge=0.0, allow_inf_nan=False)  # mu

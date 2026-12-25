@@ -17,6 +17,7 @@ import pytest
 from layers import (
     LAYER_OF_MODULE,
     UnregisteredModuleError,
+    _imported_full_names,
     banned_l0_to_l4_imports_in_module,
     downward_import_violations,
     layer_of,
@@ -449,4 +450,22 @@ def test_no_module_under_src_imports_a_higher_layer_than_its_own() -> None:
             )
         )
     }
+    assert violations == {}
+
+
+def test_estimation_imports_no_control_dynamics_or_actuator_and_aero_models() -> None:
+    # Same layer as `control` and `dynamics`, so the downward rule cannot see these; the filter
+    # must stay usable without any of them.
+    banned = {
+        "rocket_physics.control",
+        "rocket_physics.actuators",
+        "rocket_physics.dynamics",
+        "rocket_physics.models.actuation",
+        "rocket_physics.models.aerodynamics",
+    }
+    violations: dict[str, set[str]] = {}
+    for path in _iter_py_files(SRC_ROOT / "estimation"):
+        hits = _imported_full_names(path.read_text(encoding="utf-8")) & banned
+        if hits:
+            violations[str(path.relative_to(REPO_ROOT))] = hits
     assert violations == {}

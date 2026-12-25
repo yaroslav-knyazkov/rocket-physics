@@ -7,7 +7,7 @@ each aggregate re-exports the behaviour through its own `validate()`/`model_vali
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 import pydantic
 
@@ -16,6 +16,22 @@ from rocket_physics.errors import ConfigError
 
 
 class ConfigModel(pydantic.BaseModel):
+    #: A subclass sets this True to refuse keys it does not know (a typo like `noise` for
+    #: `noise_std` would otherwise be dropped without a word).
+    refuses_unknown_keys: ClassVar[bool] = False
+
+    @pydantic.model_validator(mode="before")
+    @classmethod
+    def _refuse_unknown_keys(cls, data: Any) -> Any:
+        if cls.refuses_unknown_keys and isinstance(data, dict):
+            unknown = sorted(str(key) for key in set(data) - set(cls.model_fields))
+            if unknown:
+                raise ValueError(
+                    f"unknown key(s) {unknown} in {cls.__name__}; "
+                    f"allowed keys: {sorted(cls.model_fields)}"
+                )
+        return data
+
     @classmethod
     def validate(cls, data: Any, *, context: dict[str, Any] | None = None) -> ConfigModel:
         """Like `model_validate`, except a `pydantic.ValidationError` is re-raised as a

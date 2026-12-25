@@ -39,8 +39,10 @@ class Deployment:
         return ~self._opened[p] & (self.parachutes[p].open_at == "height")
 
     def due(self, p: int, t_lo: float, t_hi: float) -> np.ndarray:
-        """Members whose apogee canopy `p` falls due in `[t_lo, t_hi]`, `(N,)`."""
-        return ~self._opened[p] & (self._due[p] >= t_lo) & (self._due[p] <= t_hi)
+        """Members whose apogee canopy `p` falls due in `[t_lo, t_hi]`, `(N,)`. The window starts
+        a little early, so a canopy due in the gap a step leaves at a jump is not lost (an opened
+        canopy is not counted again)."""
+        return ~self._opened[p] & (self._due[p] >= t_lo - 2e-12) & (self._due[p] <= t_hi)
 
     def due_time(self, p: int, member: int) -> float:
         return float(self._due[p, member])

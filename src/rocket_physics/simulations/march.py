@@ -11,8 +11,9 @@ An open canopy makes the equations stiff: an explicit step is only stable while
 `rho C_D S V / m * dt` is small, so a step with an open canopy is cut into equal pieces until it
 is (`_free_step`), and refused if that takes more than `MAX_PIECES`.
 
-A member on the ground that the forces do not lift stays where it is (like one held on the rail);
-a member released from the rail goes through the same event handling as any free member.
+A member on the ground that the forces do not lift stays where it is (like one held on the rail),
+or lands there if it still moves along the ground; a member released from the rail goes through
+the same event handling as any free member.
 
 Random forces are drawn by the caller once per step: every RHS call receives the step index and
 the four RK4 stages of a step (and the pieces of a cut step) share it.
@@ -39,7 +40,7 @@ from rocket_physics.dynamics.translational import (
     ForceSources,
     ModelOutput,
     StepRHS,
-    air_density_at,
+    canopy_density,
     make_point_rhs,
 )
 from rocket_physics.errors import ModelError, StepFailure
@@ -51,8 +52,12 @@ from rocket_physics.types.trajectory import Event
 #: (~1e-11 m).
 EVENT_TIME_TOL_S = 1e-12
 
-#: Events closer in time than this (a few bisection tolerances) happen at the same instant.
-SAME_INSTANT_S = 1e-11
+#: How far from a jump time (s) the steps on either side stop; the state is carried across it.
+JUMP_GAP_S = 1e-12
+
+#: Events of a flying member (found by bisection) closer in time than this (a few bisection
+#: tolerances) happen at the same instant. Not the same as the task times of a control loop.
+SAME_EVENT_TIME_S = 1e-11
 
 #: A step with an open canopy is cut until `rho C_D S V / m * dt` is below this. RK4 is stable up
 #: to about 2.8; this keeps the error of the fast decay after an instant opening near 1e-5.
@@ -68,20 +73,22 @@ class FlightModels:
 
     sources: ForceSources
     mass_flow_rate: Callable[[float], ModelOutput]
+    rail_friction: float = 0.0
 
     def free(self, rail_direction: np.ndarray, chute_cd_area: np.ndarray | None = None) -> StepRHS:
         return make_point_rhs(self.sources, self.mass_flow_rate, rail_direction, chute_cd_area)
 
     def rail(self, rail_direction: np.ndarray) -> StepRHS:
-        return make_rail_rhs(self.sources, self.mass_flow_rate, rail_direction)
+        return make_rail_rhs(self.sources, self.mass_flow_rate, rail_direction, self.rail_friction)
 
 
 @dataclass(frozen=True)
 class MarchResult:
     """States `(N, K, 7)` at the `K` samples the run reached, whether each member is on the rail
     at each sample `(N, K)`, each member's rail exit speed `(N,)` (NaN for a member that never was
-    on the rail, its last speed if it never left), the events, and the velocity at touch-down
-    `(N, 3)` (NaN for a member that did not land)."""
+    on the rail or never left it), the events, the velocity at touch-down
+    `(N, 3)` (NaN for a member that did not land), and `C_D S` of the open canopies at each
+    sample `(N, K)`, zero while none is open."""
 
     t: np.ndarray
     y: np.ndarray
@@ -89,10 +96,23 @@ class MarchResult:
     exit_speed: np.ndarray
     events: tuple[Event, ...]
     touchdown_velocity: np.ndarray
+    chute_cd_area: np.ndarray
 
     @property
     def landed(self) -> np.ndarray:
         return ~np.isnan(self.touchdown_velocity[:, 0])
+
+
+@dataclass(frozen=True)
+class StepStart:
+    """The true state of the members at the start of a step, for a control loop. `acceleration()`
+    is the true `dv/dt` of each member from the flight's own equations (zero while held on the
+    pad), shape `(N, 3)`."""
+
+    t: float
+    y: np.ndarray
+    on_rail: np.ndarray
+    acceleration: Callable[[], np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -113,8 +133,17 @@ def march(
     rail_direction: np.ndarray,
     rail_length: float | None,
     parachutes: tuple[Parachute, ...] = (),
+    jump_times: tuple[float, ...] = (),
+    before_step: Callable[[StepStart], None] | None = None,
 ) -> MarchResult:
-    return _March(y0, t_grid, models, rail_direction, rail_length, parachutes).run()
+    """Fly the members over `t_grid`. At a jump time (burnout: the mass flow switches off) the
+    equations jump, so a step that ends there is integrated to just before it and one that starts
+    there from just after it; each step then sees one side of the jump only. `before_step` is
+    called at the start of every step, never inside one (a control loop changes its command
+    there, so every stage of a step sees the same command)."""
+    return _March(
+        y0, t_grid, models, rail_direction, rail_length, parachutes, jump_times, before_step
+    ).run()
 
 
 class _March:
@@ -126,9 +155,12 @@ class _March:
         rail_direction: np.ndarray,
         rail_length: float | None,
         parachutes: tuple[Parachute, ...],
+        jump_times: tuple[float, ...],
+        before_step: Callable[[StepStart], None] | None,
     ) -> None:
         n_members = y0.shape[0]
-        self.t_grid, self.models = t_grid, models
+        self.t_grid, self.models, self.jump_times = t_grid, models, jump_times
+        self.before_step = before_step
         self.rail_direction, self.rail_length = rail_direction, rail_length
         self.surroundings = models.sources.surroundings
         self.pad_altitude = float(self.surroundings.altitude(np.zeros((1, 3)))[0])
@@ -150,6 +182,9 @@ class _March:
         self.y[:, 0, :] = y0
         self.on_rail_log = np.empty((n_members, t_grid.shape[0]), dtype=bool)
         self.on_rail_log[:, 0] = self.on_rail
+        # Column 0 stays zero: a canopy opens at apogee or on the way down through a height, never
+        # before the first step, whatever the start state.
+        self.chute_cd_area_log = np.zeros((n_members, t_grid.shape[0]))
 
     # -- the loop --------------------------------------------------------------------------------
 
@@ -157,12 +192,20 @@ class _March:
         last = self.t_grid.shape[0] - 1
         for step in range(last):
             t_lo, t_hi = float(self.t_grid[step]), float(self.t_grid[step + 1])
+            if t_lo in self.jump_times:
+                t_lo += JUMP_GAP_S
+            if t_hi in self.jump_times:
+                t_hi -= JUMP_GAP_S
+            if self.before_step is not None:
+                self.before_step(self._step_start(step, t_lo))
             self.y[:, step + 1, :] = self._step(step, t_lo, t_hi)
             self.on_rail_log[:, step + 1] = self.on_rail
+            open_canopies = self.deployment.cd_area()
+            if open_canopies is not None:
+                self.chute_cd_area_log[:, step + 1] = open_canopies
             if self.landed.all():
                 last = step + 1
                 break
-        self.exit_speed[self.on_rail] = np.linalg.norm(self.y[self.on_rail, last, 3:6], axis=-1)
         return MarchResult(
             t=self.t_grid[: last + 1],
             y=self.y[:, : last + 1],
@@ -170,7 +213,21 @@ class _March:
             exit_speed=self.exit_speed,
             events=tuple(sorted(self.events, key=lambda e: (e.time, e.index))),
             touchdown_velocity=self.touchdown_velocity,
+            chute_cd_area=self.chute_cd_area_log[:, : last + 1],
         )
+
+    def _step_start(self, step: int, t_lo: float) -> StepStart:
+        current = self.y[:, step, :].copy()
+
+        def acceleration() -> np.ndarray:
+            if self.on_rail.all():
+                rail = self.models.rail(self.rail_direction)
+                s_ddot = rail(t_lo, to_rail_state(current, self.rail_direction), step)[:, 1]
+                return s_ddot[:, np.newaxis] * self.rail_direction
+            free = self.models.free(self.rail_direction, self.deployment.cd_area())
+            return free(t_lo, current, step)[:, 3:6]
+
+        return StepStart(t_lo, current, self.on_rail.copy(), acceleration)
 
     def _step(self, step: int, t_lo: float, t_hi: float) -> np.ndarray:
         current = self.y[:, step, :]
@@ -279,7 +336,7 @@ class _March:
 
     def _open_canopy(self, p: int, member: int, t: float) -> None:
         self.deployment.open(p, member)
-        self.events.append(Event(time=t, index=member, kind="parachute_open"))
+        self.events.append(Event(time=t, index=member, kind="parachute_open", canopy=p + 1))
 
     def _land(self, member: int, y: np.ndarray, t: float) -> None:
         """Touch-down: the member rests where it hit, on the ground plane (Down = 0 at the pad)."""
@@ -310,6 +367,9 @@ class _March:
         while True:
             y_hi = self._advance(member, y, t_lo, t_hi, step)
             if self._grounded(y[np.newaxis])[0] and self._height(y_hi[np.newaxis])[0] <= 0.0:
+                if np.any(y[3:6] != 0.0):  # still moving along the ground: it lands here
+                    self._land(member, y, t_lo)
+                    return self.rest[member]
                 return self._held(y, y_hi)
             events = self._first_events(member, y, y_hi, t_lo, t_hi, step)
             if not events:
@@ -355,7 +415,7 @@ class _March:
         if not found:
             return []
         first = min(tau for tau, _ in found)
-        same = [event for event in found if event[0] <= first + SAME_INSTANT_S]
+        same = [event for event in found if event[0] <= first + SAME_EVENT_TIME_S]
         return sorted(same, key=lambda event: event[1] == self._land)  # stable: land goes last
 
     def _crossing_time(
@@ -457,8 +517,9 @@ class _March:
     def _worst_rate(self, y: np.ndarray, cd_area: np.ndarray, live: np.ndarray, t: float) -> float:
         """The largest `rho C_D S V / m` over the live members, `V` the speed through the air."""
         air = self.surroundings.at(t, y[:, 0:3])
+        atmosphere = self.models.sources.atmosphere
         rate = stiffness_rate(
-            air_density_at(self.models.sources, air.altitude),
+            canopy_density(None if atmosphere is None else atmosphere.state(air.altitude)),
             cd_area,
             norm(y[:, 3:6] - air.v_air),
             y[:, 6],

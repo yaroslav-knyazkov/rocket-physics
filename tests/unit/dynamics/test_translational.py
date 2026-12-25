@@ -2,17 +2,21 @@
 §6.2). Axes are North, East, Down; the stub models below are independent of the library's.
 """
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from rocket_physics.dynamics.surroundings import Surroundings
-from rocket_physics.dynamics.translational import ForceSources, make_point_rhs
+from rocket_physics.dynamics.translational import Air, ForceSources, make_point_rhs
+from rocket_physics.models.atmosphere.constant import ConstantAtmosphere, ConstantAtmosphereConfig
 from rocket_physics.types.frames import LaunchFrame
 from rocket_physics.types.state import point_state
 
 G = 9.81
 FRAME = LaunchFrame(earth="flat", latitude=39.0, elevation=100.0)
 UP = np.array([[0.0, 0.0, -1.0]])
+_ATMOSPHERE = ConstantAtmosphereConfig(density_kg_m3=1.2)
 
 
 class _FlatGravity:
@@ -92,20 +96,57 @@ def test_an_extra_force_changes_the_acceleration_by_exactly_force_over_mass() ->
     force = np.array([[4.0, -2.0, 6.0]])
     y = _state([0, 0, -10.0], [3.0, 0.0, -4.0], mass=2.0)
     base = _rhs(_sources(thrust=10.0, drag=1.0))(0.0, y)
-    pushed = _rhs(_sources(thrust=10.0, drag=1.0, extra=(lambda t, step, pos, vel: force,)))(0.0, y)
+    pushed = _rhs(_sources(thrust=10.0, drag=1.0, extra=(lambda *args: force,)))(0.0, y)
     np.testing.assert_allclose(pushed[0, 3:6] - base[0, 3:6], force[0] / 2.0, atol=1e-14)
 
 
 def test_the_step_index_reaches_the_extra_force() -> None:
     seen: list[int] = []
 
-    def record(t: float, step: int, pos: np.ndarray, vel: np.ndarray) -> np.ndarray:
+    def record(t, step, pos, vel, mass, air) -> np.ndarray:
         seen.append(step)
         return np.zeros((pos.shape[0], 3))
 
     rhs = make_point_rhs(_sources(extra=(record,)), lambda t: 0.0, UP)
     rhs(0.0, _state([0, 0, 0], [0, 0, 0]), 7)
     assert seen == [7]
+
+
+def test_an_extra_force_gets_the_mass_and_the_air_the_force_evaluation_worked_out() -> None:
+    seen: list[tuple[np.ndarray, Air]] = []
+
+    def record(t, step, pos, vel, mass, air) -> np.ndarray:
+        seen.append((mass, air))
+        return np.zeros((pos.shape[0], 3))
+
+    wind = lambda t, pos: np.tile([20.0, 0.0, 0.0], (pos.shape[0], 1))  # noqa: E731
+    sources = replace(
+        _sources(extra=(record,), air_velocity=wind), atmosphere=ConstantAtmosphere(_ATMOSPHERE)
+    )
+    make_point_rhs(sources, lambda t: 0.0, UP)(0.0, _state([0, 0, -10.0], [0, 0, -30.0], 3.5), 0)
+    mass, air = seen[0]
+    assert mass == pytest.approx([3.5])
+    assert air.altitude == pytest.approx([110.0])
+    assert air.v_rel[0] == pytest.approx([-20.0, 0.0, -30.0])
+    assert air.speed == pytest.approx([np.hypot(20.0, 30.0)])
+    assert air.state is not None and air.state.density == pytest.approx([1.2])
+
+
+def test_the_atmosphere_is_asked_once_per_force_evaluation_for_drag_and_extra_forces() -> None:
+    asked: list[np.ndarray] = []
+
+    class Counting(ConstantAtmosphere):
+        def state(self, altitude):
+            asked.append(altitude)
+            return super().state(altitude)
+
+    sources = replace(
+        _sources(extra=(lambda *args: np.zeros((1, 3)),)),
+        atmosphere=Counting(_ATMOSPHERE),
+        drag_in_air=lambda state, speed: state.density * speed,
+    )
+    make_point_rhs(sources, lambda t: 0.0, UP)(0.0, _state([0, 0, -10.0], [0, 0, -30.0]), 0)
+    assert len(asked) == 1
 
 
 def test_relative_velocity_not_ground_velocity_drives_drag_and_axis() -> None:

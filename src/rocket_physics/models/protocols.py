@@ -126,11 +126,12 @@ class WindModel(Protocol):
 
 @runtime_checkable
 class ActuationModel(Protocol):
-    """Unused by M1. `command` is the requested actuator value (e.g. airbrake extension
-    fraction); `deflection` is what the actuator actually achieves (e.g. after a lag, RP-006+
-    `first_order_lag.py`)."""
+    """Where an actuator is `elapsed` seconds after it started at `start` and was given `command`
+    (held since then), e.g. the air brake extension (`models/actuation/rate_limited.py`)."""
 
-    def deflection(self, t: np.ndarray, command: np.ndarray) -> np.ndarray: ...
+    def position(
+        self, start: np.ndarray | float, command: np.ndarray | float, elapsed: np.ndarray | float
+    ) -> np.ndarray: ...
 
 
 @runtime_checkable
