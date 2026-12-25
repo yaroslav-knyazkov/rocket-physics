@@ -864,6 +864,16 @@ TDD per ticket (tests first). Default run = unit + analytic; `validation` and `p
 <a id="15-decisions"></a>
 ## 15. Decisions required
 
+> **Resolved by the user on 2026-12-25 (these override the recommendations below where they differ):**
+> - **D1:** 6DOF 14-column layout + plane projection (as recommended).
+> - **D2:** R3, the air-relative-velocity plane with in-plane wind kept (as recommended).
+> - **D3:** both sources accepted, exactly one per motor: an explicit `propellant_inertia` at ignition (scaled by m_p/m_p0) **or** grain geometry (length, outer and core diameter), from which the code computes the burning grain's inertia.
+> - **D4:** extend the OpenRocket build-up normal force / CP to **Mach 3** (supersonic fin and body terms as in OpenRocket). A user table (CFD etc.) overrides it. If the active data does not cover the flight's Mach number → `ModelError` (no warning-and-continue).
+> - **D5:** axial coefficient `C_A(M, α)`: default = OpenRocket's α correction of axial drag; a user table `c_d(M, α)` overrides it.
+> - **D6:** the EKF navigates the IMU point. The IMU truth is built from the CG acceleration + ω̇×r + ω×(ω×r) (+ noise when enabled); `to_cg` converts back.
+> - **D7:** buffer and replay delayed GPS fixes (as recommended).
+> - **D8:** point mass under the canopy; a better model later (as recommended).
+
 Each needs the user's choice before the tickets that depend on it start. Recommendation in bold.
 
 <a id="d1"></a>
