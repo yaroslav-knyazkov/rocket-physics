@@ -73,6 +73,10 @@ def flight_history(
     chute = chute_drag_vector(
         models.air_density(air.altitude), v_rel, trajectory.aux["chute_cd_area"][0]
     )
+    if models.thrust_at_altitude is None:
+        thrust = np.asarray(models.thrust(t))
+    else:  # pressure-corrected motor; it takes an array of times too
+        thrust = np.asarray(models.thrust_at_altitude(t, air.altitude))  # type: ignore[arg-type]
     return FlightHistory(
         t=t,
         altitude=air.altitude,
@@ -85,7 +89,7 @@ def flight_history(
         drag=flow.drag,
         chute_drag=norm(chute),
         actuator_force=trajectory.aux.get("actuator_force", np.zeros((1, t.size)))[0],
-        thrust=np.asarray(models.thrust(t)) * np.ones_like(t),
+        thrust=thrust * np.ones_like(t),
         mass=trajectory.y[0, :, 6],
         acceleration=_acceleration(t, vel, result),
     )

@@ -52,6 +52,27 @@ def test_the_history_matches_the_flight_samples_and_the_models() -> None:
     )
 
 
+@pytest.mark.parametrize("reference_pressure", [None, 101325.0])
+def test_the_thrust_is_the_one_the_flight_used(reference_pressure: float | None) -> None:
+    config = _scenario()
+    config["site"]["elevation"] = 1400.0  # thin air, so the pressure correction is large
+    if reference_pressure is not None:
+        config["motor"]["reference_pressure"] = reference_pressure
+    result = api.run_simulation("flight", config)
+    history = api.flight_history(config, result)
+
+    motor = config["motor"]
+    burning = history.t < motor["burn_time"]
+    assert burning.any() and not burning.all()
+    expected = np.interp(history.t, motor["thrust_curve"]["t"], motor["thrust_curve"]["F"])
+    if reference_pressure is not None:
+        ambient = Isa(IsaConfig()).state(history.altitude).ambient_pressure
+        correction = motor["nozzle_exit_area"] * (reference_pressure - ambient)
+        assert correction[0] > 10.0
+        expected = expected + np.where(burning, correction, 0.0)  # none after burnout
+    np.testing.assert_allclose(history.thrust, expected, rtol=1e-12)
+
+
 def test_a_coasting_rocket_decelerates_by_gravity_plus_its_own_drag() -> None:
     config = _scenario()
     config.pop("recovery")

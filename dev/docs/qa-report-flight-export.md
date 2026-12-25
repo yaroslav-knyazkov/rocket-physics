@@ -161,3 +161,17 @@ non-point layout there until it does.
 - `write_flight_csv` does not create missing folders; `save_figure` does.
 - `control_command` has no unit (it depends on the control law), and dispersed inputs that are not
   in `INPUT_UNITS` get a header without a unit.
+
+## Round 2 (developer-reported, not QA-verified)
+
+| Defect | Status |
+|---|---|
+| D1 | Fixed: `flight_history` uses `thrust_at_altitude` when the motor has a `reference_pressure`. |
+| D2 | Open: left to the 3DOF session, which owns the state columns. |
+| D3 | Fixed: `write_sample_csvs` refuses an existing target file and removes only its own files. |
+| D4 | Fixed: a repeated index is written once. |
+| D5 | Fixed for Monte Carlo: `apogee_time` is the apogee event, NaN without one. The single-flight summary still shows the highest stored sample. |
+| D6 | Fixed: residual variance with `N - p - 1` degrees of freedom. |
+
+Total, average and specific impulse stay data-sheet values of the thrust curve, without the
+pressure correction; their console labels now say "of the thrust curve".

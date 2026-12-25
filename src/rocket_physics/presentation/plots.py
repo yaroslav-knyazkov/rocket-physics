@@ -194,7 +194,8 @@ def plot_monte_carlo_dashboard(study: MonteCarloResult) -> Figure:
     top, bottom = figure, None
     if drivers is not None:
         # a part of its own: the long input names must not squeeze the panels above
-        top, bottom = figure.subfigures(2, 1, height_ratios=(height, extra))
+        parts = figure.subfigures(2, 1, height_ratios=(height, extra), squeeze=False)
+        top, bottom = parts[0, 0], parts[1, 0]
     grid = top.add_gridspec(2, 3, height_ratios=(1.25, 1))
     mc_panels.landing_scatter(top.add_subplot(grid[0, :2]), study)
     for cell, metric, heading in (

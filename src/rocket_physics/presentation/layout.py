@@ -319,14 +319,20 @@ FLIGHT_SECTIONS: tuple[Section, ...] = (
             ),
             Row("burn_time", "Burn time", "s", lambda f: f.scenario.motor.burn_time, ".2f"),
             Row("max_thrust", "Max thrust", "N", lambda f: np.max(f.history.thrust)),
-            Row("total_impulse", "Total impulse", "N s", _total_impulse),
+            # these three are the data sheet's: no pressure correction, unlike the max thrust
+            Row("total_impulse", "Total impulse of the thrust curve", "N s", _total_impulse),
             Row(
                 "average_thrust",
-                "Average thrust",
+                "Average thrust of the thrust curve",
                 "N",
                 lambda f: _total_impulse(f) / f.scenario.motor.burn_time,
             ),
-            Row("specific_impulse", "Specific impulse", "s", _specific_impulse),
+            Row(
+                "specific_impulse",
+                "Specific impulse of the thrust curve",
+                "s",
+                _specific_impulse,
+            ),
             Row(
                 "burnout_height",
                 "Height at burnout",
