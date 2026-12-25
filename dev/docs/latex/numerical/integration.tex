@@ -2,12 +2,10 @@
 \label{sec:numerical:integration}
 
 \notsim{coded in part. Runs use the fixed-step fourth-order Runge--Kutta scheme. An adaptive
-reference solution exists for checks. These events are found inside the time step by bisection, so
-that the result does not depend on the step size: release from the rail, apogee (the vertical
-velocity changes sign), the opening of a canopy (at a height, or a given time after apogee) and
-touch-down on the ground. Burnout is not an event but a jump of the equations, handled in
-\S\ref{sec:numerical:jump}. Apogee, as a number, is read from the stored samples. A run goes on for the
-time set in the scenario, or until every member has landed.}
+reference solution exists for checks. The release from the rail is found inside the time step by
+bisection, and the rest of that step is integrated with the free-flight equations. No other event is
+found this way: a general tool for events exists, but no run uses it. Apogee is read from the stored
+samples, and a run goes on for a fixed time after it.}
 
 \restodo{Derive the time integration: the fixed-step fourth-order Runge--Kutta scheme used for
 production runs, its local and global error orders, and the step size the stiffest part of the
@@ -19,52 +17,3 @@ quantities reported at those instants are read off exactly there. The discontinu
 events introduce in the right-hand side call for restarting the integration at the event rather
 than stepping across it. The practical check on all of this is that halving the step must reduce
 the error by the order claimed.}
-
-\subsubsection{A jump inside a step}
-\label{sec:numerical:jump}
-
-The error order of the Runge--Kutta scheme assumes that the right-hand side is smooth. At burnout it is not.
-The thrust and the mass flow drop to zero at the burn time $t_b$. A step that has $t_b$ inside it, or
-at one end, takes its four samples of the right-hand side partly on one side of the jump and partly
-on the other, and there is no reason for them to add up to the right answer.
-
-Look at the mass alone, the simplest case. The scheme takes the flow at the start, twice in the middle
-and at the end of the step, with the weights $1, 2, 2, 1$ out of $6$. The propellant burnt in a step
-of length $\Delta t$ with the flow $\dot{m}$ that stops a fraction $\varphi$ of the way through is
-$\dot{m}\varphi\,\Delta t$. The scheme gives $\tfrac16\dot{m}\Delta t$ for $\varphi < \tfrac12$ and
-$\tfrac56\dot{m}\Delta t$ for $\varphi > \tfrac12$, since the middle samples fall on one side or the
-other. The error is of the order of $\dot{m}\Delta t$ and at most $\tfrac13\dot{m}\Delta t$. It is
-\emph{first} order in the step, not fourth. A smooth right-hand side would give an error that
-falls with $\Delta t^4$, and one jump spoils that for the whole flight, since the mass and the
-speed after it carry the error on.
-
-\paragraph{What the code does.} The burn time is put on the time grid, so that a step ends exactly at
-$t_b$ and the next one begins there. The step that ends at the jump is integrated to a moment
-$10^{-12}$ s before it, and the step that starts there from $10^{-12}$ s after it. Each step then sees
-one side of the jump only. The same is done for any other time at which the equations jump. The window
-of a delayed canopy begins $2\times10^{-12}$ s earlier, so that the short gap between the two loses nothing.
-
-\paragraph{How large it was.} Before this change every flight burnt $\dot{m}\Delta t/6$ too much
-propellant. That is the weight of one sample: the step that began at burnout evidently counted the flow
-at the exact burn time once.
-%
-\begin{center}
-\small
-\begin{tabular}{lrrr}
-    \textbf{Case} & \textbf{$\Delta t$ (s)} & \textbf{Apogee before (m)} & \textbf{Apogee after (m)} \\
-    \hline
-    $6$ kg, $0.5$ kg/s for $2$ s, $300$ N, vertical & $0.01$ & $498.3384$ & $497.4224$ \\
-                                                     & $0.05$ & $502.0126$ & $497.4224$ \\
-                                                     & $0.10$ & $506.6194$ & $497.4126$ \\
-\end{tabular}
-\end{center}
-%
-With the step $0.01$ s the final mass was $4.999167$ kg and is now $5.000000$ kg: the $0.83$ g that
-$\dot{m}\Delta t/6$ gives. The dependence of the apogee on the step fell from $8$ m to $0.01$ m. The
-demonstration rocket in the repository moves by $5\times10^{-5}$ m at $0.01$ s. Every flight changes
-slightly with this correction. The numbers are from a development run and the case is a simple one; a
-real thrust curve has many kinks of its own, and the curve may end with a nonzero value, which is a
-jump of the same kind (\S\ref{sec:backlog:output}).
-
-Two other kinds of jump are placed on the grid in the same way: the starts and the results of the
-control tasks (\S\ref{sec:numerical:sampled}), where the command changes at once.

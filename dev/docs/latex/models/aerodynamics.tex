@@ -532,80 +532,10 @@ The table comes from CFD, a wind tunnel, another program or the build-up of
 linear model has.
 
 \notsim{coded in part: a table over Mach number only, linear between the nodes, constant outside
-them. It needs a Mach number, so it needs an atmosphere with a speed of sound. The ISA has one. The
-constant atmosphere has none, and a run that combines the two is refused before the flight starts.
-The table the build-up computes is the first real data for it. A table from a wind tunnel or CFD is
-still missing (\S\ref{sec:backlog:aero-tables}).}
-
-\subsubsection{Air brake drag}
-\label{model:aerodynamics:airbrake}
-
-An air brake is a set of plates that move out into the airflow and add drag. This model gives the
-\emph{added} drag coefficient $\Delta C_D$ as a function of the flow and of the extension
-$\mathit{ext}$ of the plates, from $0$ (closed) to $1$ (fully open). The force it makes is in
-\S\ref{sec:systems-actuators}, and the motion of the plates is in \S\ref{model:actuation:rate}.
-
-Every coefficient here is on the reference area of the rocket, $S_{\text{ref}}$
-(\S\ref{sec:systems-flight:reference}), not on the area of the plates. Data given on the plate area
-$A_{\text{brake}}$ is converted first, as for any part of the rocket (\eqref{eq:aero:area-conversion}):
-$\Delta C_D = (A_{\text{brake}}/S_{\text{ref}})\, C_D^\bullet$.
-
-There are four ways to give $\Delta C_D$. They are listed from the simplest to the one that needs the
-most data:
-%
-\begin{equation}
-    \label{eq:aero:airbrake-models}
-    \begin{aligned}
-        \text{constant:}\quad & \Delta C_D = \Delta C_{D,\max}\;\mathit{ext} , \\
-        \text{linearised:}\quad & \Delta C_D = c(\mathit{Ma}, \alpha)\;\mathit{ext} , \\
-        \text{increment table:}\quad & \Delta C_D = c_{\text{inc}}(\mathit{Ma}, \mathit{ext}) , \\
-        \text{full table:}\quad & \Delta C_D = C_D(\mathit{Ma}, \alpha, \mathit{ext})
-            - C_D(\mathit{Ma}, \alpha, 0) .
-    \end{aligned}
-\end{equation}
-
-\begin{itemize}
-    \item \emph{Constant.} One number: the drag the fully open brake adds. The drag is proportional to
-          the extension, so a moving brake does not make the drag jump. It does not see the Mach number.
-    \item \emph{Linearised.} The same idea with a slope $c$ that depends on the Mach number, and
-          optionally on the magnitude of the angle of attack. A first estimate of the slope for plates that stand
-          across the flow is the drag of a flat plate, $c = C_{D,\text{plate}} A_{\text{brake}}/S_{\text{ref}}$ with
-          $C_{D,\text{plate}} \approx 1.28$. This ignores that the plates sit in the boundary layer of the body, where the air is
-          slower, and the compressibility near $\mathit{Ma} = 1$. Treat it as an estimate of the order of
-          magnitude, not a measurement.
-    \item \emph{Increment table.} The added drag read from a table over Mach number and extension. Use
-          it when the drag is not proportional to the extension, for example when plates that are
-          partly hidden in the body add little at small extension.
-    \item \emph{Full table.} A table of the drag of the whole rocket, for several extensions, from a wind
-          tunnel or CFD. The brake adds the \emph{difference} from the closed brake at the same flow.
-\end{itemize}
-%
-Why the table enters as a difference. The body's own drag $C_{X_0}$ is already in the aerodynamic
-model of the rocket (\S\ref{model:aerodynamics:linearized} to \S\ref{model:aerodynamics:cfd}).
-Adding a table of the \emph{whole} rocket on top would count the body twice. Subtracting the
-closed-brake column leaves exactly what the plates did, and that includes what a separate formula could
-not give: the way the plates change the flow around the body, such as the wake behind them. When the
-body model is the $\mathit{ext} = 0$ column of the same table, the sum is the measured drag, to the
-accuracy of the interpolation. The same difference makes the closed brake add exactly zero for all four
-models, so a rocket with a closed brake flies as one without.
-
-Tables are interpolated linearly between the nodes. Outside the axes the end value is held, with no
-extrapolation: a number outside the data would be a guess. The angle of attack enters as $\lvert\alpha\rvert$.
-The point-mass rocket has $\alpha = 0$, so there only the Mach number and the extension matter.
-
-The target-apogee controller of \S\ref{sec:control:loop:law} needs the drag to grow with the extension. It
-checks this at four Mach numbers when it is built and refuses the brake otherwise.
-
-\notsim{lift and moment of a brake at an angle of attack are zero in the model. A brake with plates on one side
-only, or a body at incidence, makes both. Real plates also stand in a flow that the nose and the fins
-have disturbed, and the data for that exists only as a table.}
-
-\nomenclature[F]{$\Delta C_{D,\max}$, $c$, $c_{\text{inc}}$}{Drag the fully open brake adds, slope of
-the brake drag per unit extension, and the added drag read from a table over Mach number and
-extension (dimensionless, on $S_{\text{ref}}$)}
-\nomenclature[F]{$C_{D,\text{plate}}$}{Drag coefficient of a flat plate across the flow, about $1.28$}
-\nomenclature[A]{$A_{\text{brake}}$}{Area of the brake plates across the flow when fully open
-(m\textsuperscript{2})}
+them. It can be selected but gives no valid result yet. It needs a Mach number, and the only
+atmosphere a run can select has no speed of sound, so the drag becomes not-a-number. The table the
+build-up computes is the first real data for it, but not on this branch. A table from a wind tunnel
+or CFD is still missing (\S\ref{sec:backlog:aero-tables}).}
 
 \subsubsection{Remaining moment}
 \label{model:aerodynamics:damping}

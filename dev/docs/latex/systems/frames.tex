@@ -101,51 +101,6 @@ and \eqref{eq:flight:newton} is used as it stands. Earth's rotation enters in th
 Correction forces would be needed only if the equation were written in the turning frame NED$(t)$.
 This report does not do that.
 
-\subsubsection{The velocity of the air at the edge of the atmosphere}
-\label{sec:systems-frames:air-edge}
-
-A fair question: with no wind, $\bm{v}_{\text{wind}} = \bm{0}$, the formula
-$\bm{v}_{\text{air}} = \bm{\Omega} \times \bm{r} + \bm{v}_{\text{wind}}$ still gives a large velocity high
-above the ground, since $\lVert\bm{\Omega}\times\bm{r}\rVert = \Omega\,(R_E + h)\cos\varphi$ grows with
-the height. Where the air ends, shouldn't $\bm{v}_{\text{air}}$ be zero?
-
-No, and the reason is the frame. The formula gives the velocity in the frame that does \emph{not} turn
-with Earth (ECI, and NED$_0$ which is fixed to it). Seen from there the ground itself moves, at
-$465$ m/s at the equator, and the air moves with it. Seen from the ground, the same air stands still.
-These are two descriptions of one fact:
-%
-\begin{center}
-\small
-\begin{tabular}{lll}
-    \textbf{Seen from} & \textbf{Ground at the equator} & \textbf{Still air at 100 km} \\
-    \hline
-    the ground (turning frame) & $0$ & $0$ \\
-    space (ECI, not turning) & $465$ m/s & about $472$ m/s \\
-\end{tabular}
-\end{center}
-%
-The air is carried along because it rubs against the ground and against the layers below it. Higher up
-there is nothing in space to hold it back, so its motion does not fade out with height.
-
-What does go to zero is the \emph{density}. The drag is $\tfrac12\rho\lVert\bm{v}_{\text{rel}}\rVert^2
-S_{\text{ref}} C_D$, and it vanishes because $\rho$ does, not because $\bm{v}_{\text{air}}$ does. At
-$100$ km the density is of the order of $10^{-6}$ of its sea-level value. A formula for
-$\bm{v}_{\text{air}}$ that keeps growing is multiplied by almost no air, and has no effect.
-
-Where the model is really inaccurate:
-%
-\begin{itemize}
-    \item \emph{Above about $100$ km} real winds are strong, often $100$ m/s and more. The formula is
-          still right there. The assumption $\bm{v}_{\text{wind}} = \bm{0}$ is not.
-    \item \emph{Above about $500$ to $1000$ km} (the exosphere) molecules hardly collide, so there is no
-          common air velocity any more. The drag there is negligible for a sounding rocket.
-\end{itemize}
-%
-A mistake to avoid is $\bm{v}_{\text{air}} = \bm{0}$ in ECI. At launch it would mean a wind of $465$ m/s
-on the pad. In the flat-Earth model of today the axes are fixed to the ground, $\bm{\Omega}\times\bm{r}$
-does not appear and $\bm{v}_{\text{air}} = \bm{v}_{\text{wind}}$ (\S\ref{sec:systems-frames:flat}).
-An atmosphere that turns with Earth is also the usual first model of satellite drag.
-
 \subsubsection{Gravitation and the value 9.80665}
 \label{sec:systems-frames:gravity}
 

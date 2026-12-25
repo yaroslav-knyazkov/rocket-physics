@@ -1,7 +1,7 @@
 \subsection{Model inventory}
 \label{sec:appendix:model-inventory}
 
-Status of every model in this report, checked against the code on 2026-12-20. ``Run'' means that a
+Status of every model in this report, checked against the code on 2026-12-19. ``Run'' means that a
 simulation can select it.
 
 \begin{center}
@@ -10,42 +10,32 @@ simulation can select it.
     \textbf{Family} & \textbf{Model} & \textbf{Coded} & \textbf{Run} \\
     \hline
     Dynamics & point mass, vector form, with rail & yes & yes \\
-             & rail friction & yes & yes \\
-             & stop at flat ground, simplified canopies & yes & yes \\
              & 3DOF, 6DOF & no & no \\
     Gravity  & constant size, flat-Earth direction & yes & yes \\
              & inverse square & yes & yes \\
              & $J_2$, radial, ellipsoid normal & no & no \\
     Mass     & constant flow & yes & yes \\
-             & flow from the thrust curve & yes & yes \\
+             & flow from the thrust curve & yes & no \\
              & centre of mass & yes & no \\
              & moment of inertia & yes & no \\
     Thrust   & thrust curve & yes & yes \\
-             & ambient-pressure correction & yes & yes \\
+             & ambient-pressure correction & yes & no \\
              & tilt, noise, several motors & no & no \\
     Aerodynamics & linear coefficients & yes & yes \\
              & table over Mach number & yes & with the ISA \\
              & Barrowman, nose and fins & yes & by hand only \\
              & build-up from all parts (drag and lift) & yes & as a table \\
-             & air brake drag (four models) & yes & yes \\
              & damping, roll & no & no \\
     Metrics  & static margin & yes & no \\
     Atmosphere & constant density & yes & yes \\
-             & ISA, all layers & yes & yes \\
+             & ISA & yes & yes \\
              & measured profile & yes & no \\
              & viscosity & yes & no \\
              & forecast & no & no \\
     Wind     & zero & yes & yes \\
              & constant, from a speed and a direction & yes & yes \\
              & table over height & yes & yes \\
-             & power law, wind field & no & no \\
-    Sensors  & accelerometer, barometer & yes & yes, in the control loop \\
-             & gyroscope & no & no \\
-    Estimation & height, speed and bias filter & yes & yes, in the control loop \\
-    Actuation & air brake with a rate limit & yes & yes \\
-             & reaction wheels & yes & rotation run only \\
-    Control  & target-apogee law, start from the future & yes & yes \\
-             & plan with a fast correction & no & no \\
-    Analysis & Monte Carlo study, landing ellipse & yes & yes \\
+             & constant, power law, profile, field & no & no \\
+    Sensors, actuation & -- & no & no \\
 \end{tabular}
 \end{center}

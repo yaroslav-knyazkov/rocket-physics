@@ -125,34 +125,21 @@
 \input{models/thrust.tex} \newpage
 \input{models/aerodynamics.tex} \newpage
 \input{models/atmosphere.tex} \newpage
-% Added 2026-12-20: sensors and actuation now have code packages (models/sensors/,
-% models/actuation/), so their pages are part of the report. They follow the physical models because
-% they describe the devices that read the air and the state and act on the rocket.
-\input{models/sensors.tex} \newpage
-\input{models/actuation.tex}
-
-\newpage
-\section{Estimation and control}
-\label{sec:control}
-% New section 2026-12-20, not a page under Models: tools/check_model_docs.py assertion 3 ties each
-% models/<family>.tex to a package under src/rocket_physics/models/, and the filter and the loop
-% live in src/rocket_physics/estimation/ and control/. The user can move it (decision in
-% dev/docs/latex-control-notes.md).
-\input{control/estimation.tex}
-\input{control/loop.tex}
+% models/actuation.tex and models/sensors.tex are deliberately not \input here: pending a
+% placement decision. Their files and content are untouched on disk; the work itself is listed in
+% backlog/backlog.tex.
 
 \newpage
 \section{Analysis}
 \label{sec:analysis}
 % Model sections define, this section draws consequences. Order: stability first, then inertia
 % (which uses its pitch frequency), then analysis.tex (thrust curve, misalignment and dispersion,
-% roll and wind), the 3D/2D conversion, the metrics and the Monte Carlo studies.
+% roll and wind), the 3D/2D conversion and the metrics.
 \input{analysis/stability.tex}
 \input{analysis/inertia.tex}
 \input{analysis/analysis.tex}
 \input{analysis/projection.tex}
 \input{analysis/metrics.tex}
-\input{analysis/montecarlo.tex}
 
 \newpage
 \input{numerical/states.tex}

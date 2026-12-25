@@ -6,9 +6,7 @@
 % \restodo{...}       needs research first (orange, "research:")
 % \notsim{...}        implementation status of the submodel just headed (grey, "not simulated:")
 % \reservedfamily{...} whole models/<family>.tex page has no code package at all, by design
-%                      (grey, "reserved, no code package:") -- see its own comment below.
-%                      Not used by any page since 2026-12-20 (sensors and actuation now have
-%                      packages); kept because tools/check_model_docs.py still looks for it.
+%                      (grey, "reserved, no code package:") -- see its own comment below
 % \figtodo{...}       a planned figure: a framed teal box stating type, content and source
 % \comptodo{...}      a planned model comparison: a framed box naming the quantities compared
 % \ai{...} / aitext   AI-authored text rendered in blue, turned black once the author reviews it
@@ -96,6 +94,5 @@
     \ifthenelse{\equal{#1}{F}}{\item[\bfseries Coefficients and dimensionless groups]}{%
     \ifthenelse{\equal{#1}{G}}{\item[\bfseries Atmospheric and flow quantities]}{%
     \ifthenelse{\equal{#1}{H}}{\item[\bfseries Physical constants and Earth parameters]}{%
-    \ifthenelse{\equal{#1}{I}}{\item[\bfseries Sensing, estimation, control and statistics]}{%
-    {}}}}}}}}}}%
+    {}}}}}}}}}%
 }
