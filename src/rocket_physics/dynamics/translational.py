@@ -4,6 +4,9 @@
 Implements: eq:flight:newton
 Implements: eq:flight:m1-vector
 
+In the point mass only gravity acts off the rocket axis: thrust, drag, canopy and every actuator
+force are along it (an extra force across the axis is refused).
+
 Every model shares `total_force`; a model differs only in where its rocket axis points. The
 state is `(pos, vel, mass)`, shape `(N, 7)`. Thrust contains the momentum of the exhaust, so the
 equation is `m dv/dt`, not `d(mv)/dt`.
@@ -22,6 +25,9 @@ from rocket_physics.dynamics.parachute import chute_drag_vector
 from rocket_physics.dynamics.surroundings import Surroundings
 from rocket_physics.errors import ModelError
 from rocket_physics.models.protocols import AtmosphereModel, AtmosphereState
+
+#: An extra force counts as axial while its part across the axis is below this share of it.
+AXIAL_RTOL = 1e-8
 
 #: A model output is a scalar or one value per ensemble member.
 ModelOutput = np.ndarray | float
@@ -76,9 +82,12 @@ def total_force(
     mass: np.ndarray,
     axis_from: Callable[[np.ndarray], np.ndarray],
     chute_cd_area: np.ndarray | None = None,
+    axial_only: bool = True,
 ) -> np.ndarray:
     """`F = T + D + D_chute + m g + sum(extra)`. `axis_from(v_hat)` is the model's rocket axis,
-    from the unit relative velocity. `chute_cd_area` is `C_D S` of the open canopies, `(N,)`."""
+    from the unit relative velocity. `chute_cd_area` is `C_D S` of the open canopies, `(N,)`.
+    Only gravity may leave the axis: with `axial_only` an extra force across it is an error (on
+    the rail the reaction takes the sideways part, so the rail turns this off)."""
     where = sources.surroundings.at(t, pos)
     v_rel = vel - where.v_air
     speed = norm(v_rel)
@@ -98,9 +107,23 @@ def total_force(
     force = thrust + drag_vector(drag_magnitude, v_hat) + weight(mass, where.g)
     if chute_cd_area is not None and chute_cd_area.any():  # nothing to add while all are closed
         force = force + chute_drag_vector(canopy_density(state), v_rel, chute_cd_area)
+    axis = axis_from(v_hat)
     for extra in sources.extra_forces:
-        force = force + extra(t, step, pos, vel, mass, air)
+        extra_force = extra(t, step, pos, vel, mass, air)
+        if axial_only:
+            require_axial(extra_force, axis)
+        force = force + extra_force
     return force
+
+
+def require_axial(extra_force: np.ndarray, axis: np.ndarray) -> None:
+    """The point mass cannot turn, so a force across its axis would be unphysical: refuse it."""
+    across = extra_force - np.sum(extra_force * axis, axis=-1, keepdims=True) * axis
+    if np.any(norm(across) > AXIAL_RTOL * norm(extra_force)):
+        raise ModelError(
+            "the point mass only takes forces along its axis (gravity aside); an extra force "
+            "with a sideways part needs the rotation run"
+        )
 
 
 def canopy_density(state: AtmosphereState | None) -> np.ndarray:

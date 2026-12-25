@@ -15,7 +15,7 @@ from scipy.optimize import brentq
 from tolerances import POINT_LANDING_POSITION, POINT_LANDING_TIME
 
 from rocket_physics.dynamics.frames import rail_direction_ned
-from rocket_physics.errors import ConfigError
+from rocket_physics.errors import ConfigError, ModelError
 from rocket_physics.simulations.flight import run_flight
 from rocket_physics.types.frames import LaunchFrame
 
@@ -351,28 +351,29 @@ def test_step_index_is_constant_across_the_stages_of_a_step_and_counts_steps() -
     assert calls[3][0] == pytest.approx(calls[4][0]) and calls[3][1] != calls[4][1]
 
 
-def test_a_constant_extra_force_gives_the_closed_form_sideways_drift() -> None:
+def test_a_constant_sideways_extra_force_is_taken_by_the_rail_and_refused_after_it() -> None:
     """Vertical rail, vacuum, no thrust: a constant 2 N force towards East does nothing on the rail
-    (it has no component along it) and gives `E = F/(2m) (t - t_release)^2` afterwards."""
-    force, mass = 2.0, 5.0
-    t = _grid(0.01, 4.0)
-    east = lambda t, step, pos, vel, mass, air: np.tile([0.0, force, 0.0], (pos.shape[0], 1))  # noqa: E731
-    result = _run(
-        t,
-        elevation=90.0,
-        y0=_y0(mass=mass, vel=(0.0, 0.0, -10.0)),
-        rail_length=1.0,
-        thrust=lambda t: 0.0,
-        drag=_no_drag,
-        mdot=lambda t: 0.0,
-        extra_forces=(east,),
-    )
+    (the rail reaction takes it), but the point mass takes only axial forces, so after release the
+    flight refuses it."""
+    east = lambda t, step, pos, vel, mass, air: np.tile([0.0, 2.0, 0.0], (pos.shape[0], 1))  # noqa: E731
+
+    def fly(rail_length: float, t_end: float):
+        return _run(
+            _grid(0.01, t_end),
+            elevation=90.0,
+            y0=_y0(mass=5.0, vel=(0.0, 0.0, -10.0)),
+            rail_length=rail_length,
+            thrust=lambda t: 0.0,
+            drag=_no_drag,
+            mdot=lambda t: 0.0,
+            extra_forces=(east,),
+        )
+
     t_release = (10.0 - math.sqrt(100.0 - 2 * G * 1.0)) / G
-    t = result.trajectory.t
-    after = (t > t_release) & (t < result.landings[0].time)  # it rests after touch-down
-    expected = 0.5 * force / mass * (t[after] - t_release) ** 2
-    np.testing.assert_allclose(_pos(result)[0, after, 1], expected, atol=1e-9)
-    np.testing.assert_array_equal(_pos(result)[0, t <= t_release, 1], 0.0)
+    on_rail = fly(1.0, t_release / 2)  # still on the rail at the end of the grid
+    np.testing.assert_array_equal(_pos(on_rail)[0, :, 1], 0.0)
+    with pytest.raises(ModelError, match="along its axis"):
+        fly(1.0, 4.0)
 
 
 def test_vertical_descent_with_drag_matches_the_closed_form() -> None:

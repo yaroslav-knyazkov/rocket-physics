@@ -93,8 +93,8 @@ def test_drag_decelerates_a_climb_and_a_descent() -> None:
 
 
 def test_an_extra_force_changes_the_acceleration_by_exactly_force_over_mass() -> None:
-    force = np.array([[4.0, -2.0, 6.0]])
-    y = _state([0, 0, -10.0], [3.0, 0.0, -4.0], mass=2.0)
+    y = _state([0, 0, -10.0], [3.0, 0.0, -4.0], mass=2.0)  # the axis is (0.6, 0, -0.8)
+    force = 5.0 * np.array([[0.6, 0.0, -0.8]])
     base = _rhs(_sources(thrust=10.0, drag=1.0))(0.0, y)
     pushed = _rhs(_sources(thrust=10.0, drag=1.0, extra=(lambda *args: force,)))(0.0, y)
     np.testing.assert_allclose(pushed[0, 3:6] - base[0, 3:6], force[0] / 2.0, atol=1e-14)

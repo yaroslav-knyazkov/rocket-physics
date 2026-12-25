@@ -347,15 +347,13 @@ def test_random_extra_forces_stay_constant_over_a_step_when_the_step_is_cut_by_e
     """A force drawn once per step (a function of the step index) is applied over the whole step
     even if a canopy opening cuts it into pieces: the landing agrees with `solve_ivp` run step by
     step with the same piecewise-constant force."""
-    mass, dt, amp = 5.0, 0.05, 40.0
+    mass, dt, amp = 5.0, 0.05, 0.5  # the force is `noise(step) v_rel`, N per m/s
 
     def noise(step: int) -> float:
         return amp * math.sin(step * 12.9898 + 1.0)
 
     def extra(t, step, pos, vel, mass, air) -> np.ndarray:
-        force = np.zeros_like(pos)
-        force[:, 1] = noise(step)
-        return force
+        return noise(step) * air.v_rel  # along the axis, as the point mass requires
 
     chutes = [_chute(1.0, delay=1.0), _chute(2.0, "height", height=60.0)]
     result = _fly(
@@ -368,7 +366,7 @@ def test_random_extra_forces_stay_constant_over_a_step_when_the_step_is_cut_by_e
 
     def rhs(t: float, y: np.ndarray) -> np.ndarray:
         drag = -0.5 * RHO * state["cds"] * np.linalg.norm(y[3:]) * y[3:]
-        return np.concatenate([y[3:], np.array([0.0, state["f"] / mass, G]) + drag / mass])
+        return np.concatenate([y[3:], np.array([0.0, 0.0, G]) + (state["f"] * y[3:] + drag) / mass])
 
     y, apogee_t, opened = np.array([0.0, 0.0, 0.0, 0.0, 0.0, -60.0]), None, [False, False]
     grid = _grid(300.0, dt)
@@ -686,17 +684,15 @@ def test_a_light_body_opening_from_rest_in_calm_and_strong_wind_matches_solve_iv
 
 
 def test_a_stiff_step_that_is_restarted_gives_the_same_events_and_forces_each_run() -> None:
-    """Random force drawn per step, light body, 0.5 s steps (the step is redone with more pieces):
+    """Random force drawn per step, light body, 0.25 s steps (the step is redone with more pieces):
     the run is repeatable, and agrees with `solve_ivp` run step by step with the same force."""
-    mass, cds, dt, amp = 0.3, 4.0, 0.5, 1.5
+    mass, cds, dt, amp = 0.3, 4.0, 0.25, 0.05  # the force is `noise(step) v_rel`, N per m/s
 
     def noise(step: int) -> float:
         return amp * math.sin(step * 12.9898 + 1.0)
 
     def extra(t, step, pos, vel, mass, air) -> np.ndarray:
-        force = np.zeros_like(pos)
-        force[:, 1] = noise(step)
-        return force
+        return noise(step) * air.v_rel  # along the axis, as the point mass requires
 
     def fly():
         return _fly(
@@ -718,7 +714,7 @@ def test_a_stiff_step_that_is_restarted_gives_the_same_events_and_forces_each_ru
 
     def rhs(t: float, y: np.ndarray) -> np.ndarray:
         drag = -0.5 * RHO * state["k"] * np.linalg.norm(y[3:]) * y[3:]
-        return np.concatenate([y[3:], np.array([0.0, state["f"] / mass, G]) + drag / mass])
+        return np.concatenate([y[3:], np.array([0.0, 0.0, G]) + (state["f"] * y[3:] + drag) / mass])
 
     y, opened, land = np.array([0.0, 0.0, 0.0, 0.0, 0.0, -10.0]), False, None
     grid = _grid(40.0, dt)

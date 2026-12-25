@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from flight_helpers import FlatGravity, run_along_rail
+from flight_helpers import FlatGravity, G, run_along_rail
 
+from rocket_physics.actuators.airbrake import AirbrakeActuator
 from rocket_physics.actuators.interface import Loads, VehicleState
 from rocket_physics.actuators.point_mass import point_mass_force
 from rocket_physics.dynamics.axis import norm
+from rocket_physics.dynamics.forces import weight
 from rocket_physics.dynamics.surroundings import Surroundings
-from rocket_physics.dynamics.translational import Air
+from rocket_physics.dynamics.translational import Air, ForceSources, total_force
 from rocket_physics.errors import ConfigError, ModelError
+from rocket_physics.models.aerodynamics.airbrake import ConstantAirbrake, ConstantAirbrakeConfig
 from rocket_physics.models.atmosphere.isa import Isa, IsaConfig
 from rocket_physics.numerics.grid import make_step_grid
 from rocket_physics.types.frames import LaunchFrame
@@ -46,6 +49,21 @@ class SideForce:
         return Loads(force=force, moment=np.zeros_like(force))
 
 
+class AlongForce(SideForce):
+    """The same toy, but its push is along the airflow, so the point mass accepts it."""
+
+    def loads(self, vehicle: VehicleState, state: np.ndarray) -> Loads:
+        self.seen.append(vehicle)
+        force = self._newtons * vehicle.velocity_air / np.linalg.norm(vehicle.velocity_air)
+        return Loads(force=force, moment=np.zeros_like(force))
+
+
+def _open_brake() -> AirbrakeActuator:
+    brake = AirbrakeActuator(ConstantAirbrake(ConstantAirbrakeConfig(delta_cd=0.5)), 0.01, 2.0)
+    brake.command(0.0, 1.0)
+    return brake
+
+
 ISA = Isa(IsaConfig())
 SURROUNDINGS = Surroundings(LaunchFrame(earth="flat", latitude=39.0, elevation=0.0), FlatGravity())
 
@@ -59,18 +77,54 @@ def _ask(actuator: SideForce, pos, vel, mass=(2.0,), atmosphere=ISA) -> np.ndarr
     return point_mass_force(actuator)(0.0, 0, pos, vel, mass, air)
 
 
-def test_a_side_force_acts_in_the_flight_without_any_change_to_it() -> None:
-    mass, newtons, t_end = 4.0, 10.0, 2.0
-    result = run_along_rail(
-        make_step_grid(0.0, t_end, max_step=0.01),
-        mass=mass,
-        pos0=(0.0, 0.0, -1000.0),
-        speed0=0.0,
-        gravity=FlatGravity(0.0),
+def test_an_actuator_force_across_the_axis_is_refused() -> None:
+    with pytest.raises(ModelError, match="along its axis"):
+        run_along_rail(
+            make_step_grid(0.0, 1.0, max_step=0.01),
+            mass=4.0,
+            pos0=(0.0, 0.0, -1000.0),
+            speed0=50.0,  # moving up the rail axis; a push to the East is across it
+            gravity=FlatGravity(0.0),
+            atmosphere=ISA,
+            extra_forces=(point_mass_force(SideForce(10.0)),),
+        )
+
+
+def _windy_sources(thrust: float = 0.0, drag_k: float = 0.0) -> ForceSources:
+    """A point mass in a wind, with the open air brake as its one extra force."""
+    return ForceSources(
+        Surroundings(
+            LaunchFrame(earth="flat", latitude=39.0, elevation=0.0),
+            FlatGravity(),
+            air_velocity=lambda t, pos: np.tile([6.0, -4.0, 1.0], (len(pos), 1)),
+        ),
+        thrust=lambda t: thrust,
+        drag=lambda t, h, v: drag_k * v**2,
+        extra_forces=(point_mass_force(_open_brake()),),
         atmosphere=ISA,
-        extra_forces=(point_mass_force(SideForce(newtons)),),
     )
-    assert result.trajectory.y[0, -1, 4] == pytest.approx(newtons * t_end / mass, rel=1e-12)
+
+
+def test_an_air_brake_in_a_wind_passes_and_pulls_against_the_airflow() -> None:
+    pos, vel, mass = np.array([[0.0, 0.0, -500.0]]), np.array([[20.0, 5.0, -80.0]]), np.array([2.0])
+    force = total_force(_windy_sources(), 5.0, 0, pos, vel, mass, lambda v_hat: v_hat)
+    pull = force - weight(mass, np.array([[0.0, 0.0, G]]))
+    v_rel = vel - np.array([[6.0, -4.0, 1.0]])
+    assert np.sum(pull * v_rel) < 0.0
+
+
+def test_in_a_windy_flight_everything_but_gravity_is_along_the_axis() -> None:
+    sources = _windy_sources(thrust=300.0, drag_k=0.02)
+    rng = np.random.default_rng(1)
+    mass = np.array([3.0])
+    for step in range(20):
+        pos = rng.normal(0.0, 100.0, (1, 3)) + [0.0, 0.0, -800.0]
+        vel = rng.normal(0.0, 60.0, (1, 3))
+        axis = vel - sources.surroundings.at(0.0, pos).v_air
+        axis = axis / norm(axis)[:, np.newaxis]
+        force = total_force(sources, 5.0, step, pos, vel, mass, lambda v_hat: v_hat)
+        rest = force - weight(mass, np.array([[0.0, 0.0, G]]))
+        assert norm(np.cross(rest, axis))[0] <= 1e-9 * norm(rest)[0]
 
 
 def test_the_force_is_the_same_when_asked_twice() -> None:
@@ -91,11 +145,12 @@ def test_the_actuator_is_told_the_air_around_it_and_the_mass() -> None:
 
 
 def test_in_a_flight_the_actuator_gets_the_mass_that_burns_off() -> None:
-    actuator = SideForce(1.0)
+    actuator = AlongForce(1.0)
     run_along_rail(
         make_step_grid(0.0, 1.0, max_step=0.1),
         mass=5.0,
         pos0=(0.0, 0.0, -1000.0),
+        speed0=50.0,
         mass_flow_rate=lambda t: 1.0,
         atmosphere=ISA,
         extra_forces=(point_mass_force(actuator),),

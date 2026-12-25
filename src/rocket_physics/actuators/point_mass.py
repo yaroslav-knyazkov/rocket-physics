@@ -1,8 +1,9 @@
 """An actuator in the flight of the point mass: its force is one of the extra forces, so the
 equations of the flight do not change.
 
-The point mass cannot turn, so an actuator that makes a moment is refused. The flight does not
-integrate an actuator state (wheels need the rotation run), so the actuator must have none. The
+The point mass cannot turn, so an actuator that makes a moment is refused, and so is a force
+across the rocket axis (only gravity may leave the axis; `total_force` checks it). The flight does
+not integrate an actuator state (wheels need the rotation run), so the actuator must have none. The
 actuator is told the true state of the rocket: the air the force evaluation has worked out (so
 the flight needs an atmosphere), and the mass.
 
