@@ -162,3 +162,19 @@ class MassProperties:
         inertia[..., 1, 1] = dry[1] + moments[..., 1] + shift
         inertia[..., 2, 2] = dry[2] + moments[..., 2] + shift
         return self.centre_of_mass(mass), inertia
+
+    def pitch_properties(self, mass: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """`(x_cg, I_yy)` exactly as `at` gives them, without building the tensor: a planar
+        rocket reads only the pitch inertia, at every right-hand-side call."""
+        mass = np.asarray(mass, dtype=float)
+        m_p = np.minimum(np.maximum(mass - self._m_dry, 0.0), self._m_p0)  # = `propellant_mass`
+        if self._grain is None:
+            assert self._i_p0 is not None  # guaranteed by the config validator
+            pitch_moment = (m_p / self._m_p0) * self._i_p0[1]
+        else:
+            pitch_moment = self._propellant_moments(m_p)[..., 1]
+        shift = (
+            np.asarray(reduced_mass(self._m_dry, m_p), dtype=float) * (self._x_p - self._x_dry) ** 2
+        )
+        x_cg = (self._m_dry * self._x_dry + m_p * self._x_p) / (self._m_dry + m_p)
+        return x_cg, self._i_dry[1, 1] + pitch_moment + shift

@@ -238,10 +238,10 @@ def check_rigid_step(
     the mass properties: they need the same ones, and a step is checked every time."""
     _, air, mach = air_around(sources, t, y[:, 0:3], y[:, 3:6])
     x_cg, inertia = rigid.mass.at(y[:, 6])
-    _refuse_long_pitch_step(
+    refuse_long_pitch_step(
         float(np.max(_pitch_frequency(rigid, air, mach, x_cg, inertia), initial=0.0)), t, dt
     )
-    _refuse_long_damping_step(
+    refuse_long_damping_step(
         float(np.max(_decay_rate(rigid, air, inertia, roll), initial=0.0)), t, dt
     )
 
@@ -257,10 +257,10 @@ def check_damping_step(
     """Refuse a step in which the damping of the body rate (roll especially: `I_xx` is small)
     would be integrated unstably: `lambda dt` over `MAX_DECAY_DT`."""
     worst = float(np.max(aerodynamic_decay_rate(sources, rigid, t, y, roll), initial=0.0))
-    _refuse_long_damping_step(worst, t, dt)
+    refuse_long_damping_step(worst, t, dt)
 
 
-def _refuse_long_damping_step(worst: float, t: float, dt: float) -> None:
+def refuse_long_damping_step(worst: float, t: float, dt: float) -> None:
     if worst * dt > MAX_DECAY_DT:
         raise ModelError(
             f"the time step {dt:g} s is too long for the aerodynamic damping: it removes body "
@@ -283,10 +283,10 @@ def check_step_size(
     """Refuse a step in which RK4 would not follow the pitch oscillation: `omega_n dt` over
     `MAX_OMEGA_DT`."""
     omega_n = pitch_frequency(sources, rigid, t, y)
-    _refuse_long_pitch_step(float(np.max(omega_n, initial=0.0)), t, dt)
+    refuse_long_pitch_step(float(np.max(omega_n, initial=0.0)), t, dt)
 
 
-def _refuse_long_pitch_step(worst: float, t: float, dt: float) -> None:
+def refuse_long_pitch_step(worst: float, t: float, dt: float) -> None:
     if worst * dt > MAX_OMEGA_DT:
         raise ModelError(
             f"the time step {dt:g} s is too long for the pitch oscillation: omega_n = {worst:.1f} "
