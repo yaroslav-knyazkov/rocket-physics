@@ -42,19 +42,95 @@ A third error is the step of the converter. With resolution $r_{\text{res}}$ the
 $y \leftarrow r_{\text{res}} \operatorname{round}(y / r_{\text{res}})$, and $r_{\text{res}} = 0$ means no
 rounding.
 
-\paragraph{Noise is given per reading.} A data sheet usually gives a noise \emph{density}
-$d$ in units per $\sqrt{\text{Hz}}$. The size of one reading then depends on how much of the
-spectrum the sensor lets through. For a sensor that averages up to half its sample rate $f_s$, the
-usual rule is $\sigma = d \sqrt{f_s / 2}$. Faster sampling therefore gives noisier single readings
-and the same noise in the mean. The simulator takes $\sigma$ directly, so a change of the sample rate
-means a new $\sigma$ (the rule is the standard one for white noise and was not checked against a data
-sheet here).
+\paragraph{Noise is given per reading.} A data sheet usually gives a noise \emph{density} $N$ in units
+per $\sqrt{\text{Hz}}$. The size of one reading follows from the sample period $\Delta t = 1/f_s$, in the
+convention in which the sampled noise, integrated over one step, gives the random walk of the density:
+%
+\begin{equation}
+    \label{eq:sensors:white-noise}
+    \sigma_w = \frac{N}{\sqrt{\Delta t}} ,
+    \qquad
+    N^2 = N_{\text{spec}}^2 + N_{\text{burn}}^2 \ \text{ while the motor burns} ,
+\end{equation}
+%
+where $N_{\text{burn}}$ is an extra density that the user may set for the burn and is zero otherwise.
+%
+Faster sampling therefore gives noisier single readings and the same noise in the mean. The
+simulator takes $\sigma_w$ from the density, so a change of the sample rate changes $\sigma_w$ by
+itself.
+\simtodo{the earlier draft used $\sigma = d\sqrt{f_s/2}$, the rule for a bandwidth of half the sample rate.
+The code uses $N/\sqrt{\Delta t} = N\sqrt{f_s}$, which is $\sqrt{2}$ times larger. The code's rule is the one
+the filter's process noise (\S\ref{sec:control:estimation}) is matched to. Which rule a datasheet's
+number corresponds to is for the user to check.}
 
 \paragraph{Random numbers.} Each sensor owns a random stream that depends on the flight's seed and on
 the sensor's name. Adding a sensor or changing a sample rate does not change what the other sensors
 read, and the same seed gives the same flight. The noise is white: no reading is correlated with the
-one before. Real sensors also drift slowly, which is a different error and is not modelled
-(\S\ref{sec:backlog:control}).
+one before. Real sensors also drift slowly, which is a different error. It is modelled in the next
+subsubsection, as a bias that wanders.
+\simtodo{the earlier draft said drift is not modelled. It is now, in \eqref{eq:sensors:gauss-markov}. The
+backlog entry for it (\S\ref{sec:backlog:control}) is out of date and is for the user to update.}
+
+\subsubsection{Full error model of an inertial sensor}
+\label{model:sensors:inertial}
+
+The accelerometer and the gyroscope share one error model. It has the constant part, the slow part and
+the fast part of the error, and it is built from the datasheet quantities. The constant parts are drawn
+once, when the sensor is switched on. For each triad (accelerometer or gyroscope),
+%
+\begin{equation}
+    \label{eq:sensors:scale-misalignment}
+    \bm{b}_0 = \bm{b} + \sigma_{\bm{b}}\, \bm{n} ,
+    \qquad
+    \bm{S} = \operatorname{diag}(\sigma_{S}\, \bm{n}) ,
+    \qquad
+    \bm{\Delta} = \text{off-diagonal misalignment, of size } \sigma_{\Delta}\bm{n} ,
+    \qquad
+    \bm{T} = \bm{1} + \bm{S} + \bm{\Delta} ,
+\end{equation}
+%
+where $\bm{1}$ is the identity, $\bm{S}$ the scale-factor error (diagonal) and $\bm{\Delta}$ the
+misalignment of the axes (skew-free, off-diagonal). Each reading then has
+%
+\begin{equation}
+    \label{eq:sensors:inertial}
+    \bm{y} = \operatorname{clip}\Big( \operatorname{quantise}\big( \bm{T}\bm{x} + \bm{b}_0 + \bm{b}_{\text{gm}}
+        + \bm{b}_{\text{rw}} + \sigma_w\, \bm{n} \big),\; \pm r_{\max} \Big) ,
+\end{equation}
+%
+with $\bm{x}$ the true value, $\sigma_w$ the white noise of \eqref{eq:sensors:white-noise}, $r_{\max}$ the
+range, and ``quantise'' the rounding to the resolution of the converter. The two slow terms follow
+\eqref{eq:sensors:gauss-markov}:
+%
+\begin{equation}
+    \label{eq:sensors:gauss-markov}
+    \bm{b}_{\text{gm}} \leftarrow e^{-\Delta t/\tau}\, \bm{b}_{\text{gm}}
+        + \sigma_{\text{gm}}\sqrt{1 - e^{-2\Delta t/\tau}}\; \bm{n} ,
+    \qquad
+    \bm{b}_{\text{rw}} \leftarrow \bm{b}_{\text{rw}} + K\sqrt{\Delta t}\; \bm{n} .
+\end{equation}
+%
+$\bm{b}_{\text{gm}}$ is a first-order Gauss--Markov bias, the bias instability: its spread is
+$\sigma_{\text{gm}}$ and its correlation time $\tau$, discretised exactly. $\bm{b}_{\text{rw}}$ is a
+random walk with the rate random-walk density $K$. The same $\bm{n}$ notation is used for every draw from
+the standard normal distribution.
+
+\begin{itemize}
+    \item The datasheet gives its numbers in other units. They are converted once in the spec, which stores
+          SI values ($\mu\text{g}/\sqrt{\text{Hz}}$ becomes $\text{m/s}^2/\sqrt{\text{Hz}}$, and
+          $^\circ\text{/s}/\sqrt{\text{Hz}}$ becomes rad/s$/\sqrt{\text{Hz}}$).
+    \item $\sigma_{\text{gm}}$ and $\tau$ are given directly. A datasheet's bias instability is an Allan
+          deviation floor, and turning it into them is a calibration step that the user does and
+          documents. The code does not guess a conversion factor.
+    \item The saturation is per axis. A saturated reading is flagged in the log, and the filter sees the
+          clipped value, as the flight computer would.
+    \item A reading is drawn once per sample and not once per integration step, so the step size does not
+          change the noise.
+\end{itemize}
+
+The Gauss--Markov bias starts in its stationary distribution, so it does not begin at zero. The scale-factor
+and misalignment errors are not estimated by the filter. Its process-noise multipliers are the only
+allowance for them (\S\ref{sec:control:estimation}).
 
 \subsubsection{Accelerometer}
 \label{model:sensors:accelerometer}
@@ -92,14 +168,43 @@ axis, which for the point mass is the rocket axis $\hat{\bm{e}}_{rx}$,
 \end{tabular}
 \end{center}
 
+\paragraph{At the IMU, not at the centre of mass.} The inertial unit is not at the centre of mass. Its
+station is a distance $\bm{r}_{\text{imu}}$ from it, in body axes, and the centre of mass moves during the
+burn. A rotating body moves the unit, and so its true reading contains the lever-arm terms:
+%
+\begin{equation}
+    \label{eq:sensors:imu-truth}
+    \bm{f}_b = \bm{R}^{\!\top}(\bm{a} - \bm{g}) + \frac{\mathrm{d}\bm{\omega}}{\mathrm{d}t}\times\bm{r}_{\text{imu}}
+        + \bm{\omega}\times(\bm{\omega}\times\bm{r}_{\text{imu}}) ,
+    \qquad
+    \bm{\omega}_b = \bm{\omega} ,
+\end{equation}
+%
+where $\bm{a}$ and $\mathrm{d}\bm{\omega}/\mathrm{d}t$ are the derivatives of the flight at the sample, and $\bm{\omega}_b$
+is what the gyroscope reads. The lever-arm terms are zero when the unit is on the centre of mass.
+For a point mass there is no angular acceleration in the model, and $\mathrm{d}\bm{\omega}/\mathrm{d}t$ is replaced by
+the backward difference of the rate,
+%
+\begin{equation}
+    \label{eq:sensors:kinematic-alpha}
+    \bm{\alpha}_k = \frac{\bm{\omega}_k - \bm{\omega}_{k-1}}{t_k - t_{k-1}} .
+\end{equation}
+%
+Without it the velocity of the unit would change by $\Delta\bm{\omega}\times\bm{r}_{\text{imu}}$ over a step
+with no impulse in the reading, and the filter would drift.
+\simtodo{the earlier draft read the specific force at the centre of mass. The reading is now at the unit's
+station, with the lever-arm terms of \eqref{eq:sensors:imu-truth}. For the centre of mass, $\bm{r}_{\text{imu}}=\bm{0}$
+and the earlier expression is recovered.}
+
 This is why a flight computer cannot tell ``at rest'' from ``accelerating upward in empty space'' from
 the accelerometer alone. To get the true vertical acceleration, the filter adds gravity back:
 $a_{\text{up}} = f_{\text{up}} - g$ (\S\ref{sec:control:estimation:filter}). That needs the tilt of
 the axis. The simulator takes it as the rail elevation, and the error of that choice is estimated in
 \S\ref{sec:control:estimation:limits}.
 
-A real device has a range, a bandwidth and a vibration response. None of these is modelled. The
-reading is exact apart from the error of \eqref{eq:sensors:reading}.
+A real device has a range, a bandwidth and a vibration response. The range is modelled, as a clip of
+each axis (\eqref{eq:sensors:inertial}). The bandwidth and the vibration response are not modelled.
+\simtodo{the earlier draft said none of the three is modelled. The range is now a clip in the model.}
 
 \subsubsection{Barometer}
 \label{model:sensors:barometer}
@@ -135,10 +240,33 @@ The factor grows with height, because the air gets thin. For $\sigma_p = 8$ Pa t
 atmosphere gives $0.67$ m at the pad, $0.81$ m at $2$ km and $2.0$ m at $10$ km. The simulator uses
 this $\sigma_h$ as the weight of every barometer reading in the filter.
 
+\paragraph{The reading as a whole.} The barometer's reading is the static pressure with three further
+steps. A port that sits on the body reads the pressure of the air it disturbs, and that error grows with
+the dynamic pressure $\bar{q}$. The sensor responds with a first-order lag, and then it has its
+own error and its converter:
+%
+\begin{equation}
+    \label{eq:sensors:baro}
+    p_{\text{port}} = p + C_{p}(\mathit{Ma})\, \bar{q} ,
+    \qquad
+    p_{\text{lag}} \leftarrow p_{\text{lag}} + \left( 1 - e^{-\Delta t/\tau_b} \right)
+        \left( p_{\text{port}} - p_{\text{lag}} \right) ,
+    \qquad
+    y = \operatorname{clip}\Big( \operatorname{quantise}\big( p_{\text{lag}} + b + b_{\text{rw}}
+        + \sigma_p\, n \big) \Big) .
+\end{equation}
+%
+$C_p(\mathit{Ma})$ is a table of the user, zero by default, and $\tau_b = 0$ means no lag. The
+bias $b$ and the random walk $b_{\text{rw}}$ are those of \S\ref{model:sensors:inertial}, applied to
+the pressure.
+\simtodo{the earlier draft said the port error is not in the model. It is now, as a user table with no
+default; the transonic value of $C_p$ is for the user to supply.}
+
 \paragraph{Where the reading is not the static pressure.} The equation assumes the sensor sees the
 pressure of undisturbed air. A rocket moving fast disturbs the air around it. Near Mach~1 the shock
 waves pass over the static ports, and the reading is off by a lot for a short time. That error is not
-noise and is not in the model (\S\ref{sec:control:estimation:limits}). A real day also differs from
+noise. It enters the model only through the port table $C_p$ above, which the user supplies, and the
+filter does not correct it (\S\ref{sec:control:estimation:limits}). A real day also differs from
 the ISA. The conversion above assumes the ISA temperature. If the true mean temperature of the air
 column differs by a relative amount $\Delta T / T$, the height is wrong by the same relative amount,
 because at constant temperature $h = (R T_{\text{a}} / g) \ln(p_{\text{pad}}/p)$. A day $15$ K colder
@@ -155,8 +283,70 @@ build up. A bias $b$ gives an angle error $b\,t$, which grows at once and does n
 with the sample spacing $\Delta t$ gives a spread of $\sigma \sqrt{\Delta t\; t}$, a random walk.
 Both are small for a short flight and large for a long one.
 
-\notsim{not coded. A point mass has no angular velocity, so there is nothing to read. The error model
-above is the one the code would use.}
+The gyroscope reads $\bm{\omega}$ of the planar and six-degree-of-freedom models. For the point mass it
+reads the rate of the zero-roll frame, \eqref{eq:flight:zero-roll-rate}, which is a spike at rail exit
+and zero in vertical flight. Its error is that of \eqref{eq:sensors:inertial}.
+\simtodo{the earlier draft said the gyroscope is not coded. It is now.}
+
+\subsubsection{GPS receiver}
+\label{model:sensors:gps}
+
+The receiver reports the position and the velocity of its antenna, not of the centre of mass. The
+antenna is at $\bm{r}_{\text{ant}}$ in body axes, and the output is relative to the pad, in North,
+East and Down, with no conversion to geodetic coordinates:
+%
+\begin{equation}
+    \label{eq:sensors:gps}
+    \bm{p}_{\text{ant}} = \bm{p} + \bm{R}\,\bm{r}_{\text{ant}} ,
+    \qquad
+    \bm{v}_{\text{ant}} = \bm{v} + \bm{R}\,(\bm{\omega}\times\bm{r}_{\text{ant}}) ,
+    \qquad
+    \text{valid} \iff \lvert f \rvert \le a_{\max}
+        \ \wedge\ \lvert v \rvert \le v_{\max}
+        \ \wedge\ t \ge t_{\text{lost}} + t_{\text{reacq}} ,
+\end{equation}
+%
+where $f$ is the specific force and $v$ the speed. The fix is $\bm{y}_p = \bm{p}_{\text{ant}} + \bm{e}_p +
+\operatorname{diag}(\sigma_h, \sigma_h, \sigma_v)\,\bm{n}$ and $\bm{y}_v = \bm{v}_{\text{ant}} + \sigma_{\text{vel}}\,\bm{n}$.
+Here $\bm{e}_p$ is an optional correlated position error, a Gauss--Markov process per axis with its own
+spread and time constant. Above $a_{\max}$ or $v_{\max}$ there is no fix, and for $t_{\text{reacq}}$ after
+the condition clears there is none either. A missing fix is not an update, and it is not a zero reading.
+
+The fix describes the state at the start of its task. It reaches the filter after the receiver's latency,
+with its time of validity, and the filter replays it (\S\ref{sec:control:estimation:gps-delay}).
+
+\subsubsection{Magnetometer}
+\label{model:sensors:magnetometer}
+
+The field at the site is given by three inputs: its total strength $B$, its inclination $I_{\text{dip}}$
+(the dip, below the horizontal positive) and its declination $D_{\text{dec}}$ (from North, clockwise). No
+World Magnetic Model is used.
+%
+\begin{equation}
+    \label{eq:sensors:mag}
+    \bm{m}_{\text{ned}} = B\,(\cos I_{\text{dip}}\cos D_{\text{dec}},\; \cos I_{\text{dip}}\sin D_{\text{dec}},\;
+        \sin I_{\text{dip}})^{\!\top} ,
+    \qquad
+    \bm{y} = (\bm{1} + \bm{S}_{\text{soft}})\,\bm{R}^{\!\top}\bm{m}_{\text{ned}} + \bm{b}_{\text{hard}}
+        + \bm{b}_{\text{burn}} + \sigma_m\,\bm{n} .
+\end{equation}
+%
+$\bm{S}_{\text{soft}}$ and $\bm{b}_{\text{hard}}$ are the residual soft-iron and hard-iron errors after the
+user's calibration, drawn once from their spreads. $\bm{b}_{\text{burn}}$ is an optional extra bias while the
+motor burns, for the currents of the igniter and the motor.
+
+\nomenclature[I]{$\bm{S}$, $\bm{\Delta}$}{Scale-factor error (diagonal) and axis misalignment of an inertial
+sensor (dimensionless)}
+\nomenclature[I]{$N$, $K$}{White-noise density of a sensor, and the rate random-walk density (units per
+$\sqrt{\text{Hz}}$ and per $\sqrt{\text{s}}$ of the quantity)}
+\nomenclature[I]{$\bm{b}_{\text{gm}}$, $\bm{b}_{\text{rw}}$, $\sigma_{\text{gm}}$, $\tau$}{Gauss--Markov bias
+and its random walk part, the bias spread and the correlation time of the bias}
+\nomenclature[A]{$\bm{r}_{\text{imu}}$, $\bm{r}_{\text{ant}}$}{Position of the inertial unit and of the GPS
+antenna relative to the centre of mass, in body axes (m)}
+\nomenclature[I]{$I_{\text{dip}}$, $D_{\text{dec}}$, $B$}{Inclination (dip) and declination of the magnetic
+field, and its total strength (rad, rad, $\mu$T)}
+
+\nomenclature[C]{$\bm{f}_{\text{s}}$}
 
 \nomenclature[C]{$\bm{f}_{\text{s}}$}{Specific force: acceleration minus gravitational acceleration,
 what an accelerometer feels (m/s\textsuperscript{2})}

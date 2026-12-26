@@ -28,8 +28,10 @@ select it. Status of 2026-12-20. Control, estimation and sensors have their own 
           transitions and the fin station are in the build-up
           (\S\ref{model:aerodynamics:buildup}).
     \item Reaction wheels (\S\ref{model:actuation:wheels}): they run in a rotation run of their own, not
-          in a flight. The flight needs the 3DOF or 6DOF model first.
-    \item The gyroscope (\S\ref{model:sensors:gyroscope}) is not coded at all.
+          in a flight. The 3DOF and 6DOF flights are now coded (\S\ref{sec:systems-flight:m2},
+          \S\ref{sec:systems-flight:m3}), so the flight no longer waits for them.
+    \item Implemented: the gyroscope (\S\ref{model:sensors:gyroscope}) is coded for the planar and six-degree-of-freedom
+          models, and for the point mass through its zero-roll frame (\S\ref{model:sensors:inertial}).
 \end{itemize}
 
 \subsubsection{Equations are here, only the code is missing}
@@ -138,8 +140,9 @@ Postponed by the user. Design: \texttt{dev/docs/architecture-eci-frames.md}.
 What the loop of \S\ref{sec:control} does not yet have.
 %
 \begin{itemize}
-    \item 3DOF and 6DOF flights, so that a loop can use attitude. The filter then needs a gyroscope and an
-          attitude estimate instead of the assumed rail elevation.
+    \item Implemented: 3DOF and 6DOF flights (\S\ref{sec:systems-flight:m2}, \S\ref{sec:systems-flight:m3}), and an
+          error-state filter that uses the gyroscope and the attitude instead of the assumed rail elevation
+          (\S\ref{sec:control:ekf}). The loop still runs the vertical filter, so the attitude is not yet used by it.
     \item Lift and moment of an air brake at an angle of attack (\S\ref{model:aerodynamics:airbrake}).
     \item Reaction wheels inside a flight, with the rocket's own disturbance moments and the body inertia from
           the mass model (\S\ref{model:actuation:wheels}).
@@ -148,13 +151,14 @@ What the loop of \S\ref{sec:control} does not yet have.
     \item The static-pressure error of a barometer near Mach~1 (\S\ref{sec:control:estimation:limits}).
     \item A random latency drawn from the run's seed. Today it is one fixed number.
     \item Temperature effects: a flown atmosphere that differs from the ISA changes the barometric height
-          by a scale (\S\ref{model:sensors:barometer}). Accelerometer bias that drifts with temperature
-          and time.
+          by a scale (\S\ref{model:sensors:barometer}). Accelerometer bias that drifts with temperature.
+          Drift in time is now modelled (\S\ref{model:sensors:inertial}); the vertical filter keeps its bias constant.
     \item The bias of the accelerometer is along the axis, and the filter uses it as a vertical
           acceleration without the factor $\sin\theta_0$ (\S\ref{sec:control:estimation:filter}).
     \item A filter bias with process noise, and a test of what the filter does when the barometer height
           has a scale error.
-    \item Sensor errors beyond bias, noise and resolution: scale factor, drift, range, vibration.
+    \item Implemented: scale factor, axis misalignment, drift and range (\S\ref{model:sensors:inertial}). Still
+          open: the vibration response and the bandwidth of a sensor.
     \item The plan with a fast correction, and the optimiser that is started from the last solution
           (\S\ref{sec:control:loop:slow}). Today only the start from the future is coded.
     \item The test of the delay with a tighter target (\S\ref{sec:control:loop:law}).
@@ -341,11 +345,14 @@ the code, listed there.
 \begin{itemize}
     \item The Reynolds number is fixed at one altitude, so the table is a function of Mach number
           only. A live Reynolds number needs the table to depend on altitude too.
-    \item Lift and centre of pressure above Mach~1: the supersonic fin equations (3.41) to (3.49).
+    \item Lift and centre of pressure above Mach~1: the supersonic fin equations (3.41) to (3.49). The fin slope
+          (3.41) is coded (\S\ref{model:aerodynamics:buildup}); the rest is being worked on: the supersonic
+          fin factors $K_1$ to $K_3$ and the move of the fin centre of pressure with Mach number.
     \item The move of the fin centre of pressure above Mach~$0.5$ (3.35, 3.36).
     \item Drag and lift at an angle of attack: the angle-of-attack factor of the drag (the thesis gives
           it only in words), the factor $\sin\alpha / \alpha$ and the lift of long bodies (3.26,
-          3.27). These need the 3DOF model first.
+          3.27). The 3DOF and 6DOF models are coded now (\S\ref{sec:systems-flight:m2}), so only the data
+          and the formulas remain open.
     \item The factor $n_f / 2$ of the fin slope holds for three or more fins. Check or refuse two
           fins.
     \item Check the $C_3$ tables against the report of Stoney, and the fit of the nose drag below

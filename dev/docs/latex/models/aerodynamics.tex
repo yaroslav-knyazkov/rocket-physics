@@ -3,7 +3,7 @@
 
 This model gives the coefficients $C_X$, $C_Y$, $C_Z$, the centre of pressure $x_{\text{cp}}$ and
 the moment $\bm{M}_{\text{aero}}$. The force and the moment equation that use them, and the angles
-$\alpha_y$ and $\alpha_z$, are in \S\ref{sec:systems-flight:forces}. The 3D coefficients can be
+$\alpha_z$, $\beta$ and $\alpha_t$, are in \S\ref{sec:systems-flight:forces}. The 3D coefficients can be
 built from 2D ones, see \S\ref{sec:analysis:projection}. The static margin is in
 \S\ref{sec:analysis:metrics:static-margin}.
 
@@ -113,10 +113,11 @@ through the scenario (\S\ref{model:aerodynamics:cfd}), it does not call the buil
     \item \emph{Zero angle of attack.} The drag is the drag of a rocket that flies straight along its
           axis. The thesis has a factor for drag at an angle (its \S3.4.7). It is not included. The
           thesis gives that factor only in words, without coefficients.
-    \item \emph{Drag is defined for every Mach number, lift only below Mach~1.} The slope of the
-          fins (3.40) contains $\beta = \sqrt{1 - \mathit{Ma}^2}$. It is real only for
-          $\mathit{Ma} \le 1$. The code refuses a higher Mach number and does not extrapolate. The
-          supersonic fin equations of the thesis (3.41) to (3.49) are not included.
+    \item \emph{Lift above Mach~1.} The slope of the fins (3.40) contains
+          $\beta = \sqrt{1 - \mathit{Ma}^2}$, which is real only for $\mathit{Ma} \le 1$. Above it the
+          supersonic fin slope of the paragraph below is used, and the build-up runs up to
+          $\mathit{Ma} = 3$. Beyond the Mach range of the data in use the code raises an error and does
+          not extrapolate.
     \item \emph{Friction switches at Mach~1.} The thesis changes from the subsonic to the supersonic
           correction at $\mathit{Ma} = 1$, without a blend. The result has a kink there. That is
           real and expected.
@@ -149,6 +150,25 @@ through the scenario (\S\ref{model:aerodynamics:cfd}), it does not call the buil
           third one moves $x_{\text{cp}}$ aft at high speed, so $x_{\text{cp}}$ and the static margin
           are less accurate above Mach~$0.5$.
 \end{itemize}
+
+\paragraph{Supersonic fin slope.} For $\mathit{Ma} \ge 1.5$ the slope of a single fin at small angle
+(the thesis, equation (3.41), at $\alpha \to 0$) is
+%
+\begin{equation}
+    \label{eq:aero:fin-cna-supersonic}
+    \left( C_{N\alpha} \right)_1 = \frac{A_{\text{fin}}}{A_{\text{ref}}}\, \frac{2}{\beta} ,
+    \qquad
+    \beta = \sqrt{\mathit{Ma}^2 - 1} ,
+\end{equation}
+%
+with $A_{\text{fin}}$ the area of the fin. Between $\mathit{Ma} = 1$ and $1.5$ the slope is linear in
+$\mathit{Ma}$, joining the subsonic value at $\mathit{Ma} = 1$ to the value of the formula above at
+$\mathit{Ma} = 1.5$. That bridge is a choice of this project and not in the thesis.
+\restodo{check the bridge between Mach 1 and 1.5 against a supersonic reference; it is an
+interpolation chosen for this project, not a formula from the thesis.}
+\simtodo{the earlier draft ended the lift at Mach 1 and refused any higher Mach number. The supersonic fin
+slope is now used up to Mach 3 for the build-up. A user table (CFD or wind tunnel) overrides the build-up
+at any Mach number it covers, and a flight Mach number outside the data is a \texttt{ModelError}.}
 
 \paragraph{Reference area and the area of each part.}
 %
@@ -611,16 +631,23 @@ extension (dimensionless, on $S_{\text{ref}}$)}
 \label{model:aerodynamics:damping}
 
 \begin{equation}
-    \bm{M}^{\,r}_{\text{aero}} = \bar{q}\, S_{\text{ref}}\, d_{\text{ref}}
+    \label{eq:aero:damping}
+    \bm{M}^{\,r}_{\text{damp}} = \bar{q}\, S_{\text{ref}}\, d_{\text{ref}}\,
+    \frac{d_{\text{ref}}}{2 \lVert \bm{v}_{\text{rel}} \rVert}
     \begin{pmatrix}
-        C_{l_\delta}\, \delta_c + C_{l_p}\, p^\ast \\
-        C_{m_q}\, q^\ast \\
-        C_{m_q}\, r^\ast
+        C_{l_p}\, p \\
+        C_{m_q}\, q \\
+        C_{m_q}\, r
     \end{pmatrix} ,
-    \qquad
-    (p^\ast, q^\ast, r^\ast) = \frac{d_{\text{ref}}}{2 \lVert \bm{v}_{\text{rel}} \rVert}\,
-    (p, q, r) ,
 \end{equation}
+%
+\begin{equation}
+    \label{eq:aero:roll}
+    \bm{M}^{\,r}_{\text{roll}} = \bar{q}\, S_{\text{ref}}\, d_{\text{ref}}\, C_{l_0}\, \hat{\bm{e}}_{rx} ,
+\end{equation}
+%
+so that $\bm{M}^{\,r}_{\text{aero}} = \bm{M}^{\,r}_{\text{damp}} + \bm{M}^{\,r}_{\text{roll}}$.
+The two terms are evaluated in the planar and six-degree-of-freedom models. The point mass has no moment.
 %
 with $(p, q, r)$ the components of $\bm{\omega}$. This is the moment that remains after the force has
 been placed at the centre of pressure (\S\ref{sec:systems-flight:moments}). It has two parts.
@@ -635,7 +662,11 @@ been placed at the centre of pressure (\S\ref{sec:systems-flight:moments}). It h
 This equation is a model output and not a force, so it stays here and not in
 \S\ref{sec:systems-flight:moments}.
 
-\notsim{not coded: there is no moment equation to use it}
+\notsim{the coefficients $C_{l_p}$, $C_{m_q}$ and $C_{l_0}$ are inputs of the scenario. The code does not
+compute them from the shape, and the estimator of Niskanen's thesis is not coded.}
+\simtodo{the earlier draft had the roll moment depend on the fin cant $\delta_c$ through $C_{l_\delta}$.
+The code takes a constant roll moment coefficient $C_{l_0}$ instead (eq.~\eqref{eq:aero:roll}); the cant
+angle is not an input of the moment.}
 
 \restodo{equations for $C_{m_q}$, $C_{l_p}$ and $C_{l_\delta}$ from the rocket's shape, with a
 source. The thesis has a pitch damping formula, (3.59).}
@@ -648,7 +679,7 @@ $C_Y$ and $C_Z$}
 the Reynolds number (m)}
 \nomenclature[F]{$C_{m_q}$, $C_{l_p}$}{Pitch (and yaw) damping and roll damping coefficients, both
 negative}
-\nomenclature[F]{$C_{l_\delta}$}{Roll moment coefficient per fin cant angle (per rad)}
+\nomenclature[F]{$C_{l_0}$}{Constant roll moment coefficient, an input of the scenario (dimensionless)}
 \nomenclature[D]{$\delta_c$}{Fin cant angle (rad)}
 \nomenclature[D]{$r$}{Yaw rate (rad/s), the third component of $\bm{\omega}$. Bare $r$ is also the
 distance from Earth's centre in \S\ref{model:gravity}}

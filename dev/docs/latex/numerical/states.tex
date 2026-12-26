@@ -10,13 +10,17 @@
     \textbf{Model} & \textbf{State} & \textbf{Size} \\
     \hline
     Point mass & $\bm{s}, \bm{v}, m$ & 7 \\
-    3DOF & position (2), velocity (2), $\vartheta, q, m$ & 7 \\
+    Planar 3DOF & $\bm{s}, \bm{v}, \bm{q}, \bm{\omega}, m$ (in one plane) & 14 \\
     6DOF & $\bm{s}, \bm{v}, \bm{q}, \bm{\omega}, m$ & 14 \\
 \end{tabular}
 \end{center}
 %
-\notsim{the point mass is coded, with position and velocity in the launch-site axes (North, East,
-Down). For 3DOF and 6DOF only the layout exists, without equations.}
+The point mass is coded, with position and velocity in the launch-site axes (North, East, Down). The
+planar and the six-degree-of-freedom models share one layout of fourteen numbers. The planar model keeps its
+plane by a constraint after every step (\S\ref{sec:systems-flight}), and its angle $\vartheta$ and rate $q$ are
+read from the quaternion and the body rate, not stored.
+\simtodo{the earlier layout of the 3DOF model (seven numbers, with the pitch angle and rate) is replaced by the
+fourteen-number layout shared with the six-degree-of-freedom model. This is decision D1 of the architecture.}
 
 An actuator with a state of its own adds it to the state of the body. Each reaction wheel adds one
 number, its angular momentum $h_{\text{w},i}$ (\S\ref{model:actuation:wheels}), so a rotation run with

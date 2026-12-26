@@ -30,8 +30,16 @@ $m_b = m_s$. Parts that separate in flight (a stage, a parachute) are not includ
                   {m_s + m_{\text{prop}}(t)} .
 \end{equation}
 %
-\notsim{coded for the axial part $x_m(t)$ only, with $x_{\text{prop}}$ constant. A run does not use
-it.}
+The flight takes the propellant that is left from the integrated mass $m$, so the centre of mass follows
+whichever burn model runs (\S\ref{model:thrust:depletion}). With $m_{\text{prop}} = \operatorname{clip}
+(m - m_s,\, 0,\, m_{\text{prop},0})$,
+%
+\begin{equation}
+    \label{eq:mass:cg-of-mass}
+    x_m = \frac{m_s\, x_s + m_{\text{prop}}\, x_{\text{prop}}}{m_s + m_{\text{prop}}} .
+\end{equation}
+%
+\notsim{the propellant station $x_{\text{prop}}$ is a constant in the code. A moving station is not coded.}
 
 This is the mass-weighted average of two parts: everything that does not burn, at the station
 $x_s$, and the propellant, at $x_{\text{prop}}$. The centre of mass moves for two reasons. The
@@ -56,7 +64,8 @@ theorem). Insert $x_m$ from above and the sum becomes one term:
     \mu(t) = \frac{m_s\, m_{\text{prop}}(t)}{m_s + m_{\text{prop}}(t)} .
 \end{equation}
 %
-\notsim{not coded}
+The code does not evaluate this scalar on its own. The pitch component of the tensor below is the same
+expression, since $\bm{d}$ lies on the axis.
 
 $I_{yy,s}$ is constant and comes from the design model or a measurement.
 $I_{yy,\text{prop}}$ is in \S\ref{model:thrust:grain}. $x_m(t)$ is not needed here. The 3DOF model
@@ -71,7 +80,27 @@ from the inert part to the propellant, give
               + \mu(t) \left( \lVert \bm{d} \rVert^2 \bm{1} - \bm{d}\bm{d}^{\!\top} \right) .
 \end{equation}
 %
-\notsim{not coded}
+The code evaluates it in the form below. The inert part is axisymmetric, so $\bm{I}_s$ is diagonal
+($\bm{I}_{s} = \operatorname{diag}(I_{xx,\text{dry}}, I_{yy,\text{dry}}, I_{yy,\text{dry}})$ about the
+dry centre of mass), and the propellant inertia comes from \S\ref{model:thrust:grain}. The vector
+from the inert part to the propellant is $\bm{d} = -(x_{\text{prop}} - x_s)\,\hat{\bm{e}}_{rx}$, and
+the code uses the same expression with $\mu$ and $m_{\text{prop}}$ at the current mass:
+%
+\begin{equation}
+    \label{eq:mass:inertia-of-mass}
+    \bm{I} = \bm{I}_{\text{dry}} + \bm{I}_{\text{prop}}
+        + \mu \left( \lVert \bm{d} \rVert^2 \bm{1} - \bm{d}\bm{d}^{\!\top} \right) ,
+    \qquad
+    \mu = \frac{m_s\, m_{\text{prop}}}{m_s + m_{\text{prop}}} ,
+    \qquad
+    \bm{d} = -(x_{\text{prop}} - x_s)\, \hat{\bm{e}}_{rx} .
+\end{equation}
+%
+Its propellant part is $\bm{I}_{\text{prop}} = (m_{\text{prop}}/m_{\text{prop},0})\,\bm{I}_{\text{prop},0}$
+when the motor gives an explicit inertia at ignition, or the core-burner inertia of
+\eqref{eq:mass:grain-inertia} when it gives the grain geometry. A motor has one of the two.
+\simtodo{the earlier draft listed the full tensor as not coded. The tensor is now coded, with the propellant
+part from one of the two sources above.}
 
 If both parts lie on the body axis, $\bm{d}$ points along it. The last term is then
 $(x_{\text{prop}} - x_s)^2$ for pitch and yaw and zero for roll:
@@ -92,3 +121,5 @@ centre of mass, aft of the nose tip (m)}
 \nomenclature[B]{$\bm{I}$, $I_{xx}$, $I_{yy}$}{Inertia tensor about the centre of mass, its roll
 and pitch components (kg\,m\textsuperscript{2})}
 \nomenclature[A]{$\bm{d}$}{Vector from the inert part's centre of mass to the propellant's (m)}
+\nomenclature[B]{$\bm{I}_{\text{prop},0}$}{Propellant inertia about its own centre of mass at ignition, when the
+motor gives it explicitly (kg\,m\textsuperscript{2})}

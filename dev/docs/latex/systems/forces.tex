@@ -98,20 +98,69 @@ it was computed for.
 
 \paragraph{Angles of attack.}
 \label{sec:systems-flight:angles}
-Write the relative velocity in rocket axes. Its components give two angles,
+Write the relative velocity in rocket axes. Its components give the angles,
 %
 \begin{equation}
+    \label{eq:aero:flow-angles}
     \bm{R}^{\!\top} \bm{v}_{\text{rel}} = (u, v, w)^{\!\top} ,
     \qquad
     \alpha_z = \operatorname{atan2}(w, u) ,
     \qquad
-    \alpha_y = \operatorname{atan2}(v, u) ,
+    \beta = \arcsin\frac{v}{\lVert \bm{v}_{\text{rel}} \rVert} ,
+    \qquad
+    \alpha_t = \operatorname{atan2}\!\left( \sqrt{v^2 + w^2},\; u \right) ,
+    \qquad
+    \varphi = \operatorname{atan2}(v, w) ,
 \end{equation}
 %
 with $\bm{R}$ the rocket-to-NED rotation (\S\ref{sec:appendix:conventions}). $\alpha_z$ is the
-angle of attack in the pitch plane and drives $C_Z$. $\alpha_y$ is the one in the yaw plane and
-drives $C_Y$. Nose above the flow gives $\alpha_z > 0$, nose to port of the flow gives
-$\alpha_y > 0$. Wind changes both, because it changes $\bm{v}_{\text{rel}}$ and not the attitude.
+angle of attack in the pitch plane, nose above the flow positive. $\beta$ is the sideslip, positive
+when the flow comes from the port side. $\alpha_t$ is the total angle between the axis and the flow,
+never negative, and $\varphi$ says on which side of the rocket the flow meets it. The loads use
+$\alpha_t$ and $\varphi$ (below). $\alpha_z$ and $\alpha_t$ coincide in pure pitch. Wind changes all
+of them, because it changes $\bm{v}_{\text{rel}}$ and not the attitude.
+\simtodo{the earlier draft defined $\alpha_y = \operatorname{atan2}(v, u)$ and drove $C_Y$ from it.
+The code uses the sideslip $\beta = \arcsin(v/\lVert\bm{v}_{\text{rel}}\rVert)$ and the total angle
+$\alpha_t$ with the azimuth $\varphi$. The two agree to first order only; for large angles they differ.
+The sign convention of $\beta$ against the one in \S\ref{sec:appendix:conventions} has not been checked
+in the code.}
+
+\paragraph{Axial and normal parts.} At an angle $\alpha_t$ the code splits the aerodynamic force into
+an axial part along the rocket axis and a normal part across it, and not into the three coefficients
+$C_X$, $C_Y$, $C_Z$. With $\bar{q}$ and $S_{\text{ref}}$ as above, and $\hat{\bm{e}}_\perp$ the unit
+vector across the axis in the direction of the sideways flow $(0, v, w)$,
+%
+\begin{equation}
+    \label{eq:aero:axial}
+    \bm{F}^{\,r}_{\text{axial}} = -\,\bar{q}\, S_{\text{ref}}\, C_A(\mathit{Ma}, \alpha_t)\, \bm{e}_{rx} ,
+\end{equation}
+%
+\begin{equation}
+    \label{eq:aero:normal-force}
+    \bm{F}^{\,r}_{\text{normal}} = -\,\bar{q}\, S_{\text{ref}}\, C_{N\alpha}(\mathit{Ma})\, \alpha_t\,
+        \hat{\bm{e}}_\perp ,
+    \qquad
+    \hat{\bm{e}}_\perp = \frac{(0, v, w)}{\sqrt{v^2 + w^2}} .
+\end{equation}
+%
+The normal force points against the sideways flow. Its slope $C_{N\alpha}$ is the Barrowman slope
+$C_{Z_\alpha}$ of \S\ref{model:aerodynamics:coefficients}, and the lever arm of the normal force is the
+distance from the centre of mass to the centre of pressure at the station $x_{\text{cp}}(\mathit{Ma})$:
+%
+\begin{equation}
+    \label{eq:aero:normal-moment}
+    \bm{M}^{\,r}_{\text{normal}} = \bm{r}_{\text{cp}} \times \bm{F}^{\,r}_{\text{normal}} ,
+    \qquad
+    \bm{r}_{\text{cp}} = (x_{\text{cg}} - x_{\text{cp}}(\mathit{Ma}))\, \bm{e}_{rx} .
+\end{equation}
+%
+The small-angle limit of this split is the linear model of \S\ref{model:aerodynamics:linearized}. The
+axial coefficient is $C_A = C_{X_0}$ for the present code. Its dependence on $\alpha_t$ is not included
+(\S\ref{model:aerodynamics:coeffs}).
+\simtodo{decision D5 of the architecture (\S15) is to use OpenRocket's correction of the axial drag at
+incidence by default, with a user table overriding it. The fragment of this section says $C_A = C_{D0}$
+until that correction is sourced. The text above follows the fragment; the correction is still to be
+added, and the drag at incidence is under-predicted until then.}
 
 \subsubsection{Moments}
 \label{sec:systems-flight:moments}
@@ -226,10 +275,12 @@ $\mathrm{d}(m\bm{v})/\mathrm{d}t = \sum\bm{F}$ instead would add a false term $-
 \paragraph{The rotational equation.} It is written in rocket axes. These axes turn with the
 rocket, and $\bm{\omega} \times (\bm{I}\bm{\omega})$ comes from that. The equation leaves out the
 angular momentum that the gas carries out of the nozzle (jet damping). That effect opposes the
-rotation, so leaving it out underestimates the damping during the burn. The term
+rotation, so leaving it out underestimates the damping during the burn. The code includes it
+(eq.~\eqref{eq:flight:jet-damping}, \S\ref{model:thrust:direction}). The term
 $(\mathrm{d}\bm{I}/\mathrm{d}t)\,\bm{\omega}$, from the change of the inertia as the propellant
-burns, is left out as well. Both
-terms are of the order $\dot{m}\, l^2 \omega$ and are usually dropped together.
+burns, is still left out. Both terms are of the order $\dot{m}\, l^2 \omega$.
+\simtodo{the earlier draft left out the jet damping as well. It is now in the moments
+(eq.~\eqref{eq:flight:jet-damping}); only the inertia-change term is left out.}
 
 \nomenclature[B]{$m$}{Vehicle mass (kg); it falls during the burn}
 \nomenclature[B]{$\dot{m}$}{Propellant mass flow rate (kg/s), non-negative}
@@ -256,5 +307,11 @@ $\bm{r}_p$ (N\,m)}
 \nomenclature[F]{$C_X$, $C_Y$, $C_Z$}{Aerodynamic force coefficients along the rocket axes
 (dimensionless), $A_i = -\bar{q} S_{\text{ref}} C_i$}
 \nomenclature[C]{$u$, $v$, $w$}{Components of $\bm{v}_{\text{rel}}$ in rocket axes (m/s)}
-\nomenclature[D]{$\alpha_z$, $\alpha_y$}{Pitch-plane and yaw-plane angles of attack (rad); in the
+\nomenclature[D]{$\alpha_z$, $\beta$}{Angle of attack in the pitch plane and sideslip angle (rad); in the
 pitch plane $\alpha_z$ is written $\alpha$}
+\nomenclature[D]{$\alpha_t$, $\varphi$}{Total angle between axis and flow, and the side of the rocket on
+which the flow meets it (rad)}
+\nomenclature[F]{$C_A$, $C_{N\alpha}$}{Axial coefficient at the total angle of attack, and the normal-force
+slope per radian (dimensionless); $C_{N\alpha}$ is the Barrowman slope $C_{Z_\alpha}$}
+\nomenclature[E]{$\bm{F}^{\,r}_{\text{axial}}$, $\bm{F}^{\,r}_{\text{normal}}$}{Aerodynamic force along the
+axis and across it, in rocket axes (N)}

@@ -88,8 +88,6 @@ propellant.
     \right] .
 \end{equation}
 %
-\notsim{not coded}
-
 A hollow cylinder with outer radius $r_o$, core radius $r_i$ and length $\ell_{\text{gr}}$, about
 its own centre. What changes during the burn depends on the grain (names after Sutton and Biblarz):
 %
@@ -105,6 +103,24 @@ its own centre. What changes during the burn depends on the grain (names after S
           radii change.
 \end{itemize}
 
+A motor gives its propellant inertia in one of two ways, and the flight uses one of them. Either the
+inertia at ignition, $\bm{I}_{\text{prop},0}$, is given and scales with the propellant that is left,
+$\bm{I}_{\text{prop}} = (m_{\text{prop}}/m_{\text{prop},0})\, \bm{I}_{\text{prop},0}$; or the grain is
+given by its geometry (outer radius $R = r_o$, length $L = \ell_{\text{gr}}$, and the core radius at
+ignition), and the code computes the inertia of the burning core burner with
+%
+\begin{equation}
+    \label{eq:mass:grain-inertia}
+    I_x = \tfrac{1}{2}\, m_{\text{prop}}\,(R^2 + r_i^2) ,
+    \qquad
+    I_y = I_z = \tfrac{1}{12}\, m_{\text{prop}} \left( 3\,(R^2 + r_i^2) + L^2 \right) ,
+\end{equation}
+%
+where $r_i(t)$ is the core radius of the burner above. The bore grows with the burnt mass, so
+$r_i^2(t) = R^2 - (R^2 - r_{i,0}^2)\, m_{\text{prop}}/m_{\text{prop},0}$ for a grain of constant density.
+Only the core burner is coded.
+\notsim{the end burner and the whole-surface burner are not coded.}
+
 \subsubsection{Direction}
 \label{model:thrust:direction}
 
@@ -113,7 +129,35 @@ its own centre. What changes during the burn depends on the grain (names after S
     \qquad \text{or tilted by } \delta = \delta_{\text{gimbal}} + \delta_{\text{mis}} .
 \end{equation}
 %
-\notsim{not coded: thrust always acts along the velocity}
+The point mass has no tilt: its thrust acts along the velocity. The planar and the six-degree-of-freedom
+models take the thrust line as a tilt $\varepsilon$ in the direction $\eta$ of the body $y$--$z$ plane,
+with the nozzle at station $x_n$ (the station $x_t$ of \S\ref{sec:systems-flight:thrust}) and a radial
+offset $(y_n, z_n)$:
+%
+\begin{equation}
+    \label{eq:thrust:misalignment}
+    \hat{\bm{e}}_T = (\cos\varepsilon,\; \sin\varepsilon\cos\eta,\; \sin\varepsilon\sin\eta)^{\!\top} ,
+    \qquad
+    \bm{F}^{\,r}_{\text{thrust}} = T\, \hat{\bm{e}}_T ,
+    \qquad
+    \bm{M}^{\,r}_{\text{thrust}} = (x_{\text{cg}} - x_n,\; y_n,\; z_n)^{\!\top} \times \bm{F}^{\,r}_{\text{thrust}} .
+\end{equation}
+%
+The tilt $\varepsilon$ is the building error $\delta_{\text{mis}}$ of the paragraph below, and its azimuth
+$\eta$ is fixed for the flight. With $\varepsilon = 0$ and a nozzle on the axis the thrust gives no moment.
+The exhaust that leaves the nozzle at the burn rate $\dot{m}_f$ also carries angular momentum out of the
+rocket. Its damping, with the roll part neglected, is
+%
+\begin{equation}
+    \label{eq:flight:jet-damping}
+    \bm{M}^{\,r}_{\text{jet}} = -\,\dot{m}\,(x_n - x_{\text{cg}})^2\,(0,\; q,\; r)^{\!\top} ,
+\end{equation}
+%
+and it is on by default. It opposes the rotation and is switched off by a flag of the rigid-body
+configuration. The rotational equation that holds it is in \S\ref{sec:systems-flight:application}.
+\simtodo{the earlier draft marked the thrust direction as not coded. The point mass still has no tilt; the
+tilted line and the jet damping are now coded for the planar and six-degree-of-freedom models. The gimbal
+angle $\delta_{\text{gimbal}}$ is not part of this equation; it stays in the paragraph below.}
 
 A fixed nozzle points along the rocket axis, up to a small building error $\delta_{\text{mis}}$ that
 is constant in one flight and different for every rocket. A gimballed nozzle adds a commanded angle
@@ -155,3 +199,7 @@ propellant grain (m)}
 \nomenclature[B]{$\rho_p$}{Propellant density (kg/m\textsuperscript{3})}
 \nomenclature[D]{$\delta_{\text{gimbal}}$, $\delta_{\text{mis}}$}{Commanded gimbal angle and
 misalignment of the thrust (rad)}
+\nomenclature[D]{$\varepsilon$, $\eta$}{Tilt of the thrust line and its azimuth in the body $y$--$z$
+plane (rad); $\varepsilon = \delta_{\text{mis}}$ in the planar and six-degree-of-freedom models}
+\nomenclature[A]{$x_n$, $y_n$, $z_n$}{Station of the nozzle aft of the nose tip, and its radial offset
+from the axis (m)}

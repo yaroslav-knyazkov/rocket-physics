@@ -49,6 +49,25 @@ positive. With $s = 0$ at ignition,
 with $F_{\parallel}$ the sum of forces along the rail. The propellant keeps burning meanwhile. Drag
 acts against the sign of $V$.
 
+\paragraph{Rigid bodies on the rail.} The planar and the six-degree-of-freedom models use the same rail
+phase. The moment is carried by the rail, and the body is held with its axis along the rail and no
+rate. Its attitude is
+%
+\begin{equation}
+    \label{eq:rail:attitude}
+    \bm{x}_b = \hat{\bm{e}}_{\text{rail}} ,
+    \qquad
+    \bm{y}_b = (-\sin\psi_r,\; \cos\psi_r,\; 0)^{\!\top} ,
+    \qquad
+    \bm{z}_b = \bm{x}_b \times \bm{y}_b ,
+    \qquad
+    \bm{\omega} = \bm{0} .
+\end{equation}
+%
+At rail exit the full state is continuous: position, velocity and mass come from the rail state, the
+attitude is the one above, and $\bm{\omega} = \bm{0}$. The rotation while the aft button is still on the
+rail (tip-off) is not modelled (\S\ref{sec:systems-rail:tipoff}).
+
 \nomenclature[A]{$L_{\text{rail}}$}{Length of travel available on the launch rail (m); the rail
 constraint is released once the vehicle has travelled it}
 \nomenclature[A]{$s$}{Travel along the rail (m). The bold $\bm{s}$ is the displacement from the pad

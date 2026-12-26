@@ -4,6 +4,10 @@
 Status of every model in this report, checked against the code on 2026-12-20. ``Run'' means that a
 simulation can select it.
 
+\simtodo{the rows for the planar and six-degree-of-freedom models, the centre of mass and the moment of inertia
+are changed to match the architecture of the DOF stage. They are not re-checked row by row against the code.
+The sensor and EKF models are not listed in this table and are not added here.}
+
 \begin{center}
 \small
 \begin{tabular}{llll}
@@ -12,14 +16,14 @@ simulation can select it.
     Dynamics & point mass, vector form, with rail & yes & yes \\
              & rail friction & yes & yes \\
              & stop at flat ground, simplified canopies & yes & yes \\
-             & 3DOF, 6DOF & no & no \\
+             & planar 3DOF, 6DOF & yes & yes \\
     Gravity  & constant size, flat-Earth direction & yes & yes \\
              & inverse square & yes & yes \\
              & $J_2$, radial, ellipsoid normal & no & no \\
     Mass     & constant flow & yes & yes \\
              & flow from the thrust curve & yes & yes \\
-             & centre of mass & yes & no \\
-             & moment of inertia & yes & no \\
+             & centre of mass & yes & yes \\
+             & moment of inertia & yes & yes \\
     Thrust   & thrust curve & yes & yes \\
              & ambient-pressure correction & yes & yes \\
              & tilt, noise, several motors & no & no \\

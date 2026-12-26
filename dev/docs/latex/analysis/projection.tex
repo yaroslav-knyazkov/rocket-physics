@@ -3,7 +3,8 @@
 \subsection{From 3D to 2D and back}
 \label{sec:analysis:projection}
 
-\notsim{not coded}
+\notsim{the conversions of this subsection are not coded. The reduction of a six-degree-of-freedom state to
+the plane, in \S\ref{sec:analysis:projection:reduction}, is.}
 
 A controller for the apogee can use a 2D point mass, while the flight is 3D. And 2D coefficients
 (from a formula or a table in one plane) are often all there is for a 3D model. This subsection
@@ -140,6 +141,125 @@ It therefore has too little drag and flies too high. With $C_{Z_\alpha} = 9$ and
 $5^\circ$ the missing part is $0.07$, next to a $C_{X_0}$ of around $0.4$. A controller that uses the
 2D model must allow for this.
 
+\subsubsection{Reducing a six-degree-of-freedom state to the plane}
+\label{sec:analysis:projection:reduction}
+
+\paragraph{The question.} At a time $t_r$ the state $(\bm{p}, \bm{v}, \bm{q}, \bm{\omega}, m)$ is known, as the
+truth of a simulation or as the estimate in flight, together with a wind hint $\bm{w}(h)$. A planar model is to
+be started from it so that its apogee is the three-dimensional one. The error should be small, and bounded by an
+expression that can be evaluated. The code is \texttt{simulations/reduction.py}.
+
+\paragraph{Three facts.} (1) The altitude does not depend on the choice of vertical plane: the height $h$ and the
+vertical speed $v_D$ are kept by every vertical plane, and only the horizontal velocity and the wind are at stake.
+(2) In a uniform horizontal wind the air mass is an inertial frame: the wind vanishes, gravity and the altitude are
+unchanged. For a point mass every force (thrust along $\hat{\bm{v}}_{\text{rel}}$, drag against it, weight) lies in
+the vertical plane that contains $\bm{v}_{\text{rel}} = \bm{v} - \bm{w}$. So $\bm{v}_{\text{rel}}$ never leaves that
+plane, and the ground track is this motion plus $\bm{w}\,(t - t_r)$. (3) For an axisymmetric rocket at small angles
+the pitch and yaw planes obey identical, uncoupled equations, and the out-of-plane motion acts on the in-plane motion
+only at second order.
+
+\paragraph{The air-relative plane.} With the wind hint taken at the current altitude, $\bm{w}_r = \bm{w}(h_r)$, and
+$\bm{v}_{\text{rel}} = \bm{v} - \bm{w}_r$,
+%
+\begin{equation}
+    \label{eq:projection:air-plane}
+    \bm{e}_p = \frac{(v_{\text{rel},N},\, v_{\text{rel},E},\, 0)}{\sqrt{v_{\text{rel},N}^2 + v_{\text{rel},E}^2}} ,
+    \qquad
+    \bm{n} = \bm{e}_D \times \bm{e}_p = (-e_{p,E},\, e_{p,N},\, 0) ,
+\end{equation}
+%
+and the planar state is
+%
+\begin{equation*}
+    \bm{p}_p = \bm{p} ,
+    \qquad
+    \bm{v}_p = (\bm{v}\cdot\bm{e}_p)\,\bm{e}_p + v_D\,\bm{e}_D ,
+    \qquad
+    \bm{w}_p(h) = (\bm{w}(h)\cdot\bm{e}_p)\,\bm{e}_p + w_D(h)\,\bm{e}_D .
+\end{equation*}
+%
+The plane passes through the current position. Since $\bm{v}_{\text{rel}}\cdot\bm{n} = 0$, the planar velocity
+relative to the planar wind is $\bm{v}_p - \bm{w}_p(h_r) = \bm{v}_{\text{rel}}$ exactly. The airspeed, the Mach
+number, the dynamic pressure and the in-plane angle of attack are therefore exact at $t_r$. What is dropped from the
+ground velocity is $\bm{v}\cdot\bm{n} = \bm{w}_r\cdot\bm{n}$, the cross-wind drift of the ground track only. When the
+horizontal air-relative speed is below $0.1\ \text{m/s}$, the plane of the horizontal part of $\bm{x}_b$ is used, and
+then the plane of the rail.
+
+\paragraph{Attitude and rate.} The body axis is projected on the plane, and the body $y$ axis is the normal:
+%
+\begin{equation}
+    \label{eq:projection:attitude}
+    \bm{x}_p = \frac{\bm{x}_b - (\bm{x}_b\cdot\bm{n})\,\bm{n}}{\lVert \bm{x}_b - (\bm{x}_b\cdot\bm{n})\,\bm{n} \rVert} ,
+    \qquad
+    \bm{R}_p = [\bm{x}_p,\; \bm{n},\; \bm{x}_p\times\bm{n}] ,
+    \qquad
+    \bm{\omega}_p = \big( (\bm{R}\bm{\omega}_b)\cdot\bm{n} \big)\, \bm{e}_{y} ,
+\end{equation}
+%
+and the mass is kept, so that the centre of gravity and the inertia follow from it. The quaternion is that of $\bm{R}_p$.
+
+\paragraph{What is reported.} The reduction returns its diagnostics, so that the validity can be watched in flight:
+the sideslip dropped, $\beta_{\text{drop}} = \arcsin(\bm{x}_b\cdot\bm{n})$, the dropped yaw rate, the dropped ground
+crosswind $\bm{w}_r\cdot\bm{n}$, and the roll rate. It also returns the bound
+%
+\begin{equation*}
+    \varepsilon_D = \left( \frac{\max_h \lvert w_\perp(h) - w_\perp(h_r)\rvert}{V_{\min}} \right)^{\!2} ,
+    \qquad
+    h_r \le h \le h_r + \frac{v_{\text{up}}^2}{2g} ,
+    \qquad
+    V_{\min} = \max\bigl(\lvert \bm{v}_{\text{rel}}\cdot\bm{e}_p \rvert,\; 1\ \text{m/s}\bigr) ,
+\end{equation*}
+%
+the relative drag error that the single plane cannot follow when the wind shears across the climb. Here $w_\perp$ is
+the crosswind component of the hint, and the maximum runs over the hint between $h_r$ and the point-mass apogee
+estimate.
+
+\paragraph{The other planes, for comparison.} The \emph{ground-velocity} plane uses
+$\bm{e}_p \propto (v_N, v_E, 0)$ in the same formulas. With no wind it is the air-relative plane. In a uniform
+cross-wind $w_\perp$ it loses $w_\perp$ from the air-relative velocity, with a drag error of about $(w_\perp/V)^2$.
+The \emph{launch plane} uses the rail azimuth, $\bm{e}_p = (\cos\psi_r, \sin\psi_r, 0)$, whatever the velocity. Its
+error is first order in the sideways ground speed.
+
+\paragraph{Wind from the attitude.} After burnout, once the pitch oscillation has damped ($\alpha \approx 0$, so
+$\bm{v}_{\text{rel}}\parallel\bm{x}_b$), and away from horizontal flight, the wind can be read from the attitude. With
+$w_D = 0$, $\bm{v} - \bm{w} = s\,\bm{x}_b$ gives $s = v_D / x_{b,D}$ and
+%
+\begin{equation}
+    \bm{w} = \bm{v} - \frac{v_D}{x_{b,D}}\,\bm{x}_b .
+\end{equation}
+
+\paragraph{Results.} The reduction was checked against a six-degree-of-freedom truth on a test rocket with invented
+numbers (not a real vehicle), with constant air density and a flat Earth. Table~\ref{tab:projection:reduction} gives
+the apogee error $e_h$ of the planar three-degree-of-freedom model, in metres, for a crosswind of $5\ \text{m/s}$ and a
+rail tilt of $5^\circ$. A positive value means that the prediction is too high.
+%
+\begin{table}[ht]
+    \centering
+    \small
+    \begin{tabular}{lccc}
+        \textbf{Start of the reduction} & \textbf{Air-relative} & \textbf{Ground-velocity} & \textbf{Launch plane} \\
+        \hline
+        Rail exit $+\,0.5$ s & $+0.43$ & $+9.69$ & $+10.24$ \\
+        Burnout & $+0.02$ & $+0.16$ & $+3.18$ \\
+        Mid-coast & $0.00$ & $+0.06$ & $+0.50$ \\
+    \end{tabular}
+    \caption{Apogee error $e_h$ of the planar three-degree-of-freedom model, metres, for a 5 m/s crosswind
+        (test rocket; the apogee is about 2.3 km).}
+    \label{tab:projection:reduction}
+\end{table}
+%
+Without wind, and with a wind in the plane of the flight, every method reproduces the six-degree-of-freedom apogee to
+$10^{-6}$ relative. At 10 m/s of crosswind, the air-relative plane gives $0.9$ m at rail exit and $0.04$ m at burnout,
+and the ground-velocity plane gives $38.8$ m and $0.37$ m. Under a realistic wind profile (3 to 16 m/s, with a veer of
+60 to 130 degrees) every method stays below $0.9$ m, and the air-relative plane is below $0.2$ m after burnout. The bound
+$\varepsilon_D$ held in every shear case after burnout, by a factor of roughly $150$ to $500$ at burnout.
+
+The planar point mass differs from the six-degree-of-freedom truth even without wind, by $0.5$ to $1.3$ m at a $5^\circ$
+tilt. That is a model error (the point mass has no weathercocking and no drag at incidence), not a reduction error.
+The position over the ground is not reproduced by any planar model in a crosswind (errors of 10 to 100 m), so a 3D
+run is needed for it. The wind hint is read at the height above the pad, as the wind models and the flight read it
+(\texttt{simulations/reduction.py}, the reduction reads the wind at the height above the pad).
+
 \nomenclature[C]{$V_h$, $v_{\text{up}}$, $v_N$, $v_E$}{Horizontal speed, upward speed, and the North
 and East components of the velocity over the ground (m/s)}
 \nomenclature[D]{$\alpha_t$, $\phi$}{Total angle of attack, and the roll angle of the plane it lies in
@@ -147,3 +267,7 @@ and East components of the velocity over the ground (m/s)}
 \nomenclature[F]{$C_N$, $C_D$}{Normal force coefficient in the plane of $\alpha_t$, and drag
 coefficient along $\bm{v}_{\text{rel}}$ (dimensionless)}
 \nomenclature[F]{$C_l$}{Roll moment coefficient (dimensionless)}
+\nomenclature[D]{$\beta_{\text{drop}}$, $\varepsilon_D$}{Sideslip dropped by the reduction (rad), and the bound on
+the relative drag error that the single plane cannot follow under wind shear (dimensionless)}
+\nomenclature[C]{$\bm{w}$, $\bm{w}_r$, $\bm{w}_p$}{Wind (m/s): the hint profile, its value at the reduction height,
+and its part in the reduced plane}

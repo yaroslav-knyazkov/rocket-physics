@@ -48,6 +48,18 @@ the launch-site axes. Wind, a tilted thrust or an extra force only add a term, a
 is no special case. The one thing to take care of is $\bm{v}_{\text{rel}} = \bm{0}$, where the
 direction is undefined; the rail direction is used there.
 
+\paragraph{Axial forces only.} The point mass has no attitude that its equations use, so no force can
+turn it. Every force other than gravity therefore acts along $\hat{\bm{v}}_{\text{rel}}$: thrust,
+drag and any extra axial force. The normal force is zero, because the angle of attack is zero. The
+aerodynamic force is the limit of \eqref{eq:aero:axial} at $\alpha_t = 0$,
+%
+\begin{equation}
+    \label{eq:flight:point-mass-aero}
+    \bm{F}_{\text{aero}} = -\,\bar{q}\, S_{\text{ref}}\, C_{D0}\, \hat{\bm{v}}_{\text{rel}} ,
+\end{equation}
+%
+so that, gravity aside, a point mass feels axial forces only (\S\ref{sec:systems-flight:aero}).
+
 \paragraph{Scalar form.} The same motion in other variables, kept as a derivation and as a check on
 the vector form. It follows from \eqref{eq:flight:m1-vector} with no wind and a flat Earth, so that
 $\hat{\bm{v}}_{\text{rel}} = \hat{\bm{v}}$. Describe the velocity by its size $V$, its angle
@@ -132,6 +144,37 @@ the velocity, normal to it in the vertical plane, and horizontal across it}
 forward, starboard, underside; $\hat{\bm{e}}_{gx}$, $\hat{\bm{e}}_{gy}$, $\hat{\bm{e}}_{gz}$ are
 North, East, Down}
 
+\paragraph{Attitude for the sensors.} The point mass has no attitude in its equations, but an
+accelerometer and a gyroscope need one. The code takes the \emph{zero-roll frame}: the rocket axis
+along the air-relative velocity, the body $y$ axis horizontal, and no roll about the velocity.
+%
+\begin{equation}
+    \label{eq:flight:zero-roll-frame}
+    \bm{x}_b = \hat{\bm{v}}_{\text{rel}} ,
+    \qquad
+    \bm{y}_b = \frac{\bm{e}_D \times \bm{x}_b}{\lVert \bm{e}_D \times \bm{x}_b \rVert} ,
+    \qquad
+    \bm{z}_b = \bm{x}_b \times \bm{y}_b .
+\end{equation}
+%
+Its rates follow from the turning of the axis. The $y$ and $z$ components are fixed by the motion of
+$\bm{x}_b$, and the roll rate is the turn of $\bm{y}_b$ about $\bm{x}_b$, which the axis alone does not
+give. With $\bm{a}_{\text{rel}} = \mathrm{d}\bm{v}/\mathrm{d}t$ (the change of the wind is neglected),
+%
+\begin{equation}
+    \label{eq:flight:zero-roll-rate}
+    \frac{\mathrm{d}\bm{x}_b}{\mathrm{d}t} = \frac{(\bm{1} - \bm{x}_b \bm{x}_b^{\!\top})\, \bm{a}_{\text{rel}}}{\lVert \bm{v}_{\text{rel}} \rVert} ,
+    \qquad
+    \bm{\omega}_b = \left(
+        \frac{(\bm{e}_D \times \frac{\mathrm{d}\bm{x}_b}{\mathrm{d}t})\cdot \bm{z}_b}{\lVert \bm{e}_D \times \bm{x}_b \rVert} ,\;
+        -\,\frac{\mathrm{d}\bm{x}_b}{\mathrm{d}t} \cdot \bm{z}_b ,\;
+        \frac{\mathrm{d}\bm{x}_b}{\mathrm{d}t} \cdot \bm{y}_b \right) .
+\end{equation}
+%
+The turn of the velocity into the wind at rail exit is instantaneous for a point mass, so the gyroscope
+reads a spike there. The roll rate is undefined in vertical flight and reads zero. The fallback for
+$\lVert \bm{e}_D \times \bm{x}_b \rVert < 10^{-6}$ is the rail's horizontal normal, $(-\sin\psi_r, \cos\psi_r, 0)$.
+
 \subsubsection{3DOF: rigid body in a vertical plane}
 \label{sec:systems-flight:m2}
 
@@ -147,7 +190,6 @@ rate $q$. Motion stays in one vertical plane:
     \qquad
     \frac{\mathrm{d}\vartheta}{\mathrm{d}t} = q .
 \end{align}
-\notsim{not coded}
 
 \paragraph{Written out.} Let $v_x$ and $v_{\text{up}}$ be the horizontal and upward speed in that plane, and
 let thrust act along the axis. The rocket axis is $(\cos\vartheta, \sin\vartheta)$ in (horizontal,
@@ -183,6 +225,39 @@ This is the simplest model with lift and with a response to wind. The moment equ
 static stability and the oscillation (\S\ref{sec:analysis:stability}). Only wind that lies in the
 plane can be described.
 
+\paragraph{How the code runs it.} The code does not integrate the equations above in their written
+form. It runs the six-degree-of-freedom model of the next subsection, held in the vertical plane through
+the rail. Its unit normal is $\bm{n} = (-\sin\psi_r, \cos\psi_r, 0)$, and the body $y$ axis is that
+normal, $\bm{y}_b = \bm{n}$, with $\bm{x}_b$ in the plane. The wind, the force, the moment and the body
+rate are projected onto the plane:
+%
+\begin{equation}
+    \label{eq:flight:planar-constraint}
+    \bm{v}_{\text{air}} \to \bm{v}_{\text{air}} - (\bm{v}_{\text{air}} \cdot \bm{n})\, \bm{n} ,
+    \quad
+    \bm{F} \to \bm{F} - (\bm{F} \cdot \bm{n})\, \bm{n} ,
+    \quad
+    \bm{M} \to M_y\, \bm{e}_{ry} ,
+    \quad
+    \bm{\omega} \to \omega_y\, \bm{e}_{ry} .
+\end{equation}
+%
+Then $I_{yy}\, \mathrm{d}\omega_y/\mathrm{d}t = M_y$, because the gyroscopic term $\bm{\omega}\times\bm{I}\bm{\omega}$ vanishes
+for a rate along $\bm{e}_{ry}$. After every step $\bm{x}_b$ loses its part along $\bm{n}$ and is
+renormalised, and the attitude is rebuilt as $[\bm{x}_b, \bm{n}, \bm{x}_b \times \bm{n}]$. The removed
+part of the wind and of the force is logged. With wind and thrust in the plane and no roll, the planar
+model and the six-degree-of-freedom model give the same path.
+
+\paragraph{Step size.} The pitch oscillation sets the largest step. With the static-stability frequency
+%
+\begin{equation}
+    \omega_n^2 = \frac{\bar{q}\, S_{\text{ref}}\, C_{Z_\alpha}\,(x_{\text{cp}} - x_{\text{cg}})}{I_{yy}}
+\end{equation}
+%
+(\S\ref{sec:analysis:stability}), RK4 follows the oscillation to about $10^{-4}$ per cycle while
+$\omega_n\, \Delta t \le 0.3$. The stability limit of RK4 is $2.8$. A longer step is refused. A vehicle
+that is statically unstable at rail exit ($x_{\text{cp}} < x_{\text{cg}}$) gets a warning, not an error.
+
 \nomenclature[D]{$\vartheta$, $q$}{Pitch angle of the rocket axis above the horizon (rad) and pitch
 rate (rad/s), nose up positive}
 \nomenclature[D]{$\chi$}{Direction of $\bm{v}_{\text{rel}}$ above the horizon, in the pitch plane
@@ -208,9 +283,25 @@ rocket frame, because the directions of $\bm{I}$ are fixed there:
        + \bm{M}^{\,r}_{\text{act}} .
 \end{align}
 %
-\notsim{not coded: it needs the inertia tensor (\S\ref{model:mass:inertia}) and the angles of
-attack from the attitude. The rotation $\bm{R}(\bm{q})$ alone is coded and tested, and no run uses
-it.}
+The six-degree-of-freedom model is coded. It takes the inertia tensor of \S\ref{model:mass:inertia}, and
+the angles of attack come from the attitude (\S\ref{sec:systems-flight:angles}). The loads that enter the
+two sums above are, in the code,
+%
+\begin{equation}
+    \label{eq:flight:rigid-loads}
+    \begin{aligned}
+        \bm{F} &= m\,\bm{g} + \bm{R}(\bm{q})\left( \bm{F}^{\,r}_{\text{thrust}}
+            + \bm{F}^{\,r}_{\text{axial}} + \bm{F}^{\,r}_{\text{normal}} \right)
+            + \bm{F}_{\text{chute}} + \textstyle\sum \bm{F}_{\text{act}} + \sum \bm{F}_{\text{extra}} , \\
+        \bm{M}^{\,r} &= \bm{M}^{\,r}_{\text{thrust}} + \bm{M}^{\,r}_{\text{normal}}
+            + \bm{M}^{\,r}_{\text{damp}} + \bm{M}^{\,r}_{\text{roll}} + \bm{M}^{\,r}_{\text{jet}}
+            + \textstyle\sum \bm{M}^{\,r}_{\text{act}} .
+    \end{aligned}
+\end{equation}
+%
+The axial and normal forces are those of \S\ref{sec:systems-flight:aero}, the moments are those of
+\S\ref{sec:systems-flight:moments}, and the jet damping is the term of \S\ref{model:thrust:direction}. The
+damping and roll moments are model outputs (\S\ref{model:aerodynamics:damping}).
 
 $\bm{R}(\bm{q})$ turns rocket components into NED components (\S\ref{sec:appendix:conventions}).
 The term $\bm{\omega}\times(\bm{I}\bm{\omega})$ couples roll, pitch and yaw. In the 3DOF model it is
@@ -236,7 +327,17 @@ $(\bm{s}(3),\, \bm{v}(3),\, \bm{q}(4),\, \bm{\omega}(3),\, m)$, fourteen numbers
 \simtodo{check for the future code: a 6DOF run with no roll, and with wind and thrust in one
 vertical plane, must give the same path as the 3DOF model.}
 
+\paragraph{Under a canopy.} A rigid body under a parachute is a two-body problem (rocket, canopy and
+riser), and the code does not model it. When the first canopy of a member opens, that member becomes a
+point mass: $\bm{\omega} = 0$, no moment equation, and the attitude follows the zero-roll frame of
+\eqref{eq:flight:zero-roll-frame}. The switch is written to the event log as \texttt{attitude\_released}.
+Descent is a point mass in every model.
+\simtodo{confirm in the code what the attitude does after the opening: the planar note says it is held,
+the architecture (§5.3) says it follows the zero-roll frame. The text above follows §5.3.}
+
 \nomenclature[D]{$\bm{q}$, $\bm{\omega}$}{Attitude quaternion (rocket to NED) and angular velocity
 in rocket axes (rad/s)}
 \nomenclature[D]{$p$}{Roll rate, the first component of $\bm{\omega}$ (rad/s); ambient pressure is
 $p_{\text{a}}$}
+\nomenclature[D]{$\bm{n}$}{Horizontal unit normal of the vertical plane of a planar model, $(-\sin\psi_r, \cos\psi_r, 0)$}
+\nomenclature[D]{$\omega_n$}{Frequency of the pitch oscillation about the centre of mass (rad/s)}

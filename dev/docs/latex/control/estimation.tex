@@ -214,3 +214,299 @@ from the ISA and look at the apogee error.}
 The model keeps it fixed. $\bm{Q}$ has no entry for the bias, so the filter's belief about it can only
 become more certain, and slow changes are followed worse and worse. A small process noise on the bias
 would be the usual repair. \restodo{decide whether it is needed once a real sensor is chosen.}
+
+\subsection{Error-state extended Kalman filter}
+\label{sec:control:ekf}
+
+The vertical filter above estimates one height and one bias. The error-state extended Kalman filter
+estimates the whole navigation state of the inertial unit: position, velocity and attitude, with the
+biases of the accelerometer and the gyroscope, and optionally the bias of the barometer. It runs at the
+rate of the inertial unit, and it corrects its state with the barometer, the GPS, the magnetometer and,
+on the pad, zero-velocity updates. The code is in \texttt{estimation/ekf.py}, and its updates are
+gated (\S\ref{sec:control:ekf:update}). The vertical filter stays as it is. An estimate of this filter can
+be turned into the vertical one for the loop.
+
+\subsubsection{States and error states}
+\label{sec:control:ekf:states}
+
+The nominal state is $\bm{x} = (\bm{p}, \bm{v}, \bm{q}, \bm{b}_a, \bm{b}_g\,[, b_h])$. Its position and
+velocity are those of the inertial unit in North, East, Down axes, $\bm{q}$ turns body into NED, and $b_h$
+is the barometer bias. The error state is
+%
+\begin{equation}
+    \delta\bm{x} = (\delta\bm{p}, \delta\bm{v}, \delta\bm{\theta}, \delta\bm{b}_a, \delta\bm{b}_g\,[, \delta b_h]) ,
+    \qquad
+    \bm{q}_{\text{true}} = \bm{q} \otimes \operatorname{Exp}(\delta\bm{\theta}) ,
+\end{equation}
+%
+so the attitude error is a rotation in the body frame. The filter navigates the unit, not the centre of
+mass. The centre of mass is recovered with the lever arm $\bm{r}$ from the unit to the centre of mass,
+%
+\begin{equation}
+    \bm{p}_{\text{cg}} = \bm{p} - \bm{R}\,\bm{r} ,
+    \qquad
+    \bm{v}_{\text{cg}} = \bm{v} - \bm{R}\,(\bm{\omega}\times\bm{r}) .
+\end{equation}
+
+\subsubsection{Prediction at the inertial rate}
+\label{sec:control:ekf:predict}
+
+With the readings $\tilde{\bm f}$ and $\tilde{\bm\omega}$ held over one step $\Delta t$, the corrected readings
+are $\bm{f}_{\text{c}} = \tilde{\bm f} - \bm{b}_a$ and $\bm\omega_{\text{c}} = \tilde{\bm\omega} - \bm{b}_g$. The
+nominal state moves by
+%
+\begin{equation}
+    \label{eq:estimation:ekf-predict}
+    \bm{a} = \bm{R}\,\bm{f}_{\text{c}} + \bm{g} ,
+    \qquad
+    \bm{p} \leftarrow \bm{p} + \bm{v}\,\Delta t + \tfrac{1}{2}\bm{a}\,\Delta t^2 ,
+    \qquad
+    \bm{v} \leftarrow \bm{v} + \bm{a}\,\Delta t ,
+    \qquad
+    \bm{q} \leftarrow \bm{q} \otimes \operatorname{Exp}(\bm\omega_{\text{c}}\,\Delta t) ,
+\end{equation}
+%
+where $\bm{g}$ is gravity along Down at the estimated height, and $\operatorname{Exp}(\bm\varphi) = (\cos\frac{|\bm\varphi|}{2},\;
+\sin\frac{|\bm\varphi|}{2}\,\bm\varphi/|\bm\varphi|)$. The biases do not change in the prediction. The
+readings are averaged over the step, $\bar{\bm f} = \tfrac{1}{2}(\tilde{\bm f}_k + \tilde{\bm f}_{k+1})$, and the
+average is used over the step ending at the second sample. The error state is propagated by the linearised
+model
+%
+\begin{equation}
+    \label{eq:estimation:ekf-error}
+    \begin{aligned}
+        \frac{\mathrm{d}\,\delta\bm{p}}{\mathrm{d}t} &= \delta\bm{v} , &
+        \frac{\mathrm{d}\,\delta\bm{v}}{\mathrm{d}t} &= -\bm{R}[\bm{f}_{\text{c}}]_\times\delta\bm{\theta} - \bm{R}\,\delta\bm{b}_a , \\
+        \frac{\mathrm{d}\,\delta\bm{\theta}}{\mathrm{d}t} &= -[\bm\omega_{\text{c}}]_\times\delta\bm{\theta} - \delta\bm{b}_g , &
+        \frac{\mathrm{d}\,\delta\bm{b}}{\mathrm{d}t} &= \bm{0} ,
+    \end{aligned}
+    \qquad
+    \bm{P} \leftarrow \bm{F}\bm{P}\bm{F}^{\!\top} + \bm{Q} ,
+\end{equation}
+%
+where $[\cdot]_\times$ is the skew-symmetric matrix of a vector, $\bm{F}$ is the transition matrix of this
+linearisation over the step, and $\bm{Q}$ is the process noise of the next subsection. The attitude error is
+propagated in discrete form, $\delta\bm{\theta} \leftarrow \operatorname{Exp}(\bm\omega_{\text{c}}\Delta t)^{\!\top}
+\delta\bm{\theta} - \delta\bm{b}_g\,\Delta t$.
+
+\subsubsection{Process noise from the sensor specifications}
+\label{sec:control:ekf:noise}
+
+The process noise of one step and the measurement spreads are taken from the datasheet numbers of the
+sensor models (\S\ref{model:sensors:inertial}), not typed again. With $N_a$ and $N_g$ the white-noise
+densities, $K_{\text{rw}}$ the bias random-walk density and $\sigma_{\text{gm}}$, $\tau$ the Gauss--Markov bias
+spread and time constant,
+%
+\begin{equation}
+    \label{eq:estimation:ekf-q}
+    \bm{Q}_{\delta v} = N_a^2\,\Delta t\, \bm{1} ,
+    \qquad
+    \bm{Q}_{\delta\theta} = N_g^2\,\Delta t\, \bm{1} ,
+    \qquad
+    \bm{Q}_{\delta b_a} = \left( K_{\text{rw}}^2 + \tfrac{2\sigma_{\text{gm}}^2}{\tau} \right)\Delta t\, \bm{1} ,
+\end{equation}
+%
+and the same form for the gyroscope bias. The white-noise density during a burn is
+$N^2 = N_{\text{spec}}^2 + N_{\text{burn}}^2$, as in \S\ref{model:sensors:error}. The spread of each
+measurement is set from the sensor's own error model:
+%
+\begin{equation}
+    \label{eq:estimation:ekf-noise-from-specs}
+    \begin{aligned}
+        \bm{Q} &\leftarrow \operatorname{diag}(\bm{q}_{\text{scale}}) \odot \bm{Q} , \\
+        R_{\text{baro}} &= \left( \frac{R\, T}{p\, g}\, \sigma_p \right)^{\!2} , \\
+        \bm{R}_{\text{gps}} &= \operatorname{diag}\!\left( \sigma_h^2 + \sigma_{p,\text{gm}}^2,\;
+            \sigma_h^2 + \sigma_{p,\text{gm}}^2,\; \sigma_v^2 + \sigma_{p,\text{gm}}^2 \right) , \\
+        \bm{R}_{\text{mag}} &= \left( \sigma_m^2 + \sigma_{\text{hi}}^2 + (\sigma_{\text{si}}\,B)^2
+            + b_{\text{burn}}^2 \right) \bm{1} .
+    \end{aligned}
+\end{equation}
+%
+The barometer spread is the height spread of \eqref{eq:sensors:baro-error}, squared. The multipliers
+$\bm{q}_{\text{scale}}$ are the user's, with default 1. They are the only allowance for the errors that the
+filter does not estimate, such as scale factor, misalignment and quantisation. The Gauss--Markov bias is
+replaced by a random walk of the same power in $\bm{Q}$. The burn term $b_{\text{burn}}$ counts only while the
+motor burns. Between two samples of the inertial unit the readings are averaged, as above.
+
+\subsubsection{Measurement updates and gating}
+\label{sec:control:ekf:update}
+
+Each measurement has a model $\bm{h}(\bm{x})$ and a Jacobian that is non-zero in a few blocks. In the
+linearisation $\delta\bm{\theta}$ enters through $[\cdot]_\times$, and $\bm{l} = \bm{r}_{\text{ant}} - \bm{r}_{\text{imu}}$
+is the lever arm from the unit to the antenna:
+%
+\begin{itemize}
+    \item \emph{Barometer:} $h = -p_D\,(+\, b_h)$, with $H_{\delta p_D} = -1$.
+    \item \emph{GPS position:} $\bm{h} = \bm{p} + \bm{R}\bm{l}$, with $\bm{H}_{\delta\theta} = -\bm{R}[\bm{l}]_\times$.
+    \item \emph{GPS velocity:} $\bm{h} = \bm{v} + \bm{R}(\bm\omega_{\text{c}}\times\bm{l})$, with
+        $\bm{H}_{\delta\theta} = -\bm{R}[\bm\omega_{\text{c}}\times\bm{l}]_\times$ and $\bm{H}_{\delta b_g} = \bm{R}[\bm{l}]_\times$.
+    \item \emph{Magnetometer:} $\bm{h} = \bm{R}^{\!\top}\bm{m}$, with $\bm{H}_{\delta\theta} = [\bm{R}^{\!\top}\bm{m}]_\times$.
+    \item \emph{Zero velocity (pad only):} $\bm{h} = \bm{v}$, with $\bm{H}_{\delta v} = \bm{1}$.
+\end{itemize}
+%
+Each update, in one function, first gates the measurement. With $\bm\nu = \bm z - \bm h(\hat{\bm x})$ the
+innovation and $\bm{S} = \bm{H}\bm{P}\bm{H}^{\!\top} + \bm{R}$ its covariance,
+%
+\begin{equation}
+    \label{eq:estimation:gate}
+    d^2 = \bm\nu^{\!\top}\bm{S}^{-1}\bm\nu ,
+    \qquad
+    \text{reject if } d^2 > \chi^2_{m}\,(1 - p_{\text{gate}}) ,
+\end{equation}
+%
+where $m$ is the dimension of the measurement and $p_{\text{gate}}$ is $10^{-3}$ by default. A rejected
+measurement is counted and logged, and it does not change the state. An accepted one is used with the
+Joseph form, which keeps $\bm{P}$ symmetric and non-negative:
+%
+\begin{equation}
+    \label{eq:estimation:ekf-update}
+    \bm{K} = \bm{P}\bm{H}^{\!\top}\bm{S}^{-1} ,
+    \qquad
+    \delta\bm{x} = \bm{K}\bm\nu ,
+    \qquad
+    \bm{P} \leftarrow (\bm{1} - \bm{K}\bm{H})\,\bm{P}\,(\bm{1} - \bm{K}\bm{H})^{\!\top} + \bm{K}\bm{R}\bm{K}^{\!\top} .
+\end{equation}
+%
+The correction is then injected into the nominal state, $\bm{p} \mathrel{+}= \delta\bm{p}$, $\bm{v} \mathrel{+}= \delta\bm{v}$,
+$\bm{q} \leftarrow \bm{q} \otimes \operatorname{Exp}(\delta\bm\theta)$ (normalised), $\bm{b} \mathrel{+}= \delta\bm{b}$.
+The error state is then reset: $\bm{P} \leftarrow \bm{G}\bm{P}\bm{G}^{\!\top}$, with
+$\bm{G} = \operatorname{blockdiag}(\bm{1}, \bm{1}, \bm{1} - [\tfrac{1}{2}\delta\bm\theta]_\times, \bm{1}, \bm{1})$.
+\restodo{the injection and the reset Jacobian follow a reference that is cited from memory (Solà, 2017,
+on the error-state filter for quaternions). Verify the convention before the text cites it.}
+
+\subsubsection{Pad alignment}
+\label{sec:control:ekf:pad}
+
+On the pad the rocket is at rest. The accelerometer then reads the reaction to gravity, $\bar{\bm f}$, pointing
+up, and the magnetometer reads the field, $\bar{\bm m}$. The initial attitude is found from these two vectors
+with the TRIAD method, with gravity as the primary vector. There are no Euler angles in it, so a vertical rail
+is not singular:
+%
+\begin{equation}
+    \label{eq:estimation:triad}
+    \begin{aligned}
+        \bm{t}_1 &= \frac{\bar{\bm f}}{\lvert\bar{\bm f}\rvert} ,\quad
+        \bm{t}_2 = \frac{\bar{\bm f}\times\bar{\bm m}}{\lvert\bar{\bm f}\times\bar{\bm m}\rvert} ,\quad
+        \bm{t}_3 = \bm{t}_1\times\bm{t}_2 , \\
+        \bm{T}_1 &= (0,0,-1)^{\!\top} ,\quad
+        \bm{T}_2 = \frac{\bm{T}_1\times\bm{m}_{\text{ned}}}{\lvert\bm{T}_1\times\bm{m}_{\text{ned}}\rvert} ,\quad
+        \bm{T}_3 = \bm{T}_1\times\bm{T}_2 , \\
+        \bm{R}_0 &= [\bm{T}_1\;\bm{T}_2\;\bm{T}_3]\,[\bm{t}_1\;\bm{t}_2\;\bm{t}_3]^{\!\top} ,
+        \qquad
+        \bm{b}_{g,0} = \bar{\bm\omega} .
+    \end{aligned}
+\end{equation}
+%
+The gyroscope bias starts at the mean reading on the pad, because the rocket does not turn there. Without a
+magnetometer, $\bar{\bm m}$ is replaced by the body $y$ axis and $\bm{m}_{\text{ned}}$ by the horizontal vector of
+the compass azimuth of that axis (the pad roll, an input). The starting covariance is set in NED and then turned
+into the body frame. Its tilt spread comes from the accelerometer bias and noise averaged over the pad readings,
+and its heading spread from the magnetometer noise, the declination uncertainty and the tilt:
+%
+\begin{equation*}
+    \sigma_{\text{tilt}}^2 = \frac{\sigma_{b_a}^2 + \sigma_a^2/N}{g^2} ,
+    \qquad
+    \sigma_\psi^2 = \left( \frac{\sigma_m}{\sqrt{N}\,\lvert m_h\rvert} \right)^{\!2} + \sigma_{\text{decl}}^2
+        + (\tan\text{dip}\;\sigma_{\text{tilt}})^2 ,
+    \qquad
+    \bm{P}_\theta = \bm{R}_0^{\!\top}\operatorname{diag}(\sigma_{\text{tilt}}^2,\, \sigma_{\text{tilt}}^2,\, \sigma_\psi^2)\,\bm{R}_0 ,
+\end{equation*}
+%
+where $N$ is the number of pad readings and $m_h$ the horizontal part of the field.
+\restodo{the TRIAD method (Shuster and Oh, 1981; Markley and Crassidis, 2014) is cited from memory. Check the
+reference before the text cites it.}
+
+\subsubsection{Zero-velocity updates and liftoff}
+\label{sec:control:ekf:liftoff}
+
+On the pad a zero-velocity update, $z = 0$, $h = v$ and $R = \sigma_{\text{zupt}}^2\bm{1}$, is applied after every
+prediction. It holds the velocity at zero until liftoff, and it is not applied to a sample that is above the
+liftoff threshold. The rule that ends the pad phase is in the readings alone: the filter never looks at the
+truth. The first form of the rule uses a fixed threshold, $\lvert\tilde{\bm f}_k\rvert > n_{\text{lift}}\,g_0$ for
+$N_{\text{lift}}$ consecutive samples:
+%
+\begin{equation}
+    \label{eq:estimation:liftoff}
+    \lvert\tilde{\bm f}_k\rvert > n_{\text{lift}}\, g_0
+    \quad \text{for } N_{\text{lift}} \text{ consecutive samples} ,
+    \qquad n_{\text{lift}} = 2 ,\; N_{\text{lift}} = 3 .
+\end{equation}
+%
+This is the absolute override. The default is the relative rule of the next paragraph. Samples above the
+threshold get no zero-velocity update, and the defaults above are tuning values.
+
+The fixed threshold misses a rocket whose thrust-to-weight ratio is below $n_{\text{lift}}$. So by default the
+threshold follows the specific force measured on the pad, $\bar{f}$, which is the mean of $\lvert\tilde{\bm f}\rvert$
+over the pad readings, with its sample spread $s_f$:
+%
+\begin{equation}
+    \label{eq:estimation:liftoff-relative}
+    \lvert\tilde{\bm f}_k\rvert > \bar{f} + \max\bigl(\varphi\,\bar{f},\; \kappa\, s_f\bigr)
+    \quad \text{for } N_{\text{lift}} \text{ consecutive samples} ,
+    \qquad \varphi = 0.1 ,\; \kappa = 6 ,
+\end{equation}
+%
+with $\varphi$ and $\kappa$ tuning values of the configuration. A rocket whose thrust exceeds $(1+\varphi)$ times
+its weight is detected. The zero-velocity update is withheld above $\bar{f} + \tfrac{1}{2}\max(\cdot)$. Two
+barometer or GPS updates in a row that the gate rejects on the pad end the pad phase, since another sensor has
+seen motion.
+\simtodo{the earlier draft gave the fixed threshold only. The relative rule is the default now; the fixed one
+is the absolute override, and its default in the code is 2 g.}
+
+\subsubsection{Delayed GPS fixes}
+\label{sec:control:estimation:gps-delay}
+
+A GPS fix describes the state at the start of its task, and it reaches the filter after the latency $t_{\text{lat}}$.
+The filter keeps, over the largest latency, the state before each sample, the readings of that step and the
+updates it applied. A fix valid at $t_v$, received at $t_k > t_v$, is applied by replay:
+%
+\begin{equation}
+    \label{eq:estimation:gps-replay}
+    \begin{aligned}
+        &\text{restore } (\bm{x}, \bm{P}) \text{ at the start of the step that contains } t_v ; \quad
+        \text{predict with the stored } (\tilde{\bm f}, \tilde{\bm\omega}) \text{ to } t_v ; \\
+        &\text{apply the fix at } t_v ; \quad
+        \text{then redo the stored predictions and updates in time order up to } t_k .
+    \end{aligned}
+\end{equation}
+%
+Treating the fix as current would leave a position error of about $\lvert\bm{v}\rvert\,(t_k - t_v)$. At 200 m/s and
+a latency of 50 ms that is 10 m. The replay costs a few predictions per fix, one for each sample of the latency.
+
+\subsubsection{What the study found}
+\label{sec:control:ekf:study}
+
+The filter was checked on a Monte Carlo study of the demonstration rocket, with the noisy sensors of the
+test set and 6 flights per case. The study is a check of consistency, and its numbers are for that rocket
+only. For each group of states the normalised squared error (NEES, per degree of freedom) should be near one.
+Values near one mean that the filter's own spread tells the truth about its error.
+%
+\begin{center}
+\small
+\begin{tabular}{llll}
+    \textbf{Group} & \textbf{Burn} & \textbf{Coast} & \textbf{Descent} \\
+    \hline
+    Position, NEES/dof & 0.73 & 1.23 & 1.38 \\
+    Velocity, NEES/dof & 0.73 & 1.00 & 1.35 \\
+    Attitude, NEES/dof & 0.39 & 0.47 & 0.68 \\
+\end{tabular}
+\end{center}
+%
+The planar and six-degree-of-freedom models agree within the noise. The innovation statistic (NIS) of each sensor
+is near one as well: 0.9 to 1.1 per degree of freedom for the barometer, the GPS and the magnetometer in all
+phases, with the 95\% band holding for 91\% to 98\% of the samples. The filter gates very few updates, a
+handful in some thousands. Position and velocity are conservative during the burn, and the attitude is
+conservative throughout. The cause of the burn behaviour is not established.
+
+Two faults were found and corrected during the study. A fixed 2 g threshold did not fire for a rocket with a
+thrust-to-weight ratio of 1.85, and the zero-velocity updates held the velocity at zero for about half a second
+after ignition; the relative rule above fixed it. A point mass has no angular acceleration in the model, and its
+IMU truth omitted the lever-arm term $(\mathrm{d}\bm\omega/\mathrm{d}t)\times\bm{r}$ for the velocity of the unit; the backward
+difference of \eqref{eq:sensors:kinematic-alpha} fixed it.
+
+The study has limits that the text must not hide. Each case has 6 flights where 100 are called for by the
+specification. The covariance is diagonal in the check, so cross-correlations were not tested. The filter does
+not estimate the scale factor or the misalignment, and the test sensors do not have them. The barometer's port
+error is not corrected by the filter: the innovations show it at once, the gate then rejects about 40\% of the
+barometer updates, and the position is no longer consistent (NEES 9 to 11). A correction in the filter is for
+the user to decide.
