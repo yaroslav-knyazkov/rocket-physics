@@ -1,0 +1,26 @@
+% DE-A4: planar 3DOF. To be merged into systems/flight.tex and systems/rail.tex when the LaTeX
+% rework lands. Body axes: x forward (nose), y right, z down; R turns body into NED.
+
+% --- flight.tex ---
+The planar model is the six-degree-of-freedom model held in the vertical plane of unit horizontal
+normal $\mathbf n$ (the plane through the rail, $\mathbf n = (-\sin\psi_r, \cos\psi_r, 0)$), with
+$\mathbf y_b = \mathbf n$ and $\mathbf x_b$ in the plane. The wind, the force, the moment and the
+body rate are projected onto it:
+\begin{equation}\label{eq:flight:planar-constraint}
+  \mathbf v_{air} \to \mathbf v_{air} - (\mathbf v_{air}\cdot\mathbf n)\,\mathbf n, \qquad
+  \mathbf F \to \mathbf F - (\mathbf F\cdot\mathbf n)\,\mathbf n, \qquad
+  \mathbf M \to M_y\,\mathbf e_y, \qquad \boldsymbol\omega \to \omega_y\,\mathbf e_y
+\end{equation}
+so that $I_{yy}\,\dot\omega_y = M_y$ (the gyroscopic term $\boldsymbol\omega \times \mathbf I\boldsymbol\omega$ vanishes). After every step $\mathbf x_b$ loses its part along $\mathbf n$ and is renormalised, and the attitude is rebuilt as $[\mathbf x_b, \mathbf n, \mathbf x_b \times \mathbf n]$.
+
+Once the first parachute of a member opens, that member continues as a point mass: $\boldsymbol\omega = 0$, no moment, the attitude held (decision D8; the log records \texttt{attitude\_released}).
+
+Step size. RK4 follows the pitch oscillation of natural frequency
+$\omega_n^2 = q S C_{N\alpha}(x_{cp} - x_{cg}) / I_{yy}$ to about $10^{-4}$ per cycle while $\omega_n \Delta t \le 0.3$; the stability limit is $2.8$. A longer step is refused.
+
+% --- rail.tex ---
+A rigid body rides the rail with its axis along it and no body rate; at the rail exit the full state is continuous:
+\begin{equation}\label{eq:rail:attitude}
+  \mathbf x_b = \hat{\mathbf e}_{rail}, \qquad \mathbf y_b = (-\sin\psi_r, \cos\psi_r, 0), \qquad
+  \mathbf z_b = \mathbf x_b \times \mathbf y_b, \qquad \boldsymbol\omega = 0
+\end{equation}

@@ -31,6 +31,8 @@ Implements: eq:estimation:ekf-predict
 Implements: eq:estimation:ekf-error
 Implements: eq:estimation:ekf-q
 Implements: eq:estimation:ekf-update
+Implements: eq:estimation:liftoff
+Implements: eq:estimation:gps-replay
 Docs: dev/docs/latex/control/estimation.tex.
 """
 
@@ -38,6 +40,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from enum import Enum
 
 import numpy as np
 
@@ -447,6 +450,40 @@ class EkfSnapshot:
     body_rate: np.ndarray
 
 
+class FlightPhase(Enum):
+    PAD = "pad"  # at rest: zero-velocity updates at the IMU rate
+    FLIGHT = "flight"  # liftoff seen in the readings
+
+
+class ReplayBufferError(ValueError):
+    """A delayed fix is older than the filter remembers (or the buffer is switched off)."""
+
+
+@dataclass(frozen=True)
+class _ImuStep:
+    """One prediction in the replay buffer: the state before it and the readings it used."""
+
+    before: EkfSnapshot
+    specific_force: np.ndarray
+    angular_rate: np.ndarray
+    dt: float
+
+    @property
+    def end_time(self) -> float:
+        return self.before.time + self.dt
+
+
+@dataclass(frozen=True)
+class _LoggedUpdate:
+    """A measurement update already applied, kept so a replay can apply it again in order."""
+
+    time: float
+    apply: Callable[[ErrorStateEkf], object]
+
+
+_TIME_EPS = 1e-9  # s, slack when comparing times that were built by adding steps
+
+
 class ErrorStateEkf:
     def __init__(
         self,
@@ -462,6 +499,10 @@ class ErrorStateEkf:
         gravity: float | Callable[[float], float] = STANDARD_GRAVITY_M_S2,
         gate_probability: float | None = 1e-3,
         time: float = 0.0,
+        replay_horizon: float = 0.0,
+        zupt_std: float | None = None,
+        liftoff_threshold_g: float = 2.0,
+        liftoff_samples: int = 3,
     ) -> None:
         """Start at `attitude` (unit quaternion, body -> NED) with the error covariance `covariance`
         (15x15, or 16x16 when `baro_bias` is given: the barometer bias is then estimated).
@@ -469,6 +510,12 @@ class ErrorStateEkf:
         `gravity` is a number or a function of height above the pad (m/s^2, along Down).
         `gate_probability` is the false-rejection probability of the chi-square gate; `None`
         turns the gate off.
+
+        `replay_horizon` (s) is how far back a delayed GPS fix may be (`update_gps_delayed`);
+        0 keeps no history. `zupt_std` (m/s) starts the filter on the pad: `process_imu` then
+        applies a zero-velocity update with that spread on every sample until the readings show
+        liftoff, `|f| > liftoff_threshold_g g0` on `liftoff_samples` samples in a row (both are
+        tuning values). `None` starts in flight.
         """
         zero = np.zeros(3)
         q = np.asarray(attitude, dtype=float)
@@ -493,13 +540,50 @@ class ErrorStateEkf:
         self._body_rate = zero.copy()
         self._innovations: dict[str, InnovationStats] = {}
         self.rejected_count: dict[str, int] = {}
+        if replay_horizon < 0.0:
+            raise ValueError("replay_horizon must not be negative")
+        self._replay_horizon = float(replay_horizon)
+        self._steps: list[_ImuStep] = []
+        self._update_log: list[_LoggedUpdate] = []
+        self._phase = FlightPhase.FLIGHT if zupt_std is None else FlightPhase.PAD
+        self._zupt_std = zupt_std
+        self._liftoff_threshold = liftoff_threshold_g * STANDARD_GRAVITY_M_S2
+        self._liftoff_samples = liftoff_samples
+        self._liftoff_count = 0
+        self.liftoff_time: float | None = None
 
     # --- prediction ------------------------------------------------------------------------
+
+    def process_imu(self, specific_force: np.ndarray, angular_rate: np.ndarray, dt: float) -> None:
+        """One IMU sample: predict, and on the pad hold the velocity at zero until liftoff.
+
+        Liftoff is read from the accelerometer alone, never from the truth. A sample above the
+        threshold is not used for a zero-velocity update (the rocket may already be moving);
+        `liftoff_samples` of them in a row end the pad phase.
+        """
+        self.predict(specific_force, angular_rate, dt)
+        if self._phase is not FlightPhase.PAD:
+            return
+        if np.linalg.norm(specific_force) > self._liftoff_threshold:
+            self._liftoff_count += 1
+            if self._liftoff_count >= self._liftoff_samples:
+                self._phase = FlightPhase.FLIGHT
+                self.liftoff_time = self._time
+        else:
+            self._liftoff_count = 0
+            assert self._zupt_std is not None
+            self.update_zero_velocity(self._zupt_std)
+
+    @property
+    def phase(self) -> FlightPhase:
+        return self._phase
 
     def predict(self, specific_force: np.ndarray, angular_rate: np.ndarray, dt: float) -> None:
         """Advance by `dt` with the readings `f~`, `w~` held over the step."""
         f_raw = np.asarray(specific_force, dtype=float)
         w_raw = np.asarray(angular_rate, dtype=float)
+        if self._replay_horizon > 0.0:
+            self._steps.append(_ImuStep(self.snapshot(), f_raw.copy(), w_raw.copy(), dt))
         x = self._nominal
         gravity = self._gravity(-float(x.position[2]))
         F = transition_matrix(x, f_raw, w_raw, dt)
@@ -510,12 +594,14 @@ class ErrorStateEkf:
         self._specific_force = f_raw - x.accel_bias
         self._body_rate = w_raw - x.gyro_bias
         self._time += dt
+        self._trim_history()
 
     # --- updates ---------------------------------------------------------------------------
 
     def update_baro(self, height: float, height_std: float, lag_time: float = 0.0) -> bool:
         """A height above the pad from the barometer (up positive). `lag_time` is the sensor's lag:
         the reading is of the height `lag_time` ago, which adds `(lag_time v_D)^2` to the noise."""
+        self._log_update(lambda ekf: ekf.update_baro(height, height_std, lag_time))
         predicted, H = baro_model(self._nominal)
         variance = height_std**2 + (lag_time * self._nominal.velocity[2]) ** 2
         return self._apply("baro", np.array([height]) - predicted, H, np.array([[variance]]))
@@ -528,6 +614,9 @@ class ErrorStateEkf:
         lever: np.ndarray | None = None,
     ) -> bool:
         """A GPS position (NED, antenna). `lever` is IMU -> antenna in the body frame."""
+        self._log_update(
+            lambda ekf: ekf.update_gps_position(position, horizontal_std, vertical_std, lever)
+        )
         predicted, H = gps_position_model(self._nominal, _vector_or_zero(lever))
         R = np.diag([horizontal_std**2, horizontal_std**2, vertical_std**2])
         return self._apply("gps_position", np.asarray(position, dtype=float) - predicted, H, R)
@@ -536,6 +625,7 @@ class ErrorStateEkf:
         self, velocity: np.ndarray, std: float, lever: np.ndarray | None = None
     ) -> bool:
         """A GPS velocity (NED, antenna)."""
+        self._log_update(lambda ekf: ekf.update_gps_velocity(velocity, std, lever))
         predicted, H = gps_velocity_model(self._nominal, _vector_or_zero(lever), self._body_rate)
         R = np.eye(3) * std**2
         return self._apply("gps_velocity", np.asarray(velocity, dtype=float) - predicted, H, R)
@@ -557,14 +647,129 @@ class ErrorStateEkf:
 
     def update_mag(self, field_body: np.ndarray, std: float, field_ned: np.ndarray) -> bool:
         """A calibrated magnetometer reading against the known field `field_ned`."""
+        self._log_update(lambda ekf: ekf.update_mag(field_body, std, field_ned))
         predicted, H = magnetometer_model(self._nominal, np.asarray(field_ned, dtype=float))
         R = np.eye(3) * std**2
         return self._apply("mag", np.asarray(field_body, dtype=float) - predicted, H, R)
 
     def update_zero_velocity(self, std: float) -> bool:
         """On the pad: the velocity is zero, to within `std` (m/s)."""
+        self._log_update(lambda ekf: ekf.update_zero_velocity(std))
         predicted, H = zero_velocity_model(self._nominal)
         return self._apply("zupt", -predicted, H, np.eye(3) * std**2)
+
+    # --- delayed fixes: buffer and replay ---------------------------------------------------
+
+    @property
+    def oldest_replayable_time(self) -> float | None:
+        """The earliest measurement time `update_gps_delayed` accepts (None: no history)."""
+        return self._steps[0].before.time if self._steps else None
+
+    def update_gps_delayed(
+        self,
+        measurement_time: float,
+        position: np.ndarray,
+        velocity: np.ndarray,
+        horizontal_std: float,
+        vertical_std: float,
+        velocity_std: float,
+        lever: np.ndarray | None = None,
+    ) -> tuple[bool, bool]:
+        """A GPS fix valid at `measurement_time`, which arrived late (Larsen et al. 1998).
+
+        The filter goes back to the start of the IMU step that contains `measurement_time`,
+        predicts to that instant, applies the fix there, and runs everything it had done since
+        (predictions with the stored readings, and the other updates) again up to now. Applying
+        the fix as if it were current would be wrong by `v * latency`.
+
+        Raises `ReplayBufferError` when the fix is older than the buffer (`replay_horizon`).
+        Returns the gate verdicts of position and velocity, like `update_gps`.
+        """
+        if measurement_time > self._time + _TIME_EPS:
+            raise ValueError(
+                f"a GPS fix cannot be valid in the future (t = {measurement_time:.4f} s, "
+                f"filter time {self._time:.4f} s)"
+            )
+        if measurement_time >= self._time - _TIME_EPS:
+            return self.update_gps(
+                position, velocity, horizontal_std, vertical_std, velocity_std, lever
+            )
+        oldest = self.oldest_replayable_time
+        if oldest is None or measurement_time < oldest - _TIME_EPS:
+            raise ReplayBufferError(
+                f"the GPS fix is valid at t = {measurement_time:.4f} s, but the replay buffer "
+                + (
+                    "is off (replay_horizon = 0)"
+                    if oldest is None
+                    else f"starts at t = {oldest:.4f} s (replay_horizon = "
+                    f"{self._replay_horizon:g} s, filter time {self._time:.4f} s); "
+                    "raise replay_horizon above the GPS latency"
+                )
+            )
+        verdicts: list[tuple[bool, bool]] = []
+
+        def apply_fix(ekf: ErrorStateEkf) -> None:
+            verdicts.append(
+                ekf.update_gps(
+                    position, velocity, horizontal_std, vertical_std, velocity_std, lever
+                )
+            )
+
+        rejected_before = dict(self.rejected_count)
+        self._replay_with(_LoggedUpdate(measurement_time, apply_fix))
+        # Re-run updates must not count their rejections twice; the fix's own are kept.
+        self.rejected_count = rejected_before
+        position_ok, velocity_ok = verdicts[-1]
+        for name, ok in (("gps_position", position_ok), ("gps_velocity", velocity_ok)):
+            if not ok:
+                self.rejected_count[name] = self.rejected_count.get(name, 0) + 1
+        return position_ok, velocity_ok
+
+    def _replay_with(self, late: _LoggedUpdate) -> None:
+        """Roll back to the step holding `late.time`, then redo history with `late` in place."""
+        k = next(
+            i
+            for i in range(len(self._steps) - 1, -1, -1)
+            if self._steps[i].before.time <= late.time + _TIME_EPS
+        )
+        start = self._steps[k].before.time
+        tail = self._steps[k:]
+        events = [u for u in self._update_log if u.time > start + _TIME_EPS]
+        position = sum(1 for u in events if u.time <= late.time + _TIME_EPS)
+        events.insert(position, late)
+        self._steps = self._steps[:k]
+        self._update_log = [u for u in self._update_log if u.time <= start + _TIME_EPS]
+        self.restore(tail[0].before)
+
+        for step in tail:
+            end = step.end_time
+            done = 0.0  # part of this step already predicted
+            while events and events[0].time < end - _TIME_EPS:
+                event = events.pop(0)
+                part = event.time - (step.before.time + done)
+                if part > _TIME_EPS:
+                    self.predict(step.specific_force, step.angular_rate, part)
+                    done += part
+                event.apply(self)
+            if step.dt - done > _TIME_EPS:
+                self.predict(step.specific_force, step.angular_rate, step.dt - done)
+            while events and events[0].time <= end + _TIME_EPS:
+                events.pop(0).apply(self)
+
+    def _log_update(self, apply: Callable[[ErrorStateEkf], object]) -> None:
+        if self._replay_horizon > 0.0:
+            self._update_log.append(_LoggedUpdate(self._time, apply))
+
+    def _trim_history(self) -> None:
+        """Forget steps that ended more than `replay_horizon` ago, and the updates before them."""
+        if self._replay_horizon <= 0.0:
+            return
+        keep_from = self._time - self._replay_horizon
+        while self._steps and self._steps[0].end_time < keep_from - _TIME_EPS:
+            self._steps.pop(0)
+        if self._steps:
+            oldest = self._steps[0].before.time
+            self._update_log = [u for u in self._update_log if u.time > oldest - _TIME_EPS]
 
     def _apply(self, name: str, innovation: np.ndarray, H: np.ndarray, R: np.ndarray) -> bool:
         result = gated_update(self._P, innovation, H, R, self._gate_probability)

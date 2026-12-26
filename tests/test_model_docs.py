@@ -293,6 +293,11 @@ PENDING_DOC_LABELS = frozenset(
         "eq:sensors:imu-truth",
         "eq:sensors:inertial",
         "eq:sensors:mag",
+        # DE-E2 (equations in dev/docs/latex-pending/de-e2.tex)
+        "eq:estimation:triad",
+        "eq:estimation:liftoff",
+        # DE-E3 (equations in dev/docs/latex-pending/de-e3.tex)
+        "eq:estimation:gps-replay",
         # DE-E1
         "eq:estimation:ekf-error",
         "eq:estimation:ekf-predict",
@@ -309,6 +314,9 @@ PENDING_DOC_LABELS = frozenset(
         "eq:flight:jet-damping",
         "eq:flight:rigid-loads",
         "eq:thrust:misalignment",
+        # DE-A4 (equations in dev/docs/latex-pending/de-a4.tex)
+        "eq:flight:planar-constraint",
+        "eq:rail:attitude",
     }
 )
 

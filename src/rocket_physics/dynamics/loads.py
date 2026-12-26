@@ -42,6 +42,7 @@ from rocket_physics.dynamics.attitude import rotation_matrix
 from rocket_physics.dynamics.axis import norm
 from rocket_physics.dynamics.forces import drag_force, weight
 from rocket_physics.dynamics.parachute import chute_drag_vector
+from rocket_physics.dynamics.surroundings import Conditions
 from rocket_physics.dynamics.translational import Air, ForceSources, ModelOutput, canopy_density
 from rocket_physics.errors import ConfigError, ModelError
 from rocket_physics.models.mass.properties import MassProperties
@@ -237,9 +238,32 @@ class LoadsBreakdown:
     terms: dict[str, Loads]
     inertia: np.ndarray  # (N, 3, 3), the inertia the moment acts on
     x_cg: np.ndarray  # (N,), metres aft of the nose tip
+    flow: FlowAngles  # the angles the aerodynamic terms were computed at
+    mach: np.ndarray  # (N,)
+    dynamic_pressure: np.ndarray  # (N,), Pa
 
 
 # -- the loads ----------------------------------------------------------------------------------
+
+
+def air_around(
+    sources: ForceSources, t: float | np.ndarray, pos: np.ndarray, vel: np.ndarray
+) -> tuple[Conditions, Air, np.ndarray]:
+    """The surroundings at `pos`, the air the body moves through (`Air`, with its state) and the
+    Mach number (0 where the atmosphere gives no speed of sound, as in the point mass). A rigid
+    body needs an atmosphere: its aerodynamic loads depend on it."""
+    where = sources.surroundings.at(t, pos)
+    v_rel = vel - where.v_air
+    speed = norm(v_rel)
+    if sources.atmosphere is None:
+        raise ModelError("a rigid-body flight needs an atmosphere: the aerodynamic loads need it")
+    state = sources.atmosphere.state(where.altitude)
+    air = Air(where.altitude, v_rel, speed, state)
+    if state.speed_of_sound is None:
+        mach = np.zeros_like(speed)  # a flat drag; the scenario checks this is allowed
+    else:
+        mach = speed / state.speed_of_sound
+    return where, air, mach
 
 
 def total_loads(
@@ -257,17 +281,9 @@ def total_loads(
     mass = y[:, _COLUMNS["mass"]][:, 0]
     quat, omega = y[:, _COLUMNS["quat"]], y[:, _COLUMNS["omega"]]
 
-    where = sources.surroundings.at(t, pos)
-    v_rel = vel - where.v_air
-    speed = norm(v_rel)
-    if sources.atmosphere is None:
-        raise ModelError("a rigid-body flight needs an atmosphere: the aerodynamic loads need it")
-    state = sources.atmosphere.state(where.altitude)
-    air = Air(where.altitude, v_rel, speed, state)
-    if state.speed_of_sound is None:
-        mach = np.zeros_like(speed)  # a flat drag; the scenario checks this is allowed
-    else:
-        mach = speed / state.speed_of_sound
+    where, air, mach = air_around(sources, t, pos, vel)
+    v_rel, speed, state = air.v_rel, air.speed, air.state
+    assert state is not None  # air_around refused a missing atmosphere
     flow = flow_angles(axes.to_body(v_rel))
     x_cg, inertia = rigid.mass.at(mass)
 
@@ -293,7 +309,8 @@ def total_loads(
 
     force = sum(term.force for term in terms.values())
     moment = sum(term.moment for term in terms.values())
-    return LoadsBreakdown(force, moment, terms, inertia, x_cg)
+    dynamic_pressure = 0.5 * state.density * speed**2
+    return LoadsBreakdown(force, moment, terms, inertia, x_cg, flow, mach, dynamic_pressure)
 
 
 def _no_moment(force: np.ndarray) -> Loads:

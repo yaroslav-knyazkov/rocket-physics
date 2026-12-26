@@ -1,0 +1,35 @@
+% DE-E2: pad alignment and liftoff (estimation/alignment.py, estimation/ekf.py::process_imu).
+% Goes into control/estimation.tex when the LaTeX is merged.
+
+\subsection{Pad alignment}
+
+At rest the accelerometer reads the reaction to gravity, $\bar f$ (up), and the magnetometer the
+field, $\bar m$. TRIAD with gravity as the primary vector (no Euler angles, so a vertical rail is
+not singular):
+
+\begin{equation}\label{eq:estimation:triad}
+\begin{aligned}
+t_1&=\frac{\bar f}{|\bar f|},\quad t_2=\frac{\bar f\times\bar m}{|\bar f\times\bar m|},\quad t_3=t_1\times t_2,\\
+T_1&=(0,0,-1)^\top,\quad T_2=\frac{T_1\times m_\text{ned}}{|T_1\times m_\text{ned}|},\quad T_3=T_1\times T_2,\\
+R_0&=[T_1\,T_2\,T_3]\,[t_1\,t_2\,t_3]^\top,\qquad b_{g,0}=\bar\omega .
+\end{aligned}
+\end{equation}
+
+Without a magnetometer $\bar m$ is replaced by the body $y$ axis and $m_\text{ned}$ by the
+horizontal vector of the compass azimuth of that axis (the pad roll). Starting covariance, in NED
+then rotated to the body frame:
+$\sigma_\text{tilt}^2=(\sigma_{b_a}^2+\sigma_a^2/N)/g^2$,
+$\sigma_\psi^2=\bigl(\sigma_m/(\sqrt N\,|m_h|)\bigr)^2+\sigma_\text{decl}^2+(\tan\text{dip}\,\sigma_\text{tilt})^2$,
+$P_\theta=R_0^\top\mathrm{diag}(\sigma_\text{tilt}^2,\sigma_\text{tilt}^2,\sigma_\psi^2)R_0$.
+
+\subsection{Liftoff}
+
+On the pad a zero-velocity update ($z=0$, $h=v$, $R=\sigma_\text{zupt}^2I$) is applied after every
+prediction. Liftoff is declared from the readings alone:
+
+\begin{equation}\label{eq:estimation:liftoff}
+|\tilde f_k|>n_\text{lift}\,g_0\ \text{ for } N_\text{lift} \text{ consecutive samples}
+\end{equation}
+
+Samples over the threshold get no zero-velocity update. Defaults $n_\text{lift}=2$, $N_\text{lift}=3$
+(tuning values).

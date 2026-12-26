@@ -147,7 +147,16 @@ class Trajectory:
 
 # Produced by the integrator's event machinery, not re-derived downstream (§5.2).
 EVENT_KINDS = frozenset(
-    {"rail_exit", "burnout", "apogee", "max_q", "ground_impact", "airbrake_open", "parachute_open"}
+    {
+        "rail_exit",
+        "burnout",
+        "apogee",
+        "max_q",
+        "ground_impact",
+        "airbrake_open",
+        "parachute_open",
+        "attitude_released",  # a rigid body continues as a point mass under its first canopy
+    }
 )
 
 

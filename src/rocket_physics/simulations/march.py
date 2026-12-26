@@ -191,6 +191,7 @@ class _March:
             else np.zeros(n_members, dtype=bool)
         )
         self.landed = np.zeros(n_members, dtype=bool)
+        self.attitude_released = np.zeros(n_members, dtype=bool)  # a rigid body under a canopy
         self.apogee_seen = np.zeros(n_members, dtype=bool)
         self.rest = np.zeros_like(y0)  # the state of a landed member
         self.touchdown_velocity = np.full((n_members, 3), np.nan)
@@ -259,6 +260,8 @@ class _March:
     def _step(self, step: int, t_lo: float, t_hi: float) -> np.ndarray:
         current = self.y[:, step, :]
         flying = ~self.on_rail & ~self.landed
+        if flying.any():
+            self.dynamics.check_step(self.models.sources, t_lo, current[flying], t_hi - t_lo)
         if self.on_rail.all():
             nxt = current.copy()
         else:
@@ -365,6 +368,20 @@ class _March:
         self.deployment.open(p, member)
         self.events.append(Event(time=t, index=member, kind="parachute_open", canopy=p + 1))
 
+    def _release_attitude(self, member: int, y: np.ndarray, t: float) -> np.ndarray:
+        """A rigid body whose first canopy has just opened continues as a point mass: the model
+        drops its body rate, and the log says so. Nothing happens to a point mass."""
+        if (
+            self.attitude_released[member]
+            or self.deployment.cd_area(slice(member, member + 1)) is None
+        ):
+            return y
+        self.attitude_released[member] = True
+        if "quat" not in self.dynamics.layout.slices:
+            return y
+        self.events.append(Event(time=t, index=member, kind="attitude_released"))
+        return self.dynamics.canopy_open(y)
+
     def _land(self, member: int, y: np.ndarray, t: float) -> None:
         """Touch-down: the member rests where it hit, on the ground plane (Down = 0 at the pad)."""
         self.landed[member] = True
@@ -406,6 +423,7 @@ class _March:
             t_lo += tau
             for _, apply in events:
                 apply(member, y, t_lo)
+            y = self._release_attitude(member, y, t_lo)
             if self.landed[member]:
                 return self.rest[member]
             if t_lo >= t_hi:

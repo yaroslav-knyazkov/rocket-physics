@@ -55,6 +55,18 @@ class TaggedPointMass:
     def at_rest(self, y: np.ndarray, mass: float, down: float) -> np.ndarray:
         return rest_state(self.layout, y, mass, down)
 
+    def world(self, sources):  # type: ignore[no-untyped-def]
+        return sources
+
+    def canopy_open(self, y: np.ndarray) -> np.ndarray:
+        return y
+
+    def check_step(self, sources, t, y, dt) -> None:  # type: ignore[no-untyped-def]
+        """Nothing to check."""
+
+    def aux(self, sources, t, y, released) -> dict[str, np.ndarray]:  # type: ignore[no-untyped-def]
+        return {}
+
 
 def _models(dynamics) -> FlightModels:  # type: ignore[no-untyped-def]
     sources = ForceSources(

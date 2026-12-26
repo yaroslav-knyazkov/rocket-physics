@@ -4,19 +4,25 @@
 Implements: eq:rail:kinematics
 Implements: eq:rail:along
 Implements: eq:rail:holddown
+Implements: eq:rail:attitude
 
 On the rail the vehicle has one degree of freedom along the fixed direction `e`. The force is
 the same sum as in free flight; only its component along `e` moves the vehicle. While thrust
 does not lift it (`s_dot <= 0`, `s <= 0`, `s_ddot <= 0`) it is held at rest on the pad, mass
 still burning. The pad is the origin of the state, so `pos = s e`.
+
+A rigid body rides the rail with its axis along it and no body rate (`rail_attitude`); the
+rail carries the moment.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 
 import numpy as np
 
+from rocket_physics.dynamics.attitude import quat_from_matrix
 from rocket_physics.dynamics.translational import ForceSources, ModelOutput, StepRHS, total_force
 
 #: A member starts on the rail only if it is on the pad (within this many metres) and moves
@@ -36,6 +42,36 @@ def from_rail_state(r: np.ndarray, rail_direction: np.ndarray) -> np.ndarray:
     return np.concatenate(
         [r[:, 0:1] * rail_direction, r[:, 1:2] * rail_direction, r[:, 2:3]], axis=-1
     )
+
+
+def rail_plane_normal(rail_azimuth_deg: float) -> np.ndarray:
+    """The unit normal `n = (-sin psi, cos psi, 0)` of the vertical plane through the rail, `psi`
+    the compass bearing of the rail (degrees). The rocket's `y_b` axis lies along it."""
+    psi = math.radians(rail_azimuth_deg)
+    return np.array([-math.sin(psi), math.cos(psi), 0.0])
+
+
+def rail_attitude(rail_direction: np.ndarray, normal: np.ndarray) -> np.ndarray:
+    """The attitude quaternion `(N, 4)` of a rigid body on the rail: `x_b = e_rail`, `y_b = n`,
+    `z_b = x_b x y_b` (`normal` is the plane normal, perpendicular to every rail direction).
+
+    Implements: eq:rail:attitude
+    """
+    x_b = np.asarray(rail_direction, dtype=float)
+    y_b = np.broadcast_to(normal, x_b.shape)
+    axes = np.stack([x_b, y_b, np.cross(x_b, y_b)], axis=-1)  # columns x_b, y_b, z_b
+    return quat_from_matrix(axes)
+
+
+def rigid_from_rail_state(
+    r: np.ndarray, rail_direction: np.ndarray, normal: np.ndarray, n_state: int
+) -> np.ndarray:
+    """`(s, s_dot, m)` -> the full rigid-body state `(N, n_state)`: the point-mass columns of
+    `from_rail_state`, then `quat = rail_attitude`, `omega = 0` (and zero actuator states)."""
+    y = np.zeros((r.shape[0], n_state))
+    y[:, 0:7] = from_rail_state(r, rail_direction)
+    y[:, 7:11] = rail_attitude(rail_direction, normal)
+    return y
 
 
 def starts_on_rail(y0: np.ndarray, rail_direction: np.ndarray) -> np.ndarray:

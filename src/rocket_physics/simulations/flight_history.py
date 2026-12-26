@@ -8,7 +8,7 @@ formula.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -20,6 +20,18 @@ from rocket_physics.errors import ConfigError
 from rocket_physics.models.registry import ModelRegistry
 from rocket_physics.simulations.scenario_models import resolve_scenario_models
 from rocket_physics.types.results import SimulationResult
+
+#: The series of a rigid-body run (`dynamics/rigid_body.py::rigid_body_aux`) the history carries.
+BODY_AUX = (
+    "alpha",
+    "beta",
+    "alpha_total",
+    "x_cg",
+    "x_cp",
+    "static_margin",
+    "pitch_moment",
+    "pitch_rate",
+)
 
 
 @dataclass(frozen=True)
@@ -50,9 +62,13 @@ class FlightHistory:
     thrust: np.ndarray
     mass: np.ndarray
     acceleration: np.ndarray
+    #: What a rigid body adds (the `BODY_AUX` series of the trajectory, as the loads computed
+    #: them in the run); empty for the point mass. NaN after a canopy took the attitude.
+    body: dict[str, np.ndarray] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, list[float]]:
-        return {name: array.tolist() for name, array in vars(self).items()}
+        series = {name: array for name, array in vars(self).items() if name != "body"}
+        return {name: array.tolist() for name, array in {**series, **self.body}.items()}
 
 
 def flight_history(
@@ -92,6 +108,7 @@ def flight_history(
         thrust=thrust * np.ones_like(t),
         mass=trajectory.y[0, :, 6],
         acceleration=_acceleration(t, vel, result),
+        body={name: trajectory.aux[name][0] for name in BODY_AUX if name in trajectory.aux},
     )
 
 

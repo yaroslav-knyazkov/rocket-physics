@@ -83,13 +83,12 @@ def test_a_named_thrust_curve_is_a_model_error() -> None:
         _run(data, 1.0)
 
 
-@pytest.mark.parametrize(("dynamics", "milestone"), [("planar", "M2"), ("6dof", "M3")])
-def test_dynamics_other_than_point_fail_loudly(dynamics: str, milestone: str) -> None:
+def test_6dof_still_fails_loudly_until_it_is_built() -> None:
     data = _load_demo_rocket_data()
-    data["dynamics"] = dynamics
+    data["dynamics"] = "6dof"
     data["rocket"]["rigid_body"] = {"c_mq": -25.0, "c_lp": -0.5}
     data["motor"]["propellant_inertia"] = {"roll": 0.0004, "pitch": 0.02}
-    with pytest.raises(ModelError, match=milestone):
+    with pytest.raises(ModelError, match="M3"):
         _run(data, 1.0)
 
 

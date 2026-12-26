@@ -1,5 +1,6 @@
-"""`simulations/flight.py` -- L3: one flight of the point mass, with the launch rail and, if the
-scenario has them, parachutes (architecture-eci-frames §6.5, §6.6; parachute.tex).
+"""`simulations/flight.py` -- L3: one flight of the point mass or of a planar rigid rocket, with the
+launch rail and, if the scenario has them, parachutes (architecture-eci-frames §6.5, §6.6;
+architecture-dof-ekf §5; parachute.tex).
 
 `simulations/march.py` runs the steps. A member stops at the ground: it is located by bisection,
 rests at the landing point, and the run ends once every member has landed, so the trajectory may
@@ -13,6 +14,7 @@ a flight starts at ignition, at rest on the pad, on the site's rail.
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 
@@ -23,12 +25,13 @@ from rocket_physics.actuators.interface import Actuator
 from rocket_physics.config.recovery import Parachute
 from rocket_physics.config.scenario import Scenario
 from rocket_physics.config.schema_version import CURRENT_SCHEMA_VERSION
+from rocket_physics.dynamics.attitude import rotation_matrix
 from rocket_physics.dynamics.axis import direction, norm, point_mass_axis
 from rocket_physics.dynamics.frames import rail_direction_ned
 from rocket_physics.dynamics.models import Dynamics, PointMass
 from rocket_physics.dynamics.surroundings import AirVelocity, Gravity, Surroundings
 from rocket_physics.dynamics.translational import DragFn, ExtraForce, ForceSources, ModelOutput
-from rocket_physics.errors import ConfigError, ModelError
+from rocket_physics.errors import ConfigError
 from rocket_physics.metrics import flight as flight_metrics
 from rocket_physics.metrics import impact as impact_metrics
 from rocket_physics.models.protocols import AtmosphereModel, AtmosphereState
@@ -38,7 +41,10 @@ from rocket_physics.progress import NullSink, ProgressSink
 from rocket_physics.simulations.control_loop import FlightControl
 from rocket_physics.simulations.march import FlightModels, MarchResult, march
 from rocket_physics.simulations.scenario_control import Controller, control_from_scenario
-from rocket_physics.simulations.scenario_models import resolve_scenario_models
+from rocket_physics.simulations.scenario_models import (
+    dynamics_from_scenario,
+    resolve_scenario_models,
+)
 from rocket_physics.types.frames import LaunchFrame
 from rocket_physics.types.results import Landing, Provenance, SimulationResult
 from rocket_physics.types.state import State
@@ -61,18 +67,12 @@ def run_flight_from_scenario(
     `[control]` and `[airbrake]` of the scenario close a loop around the flight
     (`scenario_control.py`). `controller` (any `estimate -> command` callable) and `actuator`
     (any `Actuator` with a force and no moment) replace the ones its law would build."""
-    if scenario.dynamics != "point":
-        raise ModelError(
-            f"dynamics={scenario.dynamics!r} is not implemented yet "
-            "(planar is M2, 6dof is M3); only 'point' runs"
-        )
     models = resolve_scenario_models(scenario, registry)
     site = scenario.site
-    dynamics = PointMass()
-    y0 = np.zeros((n_members, dynamics.layout.n_state))
+    dynamics = dynamics_from_scenario(scenario, models)
     liftoff_mass = scenario.rocket.dry_mass + scenario.motor.propellant_mass
-    y0[:, dynamics.layout.slices["mass"]] = liftoff_mass
     rail = rail_direction_ned(site.rail_elevation, site.rail_azimuth)
+    y0 = _pad_state(dynamics, np.tile(rail, (n_members, 1)), liftoff_mass)
     frame = LaunchFrame(earth="flat", latitude=site.latitude, elevation=site.elevation)
     duration = scenario.integration.duration if flight_duration_s is None else flight_duration_s
     control = control_from_scenario(scenario, models, registry, frame, controller, actuator)
@@ -109,6 +109,18 @@ def run_flight_from_scenario(
     )
     # The echo lets a result be read (and its aero history computed) without the scenario at hand.
     return replace(result, config_echo=scenario.model_dump(mode="json"))
+
+
+def _pad_state(dynamics: Dynamics, rail_direction: np.ndarray, mass: float) -> np.ndarray:
+    """Every member at rest on the pad with `mass`. A rigid body lies along the rail."""
+    n_members = rail_direction.shape[0]
+    if "quat" in dynamics.layout.slices:
+        on_rail = np.zeros((n_members, 3))
+        on_rail[:, 2] = mass
+        return dynamics.on_rail_state(on_rail, rail_direction)
+    y0 = np.zeros((n_members, dynamics.layout.n_state))
+    y0[:, dynamics.layout.slices["mass"]] = mass
+    return y0
 
 
 def run_flight(
@@ -161,8 +173,10 @@ def run_flight(
         _check_control_fits(control, y0, t_grid)
         extra_forces = (*extra_forces, control.force)
     surroundings = Surroundings(frame, gravity, air_velocity)
-    sources = ForceSources(
-        surroundings, thrust, drag, extra_forces, atmosphere, thrust_at_altitude, drag_in_air
+    sources = dynamics.world(
+        ForceSources(
+            surroundings, thrust, drag, extra_forces, atmosphere, thrust_at_altitude, drag_in_air
+        )
     )
 
     flown = march(
@@ -175,6 +189,8 @@ def run_flight(
         () if burnout_time is None else (burnout_time,),
         None if control is None else control.before_step,
     )
+    body_aux = dynamics.aux(sources, flown.t, flown.y, flown.chute_cd_area > 0.0)
+    _warn_about_the_body(body_aux, flown.on_rail)
     trajectory = Trajectory(
         t=np.asarray(flown.t, dtype=float),
         y=flown.y,
@@ -185,6 +201,7 @@ def run_flight(
                 surroundings, flown.t, flown.y, rail_direction, flown.on_rail, dynamics.layout
             ),
             "chute_cd_area": flown.chute_cd_area,
+            **body_aux,
             **({} if control is None else control.histories(flown.t)),
         },
     )
@@ -223,6 +240,31 @@ def run_flight(
         apogee_agl=tuple(float(h) for h in apogee_agl),
         landings=_landings(frame, trajectory, flown),
     )
+
+
+def _warn_about_the_body(body_aux: Mapping[str, np.ndarray], on_rail: np.ndarray) -> None:
+    """Two things a user may study but should know about, so they are warnings, not errors: a CP
+    forward of the CG as the rocket leaves the rail (it tumbles), and flow from behind (`alpha_t`
+    over 90 degrees), where the small-angle aerodynamic model is outside its range."""
+    if "static_margin" not in body_aux:
+        return
+    left = ~on_rail
+    first = np.argmax(left, axis=1)  # the first sample off the rail, per member
+    margin = body_aux["static_margin"][np.arange(on_rail.shape[0]), first]
+    unstable = left.any(axis=1) & (margin < 0.0)
+    if unstable.any():
+        warnings.warn(
+            f"the rocket is statically unstable at rail exit (static margin "
+            f"{float(np.min(margin[unstable])):.2f} calibers): the CP is forward of the CG",
+            stacklevel=3,
+        )
+    if np.nanmax(body_aux["alpha_total"], initial=0.0) > 0.5 * math.pi:
+        warnings.warn(
+            "the rocket flew tail-first (angle of attack over 90 degrees), where the small-angle "
+            "normal-force and axial-force model does not hold; read the flight after that with "
+            "care (a parachute releases the attitude at its opening)",
+            stacklevel=3,
+        )
 
 
 def _check_control_fits(control: FlightControl, y0: np.ndarray, t_grid: np.ndarray) -> None:
@@ -284,12 +326,18 @@ def _axis_angles(
     on_rail: np.ndarray,
     layout: State,
 ) -> dict[str, np.ndarray]:
-    """Elevation and azimuth of the rocket axis at every sample, `(N, K)`: the rail direction on
-    the rail, the unit relative velocity after (the point mass's axis)."""
-    e = rail_direction[:, np.newaxis, :]
-    pos, vel = y[..., layout.slices["pos"]], y[..., layout.slices["vel"]]
-    v_rel = vel - surroundings.at(np.broadcast_to(t, pos.shape[:-1]), pos).v_air
-    axis = np.where(on_rail[..., np.newaxis], e, point_mass_axis(direction(v_rel, norm(v_rel)), e))
+    """Elevation and azimuth of the rocket axis at every sample, `(N, K)`: for a rigid body the
+    `x_b` of its attitude; for the point mass the rail direction on the rail, the unit relative
+    velocity after (its axis)."""
+    if "quat" in layout.slices:
+        axis = rotation_matrix(y[..., layout.slices["quat"]])[..., :, 0]
+    else:
+        e = rail_direction[:, np.newaxis, :]
+        pos, vel = y[..., layout.slices["pos"]], y[..., layout.slices["vel"]]
+        v_rel = vel - surroundings.at(np.broadcast_to(t, pos.shape[:-1]), pos).v_air
+        axis = np.where(
+            on_rail[..., np.newaxis], e, point_mass_axis(direction(v_rel, norm(v_rel)), e)
+        )
     return {
         "axis_elevation": np.arcsin(np.clip(-axis[..., 2], -1.0, 1.0)),
         "axis_azimuth": np.arctan2(axis[..., 1], axis[..., 0]),
