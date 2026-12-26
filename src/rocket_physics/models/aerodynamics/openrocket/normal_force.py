@@ -338,6 +338,11 @@ def normal_force_coefficients(geometry: VehicleGeometry, mach: np.ndarray) -> No
     everything this does and does not model, and "The Ma>=1 judgment call" for what happens if
     `mach` contains a supersonic value."""
     mach_a = np.asarray(mach, dtype=float)
+    if not np.all(np.isfinite(mach_a)) or np.any(mach_a < 0.0):
+        raise ModelError(
+            f"normal_force_coefficients: the Mach number must be finite and not negative; "
+            f"got {mach_a!r}"
+        )
     reference_diameter = geometry.reference_diameter
     components: list[ComponentNormalForce] = []
 

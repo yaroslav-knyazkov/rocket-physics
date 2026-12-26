@@ -299,6 +299,16 @@ PENDING_DOC_LABELS = frozenset(
         "eq:estimation:ekf-q",
         "eq:estimation:ekf-update",
         "eq:estimation:gate",
+        # DE-A3 (equations in dev/docs/latex-pending/de-a3.tex)
+        "eq:aero:axial",
+        "eq:aero:damping",
+        "eq:aero:flow-angles",
+        "eq:aero:normal-force",
+        "eq:aero:normal-moment",
+        "eq:aero:roll",
+        "eq:flight:jet-damping",
+        "eq:flight:rigid-loads",
+        "eq:thrust:misalignment",
     }
 )
 

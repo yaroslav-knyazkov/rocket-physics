@@ -20,6 +20,14 @@ from rocket_physics.dynamics.attitude import quaternion_rate
 def rigid_body_rates(
     q: np.ndarray, omega: np.ndarray, moment: np.ndarray, inertia: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """`(dq/dt, domega/dt)`: `q` the scalar-first attitude, `omega` and `moment` in rocket axes."""
-    omega_dot = np.linalg.solve(inertia, moment - np.cross(omega, inertia @ omega))
+    """`(dq/dt, domega/dt)`: `q` the scalar-first attitude, `omega` and `moment` in rocket axes.
+
+    One body (`inertia` is `(3, 3)`, the vectors `(3,)`) or a batch with one inertia per member
+    (`inertia` `(N, 3, 3)`, the vectors `(N, 3)`, `q` `(N, 4)`)."""
+    omega = np.asarray(omega, dtype=float)
+    moment = np.asarray(moment, dtype=float)
+    inertia = np.asarray(inertia, dtype=float)
+    angular_momentum = np.einsum("...ij,...j->...i", inertia, omega)
+    rhs = moment - np.cross(omega, angular_momentum)
+    omega_dot = np.linalg.solve(inertia, rhs[..., np.newaxis])[..., 0]
     return quaternion_rate(q, omega), omega_dot

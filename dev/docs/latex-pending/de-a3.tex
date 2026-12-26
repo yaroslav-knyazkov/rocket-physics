@@ -1,0 +1,45 @@
+% DE-A3: loads on a rigid body. To be merged into systems/forces.tex and models/thrust.tex when
+% the LaTeX rework lands. Body axes: x forward (nose), y right, z down; R turns body into NED.
+
+% --- forces.tex ---
+Relative velocity in body axes $(u, v, w) = \mathbf R^{\mathsf T}(\mathbf v - \mathbf v_{air})$:
+\begin{equation}\label{eq:aero:flow-angles}
+  \alpha = \operatorname{atan2}(w, u), \quad \beta = \arcsin\frac{v}{|\mathbf v_{rel}|}, \quad
+  \alpha_t = \operatorname{atan2}\!\left(\sqrt{v^2 + w^2},\, u\right), \quad
+  \varphi = \operatorname{atan2}(v, w)
+\end{equation}
+With $q = \tfrac12 \rho |\mathbf v_{rel}|^2$, $S = A_{ref}$, $d = d_{ref}$, and $\hat{\mathbf e}_\perp = (0, v, w)/\sqrt{v^2 + w^2}$:
+\begin{equation}\label{eq:aero:axial}
+  \mathbf F_A = -q S\, C_A(\mathit{Ma}, \alpha_t)\, \mathbf e_x
+\end{equation}
+\begin{equation}\label{eq:aero:normal-force}
+  \mathbf F_N = -q S\, C_{N\alpha}(\mathit{Ma})\, \alpha_t\, \hat{\mathbf e}_\perp
+\end{equation}
+\begin{equation}\label{eq:aero:normal-moment}
+  \mathbf M_N = \mathbf r_{cp} \times \mathbf F_N, \qquad \mathbf r_{cp} = (x_{cg} - x_{cp}(\mathit{Ma}))\,\mathbf e_x
+\end{equation}
+\begin{equation}\label{eq:aero:damping}
+  \mathbf M_{damp} = q S d \,\frac{d}{2|\mathbf v_{rel}|}\,(C_{lp}\, p,\; C_{mq}\, q_r,\; C_{mq}\, r)
+\end{equation}
+\begin{equation}\label{eq:aero:roll}
+  \mathbf M_{roll} = q S d\, C_{l0}\, \mathbf e_x
+\end{equation}
+The point mass is the limit $\mathbf x_b = \hat{\mathbf v}_{rel}$: $\alpha_t = 0$, $\mathbf F_N = 0$, $\mathbf F_A = -q S C_{D0}\,\hat{\mathbf v}_{rel}$.
+$C_A = C_{D0}$ until the angle-of-attack correction of the axial drag is sourced (decision D5).
+
+\begin{equation}\label{eq:flight:rigid-loads}
+  \mathbf F = \mathbf F_T + \mathbf F_A + \mathbf F_N + m\mathbf g + \mathbf F_{chute} + \textstyle\sum \mathbf F_{act} + \sum \mathbf F_{extra}, \qquad
+  \mathbf M = \mathbf M_T + \mathbf M_N + \mathbf M_{damp} + \mathbf M_{roll} + \mathbf M_{jet} + \textstyle\sum \mathbf M_{act}
+\end{equation}
+
+% --- thrust.tex ---
+Thrust line tilted by $\varepsilon$ in the direction $\eta$ of the body $y$--$z$ plane, nozzle at $x_n$ with radial offset $(y_n, z_n)$:
+\begin{equation}\label{eq:thrust:misalignment}
+  \mathbf x_t = (\cos\varepsilon,\; \sin\varepsilon\cos\eta,\; \sin\varepsilon\sin\eta), \quad
+  \mathbf F_T = T\,\mathbf x_t, \quad
+  \mathbf M_T = (x_{cg} - x_n,\, y_n,\, z_n) \times \mathbf F_T
+\end{equation}
+Jet damping of the exhaust leaving the nozzle at burn rate $\dot m_f$ (roll part neglected):
+\begin{equation}\label{eq:flight:jet-damping}
+  \mathbf M_{jet} = -\dot m_f\,(x_n - x_{cg})^2\,(0,\, q_r,\, r)
+\end{equation}

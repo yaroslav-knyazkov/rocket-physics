@@ -347,6 +347,13 @@ def test_fin_slope_raises_model_error_above_mach_three() -> None:
         normal_force_coefficients(geometry, np.array([0.5, 3.01]))
 
 
+@pytest.mark.parametrize("bad_mach", [float("nan"), float("inf"), -0.1])
+def test_a_nan_infinite_or_negative_mach_is_a_model_error(bad_mach: float) -> None:
+    geometry = _beta_fin_geometry(count=3)
+    with pytest.raises(ModelError, match="Mach"):
+        normal_force_coefficients(geometry, np.array([0.5, bad_mach]))
+
+
 def test_fin_slope_is_supersonic_k1_from_mach_one_and_a_half() -> None:
     # (3.41) at alpha -> 0: single fin = (A_fin / A_ref) * 2 / sqrt(Ma^2 - 1),
     # then the same N/2, (3.54) and K_T factors.
