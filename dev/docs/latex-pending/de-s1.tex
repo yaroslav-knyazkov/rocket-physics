@@ -1,0 +1,25 @@
+% DE-S1 pending equations for models/sensors.tex (to be merged by the LaTeX owner).
+\begin{equation}\label{eq:sensors:imu-truth}
+  \mathbf f_b = R^\top(\mathbf a-\mathbf g) + \dot{\boldsymbol\omega}\times\mathbf r
+              + \boldsymbol\omega\times(\boldsymbol\omega\times\mathbf r)
+\end{equation}
+\begin{equation}\label{eq:sensors:inertial}
+  \mathbf y = \operatorname{clip}\Big(\operatorname{quantise}\big(T\mathbf x + \mathbf b_0 + \mathbf b_{gm}
+     + \mathbf b_{rw} + \tfrac{N}{\sqrt{\Delta t}}\mathbf n\big),\,\pm r_{max}\Big),\qquad T=I+S+M
+\end{equation}
+\begin{equation}\label{eq:sensors:gauss-markov}
+  \mathbf b_{gm}\leftarrow e^{-\Delta t/\tau}\mathbf b_{gm}+\sigma_{gm}\sqrt{1-e^{-2\Delta t/\tau}}\,\mathbf n,\qquad
+  \mathbf b_{rw}\leftarrow \mathbf b_{rw}+K\sqrt{\Delta t}\,\mathbf n
+\end{equation}
+\begin{equation}\label{eq:sensors:baro}
+  p_{port}=p+C_p(Ma)\bar q,\quad p_{lag}\leftarrow p_{lag}+(1-e^{-\Delta t/\tau_b})(p_{port}-p_{lag}),\quad
+  y = \operatorname{clip}(\operatorname{quantise}(p_{lag}+b+b_{rw}+\sigma_p n))
+\end{equation}
+\begin{equation}\label{eq:sensors:gps}
+  \mathbf p_{ant}=\mathbf p+R\mathbf r_{ant},\quad \mathbf v_{ant}=\mathbf v+R(\boldsymbol\omega\times\mathbf r_{ant}),\quad
+  \text{valid}\iff |f|\le a_{max}\wedge|v|\le v_{max}\wedge t\ge t_{lost}+t_{reacq}
+\end{equation}
+\begin{equation}\label{eq:sensors:mag}
+  \mathbf m_{ned}=B(\cos I\cos D,\cos I\sin D,\sin I),\qquad
+  \mathbf y=(I+S_{soft})R^\top\mathbf m_{ned}+\mathbf b_{hard}+\mathbf b_{burn}+\sigma_m\mathbf n
+\end{equation}

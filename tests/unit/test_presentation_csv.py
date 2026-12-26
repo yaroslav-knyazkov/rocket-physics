@@ -95,7 +95,7 @@ def test_a_flight_csv_reads_back_as_the_arrays_it_came_from(
     }.items():
         _same(columns[name], values)
     # one column for each field of the state, of aux and of the history; mass only once
-    n_history = len(fields(history)) - 2  # without t and mass
+    n_history = len(fields(history)) - 3 + len(history.body)  # without t, mass, the body dict
     assert len(header) == 1 + trajectory.layout.n_state + n_history + len(trajectory.aux)
     "".join(header).encode("ascii")
 

@@ -21,22 +21,19 @@ def test_slices_cover_the_vector_in_field_order_without_gaps_or_overlap() -> Non
     assert slices["mass"] == slice(6, 7)
 
 
-def test_planar_and_sixdof_are_placeholders_that_prove_the_mechanism_generalises() -> None:
-    # §5.4: "do not invest in them" — only n_state/fields need to be correct.
-    planar = planar_state()
-    assert planar.kind == "planar"
-    assert planar.n_state == 7
-    assert planar.fields == (
-        ("pos", 2),
-        ("vel", 2),
-        ("pitch", 1),
-        ("pitch_rate", 1),
-        ("mass", 1),
-    )
-    assert planar.slices["pos"] == slice(0, 2)
-    assert planar.slices["vel"] == slice(2, 4)
+def test_planar_and_sixdof_share_the_14_column_rigid_body_layout() -> None:
+    # architecture-dof-ekf §3.2: planar keeps full 3D vectors, the plane is a constraint.
+    fields = (("pos", 3), ("vel", 3), ("mass", 1), ("quat", 4), ("omega", 3))
+    for state, kind in ((planar_state(), "planar"), (sixdof_state(), "6dof")):
+        assert state.kind == kind
+        assert state.n_state == 14
+        assert state.fields == fields
+        assert state.slices["quat"] == slice(7, 11)
+        assert state.slices["omega"] == slice(11, 14)
 
-    sixdof = sixdof_state()
-    assert sixdof.kind == "6dof"
-    assert sixdof.n_state == 14
-    assert sixdof.slices["quat"] == slice(6, 10)
+
+def test_every_layout_starts_with_the_point_mass_columns() -> None:
+    point = point_state().slices
+    for state in (planar_state(), sixdof_state()):
+        for name in ("pos", "vel", "mass"):
+            assert state.slices[name] == point[name]

@@ -388,7 +388,7 @@ def test_ma_just_below_one_does_not_raise() -> None:
     assert math.isfinite(fins.slope[0])
 
 
-def test_ma_strictly_above_one_raises_model_error_even_by_a_tiny_amount() -> None:
+def test_ma_strictly_above_the_build_up_limit_raises_model_error_even_by_a_tiny_amount() -> None:
     geometry = VehicleGeometry.model_validate(
         {
             "nose": {"length": 0.2, "base_diameter": 0.1, "shape": "conical"},
@@ -397,7 +397,7 @@ def test_ma_strictly_above_one_raises_model_error_even_by_a_tiny_amount() -> Non
         }
     )
     with pytest.raises(ModelError):
-        normal_force_coefficients(geometry, np.array([1.0 + 1e-9]))
+        normal_force_coefficients(geometry, np.array([3.0 + 1e-9]))
 
 
 # -- item 9: multi-fin interference buckets, all six requested counts ---------------------------

@@ -125,7 +125,7 @@ def _start(t: float) -> Any:
     from rocket_physics.simulations.march import StepStart
 
     y = np.zeros((1, 7))
-    return StepStart(t, y, np.array([True]), lambda: np.zeros((1, 3)))
+    return StepStart(t, y, np.array([True]), lambda: np.zeros((1, 7)))
 
 
 # -- D2, D3: the start time ---------------------------------------------------------------------

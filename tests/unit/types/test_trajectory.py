@@ -12,7 +12,7 @@ import pytest
 
 from rocket_physics.errors import ConfigError
 from rocket_physics.types.frames import REST_SPEED_EPS, LaunchFrame
-from rocket_physics.types.state import planar_state, point_state
+from rocket_physics.types.state import State, planar_state, point_state
 from rocket_physics.types.trajectory import Trajectory
 
 FRAME = LaunchFrame(earth="flat", latitude=39.0, elevation=160.0)
@@ -120,11 +120,21 @@ def test_accessors_need_a_frame() -> None:
         _ = traj.altitude
 
 
-def test_accessors_are_only_built_for_the_point_layout() -> None:
+def test_accessors_read_the_point_columns_of_a_rigid_body_layout() -> None:
     layout = planar_state()
-    traj = Trajectory(t=np.zeros(1), y=np.zeros((1, 1, layout.n_state)), layout=layout, frame=FRAME)
+    y = np.zeros((1, 1, layout.n_state))
+    y[..., 0:3] = [300.0, 400.0, -500.0]
+    y[..., 3:6] = [1.0, 2.0, 3.0]
+    traj = Trajectory(t=np.zeros(1), y=y, layout=layout, frame=FRAME)
+    np.testing.assert_allclose(traj.position_site[0, 0], [300.0, 400.0, -500.0])
+    np.testing.assert_allclose(traj.velocity_site[0, 0], [1.0, 2.0, 3.0])
+
+
+def test_accessors_need_the_named_fields_in_the_layout() -> None:
+    layout = State(kind="point", fields=(("mass", 1),), n_state=1)
+    traj = Trajectory(t=np.zeros(1), y=np.zeros((1, 1, 1)), layout=layout, frame=FRAME)
     with pytest.raises(ConfigError):
-        _ = traj.altitude
+        _ = traj.position_site
 
 
 def test_only_the_flat_earth_is_built() -> None:

@@ -1,0 +1,18 @@
+% DE-E3: delayed GPS fix replay (estimation/ekf.py::update_gps_delayed).
+% Goes into control/estimation.tex when the LaTeX is merged.
+
+\subsection{Delayed GPS fixes}
+
+The filter keeps, over the largest GPS latency, the state before each IMU step with the readings of
+that step, and the updates it applied. A fix valid at $t_v$, received at $t_k>t_v$, is applied by
+
+\begin{equation}\label{eq:estimation:gps-replay}
+\begin{aligned}
+&\text{restore } (x,P) \text{ at the start of the step containing } t_v;\quad
+\text{predict with the stored } (\tilde f,\tilde\omega) \text{ to } t_v;\\
+&\text{apply the fix at } t_v;\quad
+\text{then redo the stored predictions and updates in time order up to } t_k .
+\end{aligned}
+\end{equation}
+
+Treating the fix as current would leave a position error of about $v\,(t_k-t_v)$.

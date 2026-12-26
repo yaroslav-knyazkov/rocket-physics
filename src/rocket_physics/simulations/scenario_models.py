@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -23,19 +24,34 @@ from rocket_physics.config.scenario import Scenario
 from rocket_physics.config.selection import ModelSelection
 from rocket_physics.constants import STANDARD_GRAVITY_M_S2
 from rocket_physics.dynamics.forces import drag_force
+from rocket_physics.dynamics.loads import BodyDragAxial, RigidBodyModels, ThrustGeometry
+from rocket_physics.dynamics.models import Dynamics, Planar, PointMass, SixDof
+from rocket_physics.dynamics.rail import rail_plane_normal
 from rocket_physics.dynamics.surroundings import AirVelocity
 from rocket_physics.dynamics.translational import DragFn, ModelOutput
 from rocket_physics.errors import ConfigError, ModelError
 from rocket_physics.models.aerodynamics.airbrake import AirbrakeDrag
+from rocket_physics.models.aerodynamics.lifting import (
+    BuildupLiftingAero,
+    NormalForceTable,
+    TableLiftingAero,
+)
 from rocket_physics.models.gravity.composite import CompositeGravity
 from rocket_physics.models.mass.from_curve import FromCurveMass, FromCurveMassConfig
 from rocket_physics.models.mass.linear_burn import LinearBurnMass, LinearBurnMassConfig
+from rocket_physics.models.mass.properties import (
+    GrainGeometry,
+    MassProperties,
+    MassPropertiesConfig,
+    PrincipalMoments,
+)
 from rocket_physics.models.protocols import (
     AeroModel,
     AtmosphereModel,
     AtmosphereState,
     ControlState,
     FlowState,
+    LiftingAero,
     WindModel,
 )
 from rocket_physics.models.registry import ModelRegistry
@@ -91,6 +107,87 @@ def resolve_scenario_models(scenario: Scenario, registry: ModelRegistry) -> Scen
             "wind": environment.wind.name,
             "aerodynamics": scenario.rocket.aero.name,
         },
+    )
+
+
+def rigid_body_from_scenario(scenario: Scenario, models: ScenarioModels) -> RigidBodyModels:
+    """What planar and 6dof flight need besides the point mass: mass properties, the normal-force
+    data, the axial coefficient (the drag of the resolved aero model, whatever the angle of
+    attack: decision D5 is open), damping and the thrust geometry. Every physical input is the
+    scenario's; `Scenario` has already insisted on them."""
+    rocket, motor = scenario.rocket, scenario.motor
+    spec = rocket.rigid_body
+    assert spec is not None and rocket.inertia_dry is not None  # checked by `Scenario`
+    misalignment = motor.misalignment
+    return RigidBodyModels(
+        mass=MassProperties(_mass_properties_config(scenario)),
+        lifting=_lifting_aero(scenario),
+        axial=BodyDragAxial(models.body.drag_coefficient),
+        reference_area=rocket.reference_area,
+        reference_diameter=rocket.reference_diameter,
+        c_lp=0.0 if spec.c_lp is None else spec.c_lp,  # `Scenario` requires it for 6dof only
+        c_mq=spec.c_mq,
+        thrust_geometry=ThrustGeometry(
+            nozzle_station=rocket.length if motor.nozzle_station is None else motor.nozzle_station,
+            offset_y=misalignment.offset_y,
+            offset_z=misalignment.offset_z,
+            misalignment=math.radians(misalignment.angle_deg),
+            azimuth=math.radians(misalignment.azimuth_deg),
+        ),
+        mass_flow_rate=models.mass_flow_rate,
+        c_l0=spec.c_l0,
+        jet_damping=spec.jet_damping,
+    )
+
+
+def dynamics_from_scenario(scenario: Scenario, models: ScenarioModels) -> Dynamics:
+    """The model of motion the scenario asks for."""
+    normal = rail_plane_normal(scenario.site.rail_azimuth)
+    if scenario.dynamics == "point":
+        return PointMass(rail_normal=normal)  # only the sensors use it (a vertical rail)
+    rigid = rigid_body_from_scenario(scenario, models)
+    if scenario.dynamics == "planar":
+        return Planar(rigid, normal)
+    return SixDof(rigid, normal)
+
+
+def _mass_properties_config(scenario: Scenario) -> MassPropertiesConfig:
+    rocket, motor = scenario.rocket, scenario.motor
+    assert rocket.inertia_dry is not None
+    inertia = rocket.inertia_dry
+    propellant = motor.propellant_inertia
+    grain = motor.grain
+    return MassPropertiesConfig(
+        dry_mass_kg=rocket.dry_mass,
+        dry_cg_m=rocket.cg_dry,
+        dry_inertia=PrincipalMoments(roll=inertia.roll, pitch=inertia.pitch, yaw=inertia.yaw),
+        propellant_mass_kg=motor.propellant_mass,
+        propellant_station_m=motor.propellant_station,
+        # the propellant is axisymmetric: its yaw inertia is its pitch inertia
+        propellant_inertia=None
+        if propellant is None
+        else PrincipalMoments(roll=propellant.roll, pitch=propellant.pitch, yaw=propellant.pitch),
+        grain=None
+        if grain is None
+        else GrainGeometry(
+            length_m=grain.length,
+            outer_diameter_m=grain.outer_diameter,
+            core_diameter_m=grain.core_diameter,
+        ),
+    )
+
+
+def _lifting_aero(scenario: Scenario) -> LiftingAero:
+    spec = scenario.rocket.rigid_body
+    assert spec is not None
+    if spec.normal_force == "buildup":
+        return BuildupLiftingAero(scenario.rocket.geometry)
+    table = spec.normal_force_table
+    assert table is not None  # `RigidBodySpec` insists on it
+    return TableLiftingAero(
+        NormalForceTable(
+            mach=tuple(table.mach), c_n_alpha=tuple(table.c_n_alpha), x_cp_m=tuple(table.x_cp)
+        )
     )
 
 

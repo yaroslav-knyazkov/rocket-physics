@@ -1,0 +1,103 @@
+"""`models/aerodynamics/lifting.py` -- normal-force data for the rotating-body models, behind the
+`LiftingAero` contract (architecture-dof-ekf.md section 4.4): `normal_slope(mach)` returns
+`(C_N_alpha per rad, x_cp m aft of the nose)`.
+
+Two adapters:
+
+- `BuildupLiftingAero`: the OpenRocket build-up (`normal_force_coefficients`), valid up to Mach 3.
+- `TableLiftingAero`: user data (CFD or other) as `mach`, `c_n_alpha`, `x_cp` columns, linearly
+  interpolated. It overrides the build-up when given.
+
+Both raise `ModelError` for a Mach number the data does not cover (decision D4): no clamping,
+no extrapolation, no warning-and-continue.
+
+The existing `AeroModel.coefficients().lift` is not used for moments: its meaning differs between
+the `linearized` and `tabulated` models, so this contract is separate and explicit.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pydantic
+
+from rocket_physics.config.geometry import VehicleGeometry
+from rocket_physics.errors import ModelError
+from rocket_physics.models.aerodynamics.openrocket.normal_force import (
+    MAX_MACH,
+    body_normal_terms,
+    normal_force_coefficients,
+)
+
+#: Points of the Mach table of `BuildupLiftingAero` over `0..MAX_MACH` (a step of 1e-4).
+TABLE_POINTS = 30001
+
+
+class BuildupLiftingAero:
+    """Normal-force slope and centre of pressure from the vehicle geometry."""
+
+    def __init__(self, geometry: VehicleGeometry) -> None:
+        self._geometry = geometry
+        # exact cache: the body integrals do not depend on Mach, only the fins do
+        self._body_terms = body_normal_terms(geometry)
+        # The flight asks for the slope at every right-hand-side call; the build-up is a pile of
+        # small-array numpy calls, so it is tabulated once on a fine Mach grid and interpolated
+        # (the error is bounded in `tests/unit/models/test_lifting.py`).
+        self._grid = np.linspace(0.0, MAX_MACH, TABLE_POINTS)
+        breakdown = normal_force_coefficients(geometry, self._grid, self._body_terms)
+        self._slope, self._x_cp = breakdown.c_z_alpha, breakdown.x_cp
+
+    def exact_normal_slope(self, mach: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The build-up evaluated at `mach` itself, no table (for tests and for Mach numbers the
+        table does not cover, which the build-up then refuses)."""
+        breakdown = normal_force_coefficients(
+            self._geometry, np.asarray(mach, dtype=float), self._body_terms
+        )
+        return breakdown.c_z_alpha, breakdown.x_cp
+
+    def normal_slope(self, mach: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        mach_a = np.asarray(mach, dtype=float)
+        if not (np.all(mach_a >= 0.0) and np.all(mach_a <= MAX_MACH)):  # also NaN: the build-up
+            return self.exact_normal_slope(mach_a)  # raises its own error for these
+        return np.interp(mach_a, self._grid, self._slope), np.interp(mach_a, self._grid, self._x_cp)
+
+
+class NormalForceTable(pydantic.BaseModel):
+    """Columns of equal length; `mach` strictly increasing."""
+
+    model_config = pydantic.ConfigDict(frozen=True, extra="forbid")
+
+    mach: tuple[float, ...] = pydantic.Field(min_length=2)
+    c_n_alpha: tuple[float, ...]  # per rad
+    x_cp_m: tuple[float, ...]  # aft of the nose tip
+
+    @pydantic.model_validator(mode="after")
+    def _columns_match(self) -> NormalForceTable:
+        if not len(self.mach) == len(self.c_n_alpha) == len(self.x_cp_m):
+            raise ValueError("mach, c_n_alpha and x_cp_m must have the same length")
+        if any(b <= a for a, b in zip(self.mach, self.mach[1:], strict=False)):
+            raise ValueError("mach must be strictly increasing")
+        if self.mach[0] < 0.0:
+            raise ValueError("mach must not be negative")
+        return self
+
+
+class TableLiftingAero:
+    """Normal-force slope and centre of pressure from a user table."""
+
+    def __init__(self, table: NormalForceTable) -> None:
+        self._mach = np.array(table.mach)
+        self._c_n_alpha = np.array(table.c_n_alpha)
+        self._x_cp = np.array(table.x_cp_m)
+
+    def normal_slope(self, mach: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        mach_a = np.asarray(mach, dtype=float)
+        low, high = self._mach[0], self._mach[-1]
+        if np.any((mach_a < low) | (mach_a > high)):
+            raise ModelError(
+                f"normal-force table covers Ma {low:g}..{high:g}; asked for "
+                f"Ma {mach_a.min():g}..{mach_a.max():g}. Extend the table."
+            )
+        return (
+            np.interp(mach_a, self._mach, self._c_n_alpha),
+            np.interp(mach_a, self._mach, self._x_cp),
+        )

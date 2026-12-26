@@ -341,16 +341,39 @@ def test_fin_slope_at_mach_one_is_finite_and_uses_beta_zero() -> None:
     assert fins.slope[0] == pytest.approx(28.8, rel=1e-6)
 
 
-def test_fin_slope_raises_model_error_above_mach_one() -> None:
+def test_fin_slope_raises_model_error_above_mach_three() -> None:
     geometry = _beta_fin_geometry(count=3)
     with pytest.raises(ModelError):
-        normal_force_coefficients(geometry, np.array([0.5, 1.5]))
+        normal_force_coefficients(geometry, np.array([0.5, 3.01]))
 
 
-def test_fin_slope_raises_model_error_for_a_purely_supersonic_mach_array() -> None:
+@pytest.mark.parametrize("bad_mach", [float("nan"), float("inf"), -0.1])
+def test_a_nan_infinite_or_negative_mach_is_a_model_error(bad_mach: float) -> None:
     geometry = _beta_fin_geometry(count=3)
-    with pytest.raises(ModelError):
-        normal_force_coefficients(geometry, np.array([2.0]))
+    with pytest.raises(ModelError, match="Mach"):
+        normal_force_coefficients(geometry, np.array([0.5, bad_mach]))
+
+
+def test_fin_slope_is_supersonic_k1_from_mach_one_and_a_half() -> None:
+    # (3.41) at alpha -> 0: single fin = (A_fin / A_ref) * 2 / sqrt(Ma^2 - 1),
+    # then the same N/2, (3.54) and K_T factors.
+    geometry = _beta_fin_geometry(count=3)
+    mach = 2.0
+    fins = _find(normal_force_coefficients(geometry, np.array([mach])).components, "fins")
+    single = (0.02 / _area(0.1)) * 2.0 / math.sqrt(mach**2 - 1.0)
+    expected = single * 1.5 * _interference(3) * _k_tb(0.05, 0.2)
+    assert fins.slope[0] == pytest.approx(expected, rel=1e-9)
+
+
+def test_fin_slope_is_continuous_across_the_transonic_bridge() -> None:
+    geometry = _beta_fin_geometry(count=3)
+    mach = np.array([1.0, 1.25, 1.5, 3.0])
+    slope = _find(normal_force_coefficients(geometry, mach).components, "fins").slope
+    assert slope[1] == pytest.approx((slope[0] + slope[2]) / 2.0, rel=1e-9)
+    just_below = normal_force_coefficients(geometry, np.array([1.5 - 1e-9, 1.5 + 1e-9]))
+    below, above = _find(just_below.components, "fins").slope
+    assert below == pytest.approx(above, rel=1e-6)
+    assert np.all(np.isfinite(slope)) and slope[3] > 0.0
 
 
 # -- multi-fin interference (3.53)/(3.54): every table bucket -----------------------------------

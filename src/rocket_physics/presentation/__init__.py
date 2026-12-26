@@ -9,8 +9,10 @@ defines what they print. `csv_export.py` writes them as CSV files, `plots.py` dr
 
 from rocket_physics.presentation.csv_export import (
     flight_columns,
+    sensor_tables,
     write_flight_csv,
     write_sample_csvs,
+    write_sensor_csvs,
     write_study_csv,
 )
 from rocket_physics.presentation.flight_info import FlightInfo
@@ -61,7 +63,9 @@ __all__ = [
     "plot_states_dashboard",
     "plot_thrust_drag",
     "save_figure",
+    "sensor_tables",
     "write_flight_csv",
     "write_sample_csvs",
+    "write_sensor_csvs",
     "write_study_csv",
 ]

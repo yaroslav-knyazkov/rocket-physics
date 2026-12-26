@@ -281,6 +281,53 @@ PENDING_DOC_LABELS = frozenset(
         "eq:sensors:reading",
         "eq:sensors:specific-force",
         "eq:thrust:pressure-correction",
+        # DE-A2 (equations in dev/docs/latex-pending/de-a2.tex)
+        "eq:aero:fin-cna-supersonic",
+        "eq:mass:cg-of-mass",
+        "eq:mass:grain-inertia",
+        "eq:mass:inertia-of-mass",
+        # DE-S1 (equations in dev/docs/latex-pending/de-s1.tex)
+        "eq:sensors:baro",
+        "eq:sensors:gauss-markov",
+        "eq:sensors:gps",
+        "eq:sensors:imu-truth",
+        "eq:sensors:inertial",
+        "eq:sensors:mag",
+        # DE-S2 (equations in dev/docs/latex-pending/de-s2.tex)
+        "eq:flight:zero-roll-frame",
+        "eq:flight:zero-roll-rate",
+        # DE-E2 (equations in dev/docs/latex-pending/de-e2.tex)
+        "eq:estimation:triad",
+        "eq:estimation:liftoff",
+        # DE-E5 (equations in dev/docs/latex-pending/de-e5.tex)
+        "eq:estimation:liftoff-relative",
+        "eq:sensors:kinematic-alpha",
+        # DE-E4 (equations in dev/docs/latex-pending/de-e4.tex)
+        "eq:estimation:ekf-noise-from-specs",
+        # DE-E3 (equations in dev/docs/latex-pending/de-e3.tex)
+        "eq:estimation:gps-replay",
+        # DE-E1
+        "eq:estimation:ekf-error",
+        "eq:estimation:ekf-predict",
+        "eq:estimation:ekf-q",
+        "eq:estimation:ekf-update",
+        "eq:estimation:gate",
+        # DE-A3 (equations in dev/docs/latex-pending/de-a3.tex)
+        "eq:aero:axial",
+        "eq:aero:damping",
+        "eq:aero:flow-angles",
+        "eq:aero:normal-force",
+        "eq:aero:normal-moment",
+        "eq:aero:roll",
+        "eq:flight:jet-damping",
+        "eq:flight:rigid-loads",
+        "eq:thrust:misalignment",
+        # DE-A4 (equations in dev/docs/latex-pending/de-a4.tex)
+        "eq:flight:planar-constraint",
+        "eq:rail:attitude",
+        # DE-R1 (equations in dev/docs/latex-pending/de-r1.tex)
+        "eq:projection:air-plane",
+        "eq:projection:attitude",
     }
 )
 

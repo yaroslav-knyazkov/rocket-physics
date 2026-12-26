@@ -1,0 +1,30 @@
+% DE-E5: pending LaTeX (to land in models/estimation.tex and models/sensors.tex by documentation).
+
+\subsection{Liftoff relative to the pad reading}
+
+The fixed threshold of \eqref{eq:estimation:liftoff} misses a rocket whose thrust-to-weight ratio is
+below $n_\text{lift}$. The threshold follows the specific force measured on the pad, $\bar f$ (the mean
+of $|\tilde f|$ over the pad readings) with sample spread $s_f$:
+
+\begin{equation}\label{eq:estimation:liftoff-relative}
+|\tilde f_k| > \bar f + \max\bigl(\varphi\,\bar f,\; \kappa\, s_f\bigr)
+\ \text{ for } N_\text{lift} \text{ consecutive samples}
+\end{equation}
+
+with $\varphi=0.1$ and $\kappa=6$ (tuning values, \texttt{[avionics.ekf]}). A rocket whose thrust
+exceeds $(1+\varphi)$ of its weight is detected. A sample above $\bar f+\tfrac12\max(\cdot)$ gets no
+zero-velocity update either. Two gated-out barometer or GPS updates in a row on the pad end the pad
+phase (motion seen by another sensor).
+
+\subsection{Angular acceleration of a kinematic attitude}
+
+A model whose attitude is kinematic (the point mass, a member under a canopy) has a body rate
+$\omega$ and no angular acceleration. The velocity of the IMU point, $v_\text{IMU}=v+R(\omega\times r)$,
+changes by $\Delta\omega\times r$ over a step; the specific force there must carry the same term,
+so $\alpha$ is the backward difference of the rate (body components, $\omega\times\omega=0$):
+
+\begin{equation}\label{eq:sensors:kinematic-alpha}
+\alpha_k = \frac{\omega_k-\omega_{k-1}}{t_k-t_{k-1}}
+\end{equation}
+
+used in \eqref{eq:sensors:imu-truth}. A rigid body uses its own $\dot\omega$.

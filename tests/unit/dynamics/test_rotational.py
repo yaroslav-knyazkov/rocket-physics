@@ -50,3 +50,17 @@ def test_the_euler_term_matches_the_textbook_form() -> None:
         (1.0 - 2.0) * 1 * 2 / 3,
     ]
     assert omega_dot == pytest.approx(expected)
+
+
+def test_a_batch_with_one_inertia_per_member_matches_the_members_one_by_one() -> None:
+    rng = np.random.default_rng(11)
+    q = rng.standard_normal((3, 4))
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    omega = rng.standard_normal((3, 3))
+    moment = rng.standard_normal((3, 3))
+    inertia = np.stack([np.diag([0.1 * (k + 1), 0.5 * (k + 1), 0.6 * (k + 1)]) for k in range(3)])
+    q_dot, omega_dot = rigid_body_rates(q, omega, moment, inertia)
+    for k in range(3):
+        q_dot_k, omega_dot_k = rigid_body_rates(q[k], omega[k], moment[k], inertia[k])
+        assert q_dot[k] == pytest.approx(q_dot_k)
+        assert omega_dot[k] == pytest.approx(omega_dot_k)

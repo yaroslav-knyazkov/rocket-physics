@@ -120,15 +120,21 @@ class Isa:
 
         # Heights below sea level stay in layer 0.
         layer_index = np.maximum(np.searchsorted(_BASE_HEIGHTS, height, side="right") - 1, 0)
-        temperature = np.empty_like(height)
-        pressure = np.empty_like(height)
-        for index in np.unique(layer_index):  # only the layers the heights are in
-            in_layer = layer_index == index
-            temperature[in_layer], pressure[in_layer] = _LAYERS[index].at(height[in_layer])
+        first = layer_index[0] if layer_index.size else 0
+        if np.all(layer_index == first):  # the usual case (one rocket): no masks to build
+            temperature, pressure = _LAYERS[first].at(height)
+        else:
+            temperature = np.empty_like(height)
+            pressure = np.empty_like(height)
+            for index in np.unique(layer_index):  # only the layers the heights are in
+                in_layer = layer_index == index
+                temperature[in_layer], pressure[in_layer] = _LAYERS[index].at(height[in_layer])
 
         # An unknown altitude gives an unknown state, not the top layer's.
-        temperature[np.isnan(height)] = np.nan
-        pressure[np.isnan(height)] = np.nan
+        unknown = np.isnan(height)
+        if unknown.any():
+            temperature[unknown] = np.nan
+            pressure[unknown] = np.nan
         density = pressure / (_R * temperature)
         speed_of_sound = np.sqrt(ISA_SPECIFIC_HEAT_RATIO * _R * temperature)
         return AtmosphereState(

@@ -31,7 +31,7 @@ exactly as `dev/docs/rp018-notes.md` anticipated for a later L1 consumer) -- not
 - Component sum (3.29): slope-weighted mean station, unchanged in form.
 
 **Out of scope, deliberately**: Galejs body lift (3.26/3.27), the `sin a/a` factor itself (this
-module already sits at its `alpha->0` limit), supersonic fin `C_Na` (Extension 6, 3.41-3.49), the
+module already sits at its `alpha->0` limit), the `K_2`/`K_3` terms of supersonic (3.41), the
 fin-CP Mach shift above `Ma~=0.5` (3.35/3.36 -- no validated Mach range covers it, per the
 architecture doc's own note), and every alpha-dependent term generally.
 
@@ -47,19 +47,17 @@ cone-only shortcut here the way `barrowman.py`'s `_NOSE_SLOPE = 2.0` constant is
 210-220 and `openrocket-aero-proposal.md` §1 both confirm this. Every formula below is transcribed
 as the thesis states it, with no negation "to match the code."
 
-**The Ma>=1 judgment call (RP-027's own, flagged for RP-028/RP-031).** (3.40)'s `beta =
-sqrt(1-Ma**2)` is, read literally, only real for `Ma <= 1`. This module draws the line at the
-mathematical boundary, not the ticket text's looser "Ma>=1" phrasing: `Ma == 1.0` gives `beta =
-0.0` exactly, which (3.40) evaluates to a perfectly finite result (the radical's argument is
-`0`), so it is accepted. **`Ma > 1.0` (strictly) raises `ModelError`** -- the subsonic-only
-derivation genuinely does not apply there (Extension 6's supersonic `C_Na` is explicitly out of
-scope for this ticket, so there is no fallback formula to reach for), and silently clamping or
-extrapolating would hand RP-028/RP-031 a number that looks plausible but has no derivation behind
-it. A caller (e.g. RP-028's assembly, or RP-031's cross-check fixtures) that needs lift/CP
-diagnostics across a Mach grid including supersonic points must call `normal_force_coefficients`
-on the subsonic (`Ma <= 1.0`) subset of that grid only; calling it with a mixed array that
-contains any `Ma > 1.0` raises for the whole call, it does not return partial/NaN results for the
-bad elements. See `dev/docs/rp027-notes.md`.
+**Supersonic extension (DE-A2, decision D4; replaces RP-027's "Ma > 1 raises").** The fin slope
+now covers `Ma <= MAX_MACH = 3`; `Ma` above that raises `ModelError` for the whole call (no
+clamping, no extrapolation -- a user normal-force table must cover it instead). Three regions of
+the single-fin slope:
+
+- `Ma <= 1`: (3.40) as before (`beta = 0` at `Ma = 1` is finite).
+- `Ma >= 1.5`: (3.41) at `alpha -> 0`, `(A_fin / A_ref) * 2 / sqrt(Ma**2 - 1)`.
+- `1 < Ma < 1.5`: a straight line in `Ma` between the two end values. **This bridge is not the
+  thesis's** (its transonic interpolation is not in the repository); it only keeps the slope
+  continuous. The body terms are Mach-independent (3.19), and the fin CP offset (3.34) is kept at
+  all Mach numbers (the thesis's Mach shift (3.35)/(3.36) stays out, as before).
 """
 
 # Implements: eq:aero:cna-component
@@ -67,6 +65,7 @@ bad elements. See `dev/docs/rp027-notes.md`.
 # Implements: eq:aero:cna-sum
 # Implements: eq:aero:fin-cna
 # Implements: eq:aero:fin-cp
+# Implements: eq:aero:fin-cna-supersonic
 
 from __future__ import annotations
 
@@ -92,6 +91,11 @@ _FIN_FIN_INTERFERENCE_DEFAULT_HIGH = 0.750  # N > 8
 _DIAMETER_EQUALITY_RTOL = 1e-9
 
 _BodyComponent = NoseCone | BodyTube | Transition
+
+# Supersonic extension (DE-A2, decision D4): the build-up is valid up to Mach 3; from Mach 1.5 the
+# fin slope is the supersonic (3.41) branch.
+MAX_MACH = 3.0
+SUPERSONIC_START_MACH = 1.5
 
 
 @dataclass(frozen=True)
@@ -259,28 +263,61 @@ def _single_fin_slope(
     return numerator / (1.0 + np.sqrt(1.0 + radical**2))
 
 
-def _fin_normal_force_slope(geometry: VehicleGeometry, mach: np.ndarray) -> np.ndarray:
-    """The full fin-set slope: (3.40) x (3.53)'s collapsed `N/2` x (3.54)'s interference factor x
-    (3.56)'s `K_T(B)`. Raises `ModelError` if any element of `mach` exceeds `1.0` -- module
-    docstring's "The Ma>=1 judgment call"."""
-    mach_a = np.asarray(mach, dtype=float)
-    if np.any(mach_a > 1.0):
-        bad = mach_a[mach_a > 1.0]
-        raise ModelError(
-            "normal_force_coefficients: fin normal-force slope (3.40) is only valid for "
-            f"Ma <= 1.0 (subsonic); got Ma > 1.0 at {bad!r}. The supersonic fin C_Na extension "
-            "(thesis 3.41-3.49) is out of scope for this ticket -- see normal_force.py's module "
-            "docstring, 'The Ma>=1 judgment call'."
-        )
-    beta = np.sqrt(1.0 - mach_a**2)
+def _single_fin_slope_supersonic(
+    fin_area: float, reference_area: float, mach: np.ndarray
+) -> np.ndarray:
+    """(3.41)-(3.49) at `alpha -> 0`: `(C_Na)_1 = (A_fin / A_ref) K_1`, `K_1 = 2 / beta`,
+    `beta = sqrt(Ma**2 - 1)`. The `K_2 alpha + K_3 alpha**2` terms vanish at the small-angle
+    limit this module sits at."""
+    beta = np.sqrt(mach**2 - 1.0)
+    return (fin_area / reference_area) * 2.0 / beta
+
+
+def _single_fin_slope_all_mach(geometry: VehicleGeometry, mach: np.ndarray) -> np.ndarray:
+    """One fin's slope over the whole supported range `Ma <= MAX_MACH`: (3.40) up to `Ma = 1`,
+    the supersonic (3.41) from `Ma = 1.5`, and a straight line in `Ma` between the two end values
+    across the transonic gap. The bridge is this project's choice, not the thesis's (module
+    docstring, "Supersonic extension")."""
     fins = geometry.fins
-    single_fin = _single_fin_slope(
-        fins.semispan,
-        geometry.fin_area,
-        geometry.midchord_sweep_angle,
-        geometry.reference_area,
-        beta,
+
+    def subsonic(m: np.ndarray) -> np.ndarray:
+        return _single_fin_slope(
+            fins.semispan,
+            geometry.fin_area,
+            geometry.midchord_sweep_angle,
+            geometry.reference_area,
+            np.sqrt(1.0 - np.minimum(m, 1.0) ** 2),
+        )
+
+    def supersonic(m: np.ndarray) -> np.ndarray:
+        return _single_fin_slope_supersonic(
+            geometry.fin_area, geometry.reference_area, np.maximum(m, SUPERSONIC_START_MACH)
+        )
+
+    at_one = subsonic(np.array(1.0))
+    at_start = supersonic(np.array(SUPERSONIC_START_MACH))
+    fraction = (mach - 1.0) / (SUPERSONIC_START_MACH - 1.0)
+    bridge = at_one + (at_start - at_one) * fraction
+    return np.where(
+        mach <= 1.0,
+        subsonic(mach),
+        np.where(mach < SUPERSONIC_START_MACH, bridge, supersonic(mach)),
     )
+
+
+def _fin_normal_force_slope(geometry: VehicleGeometry, mach: np.ndarray) -> np.ndarray:
+    """The full fin-set slope: single fin (3.40) / (3.41) x (3.53)'s collapsed `N/2` x (3.54)'s
+    interference factor x (3.56)'s `K_T(B)`. Raises `ModelError` if any element of `mach` exceeds
+    `MAX_MACH` -- module docstring's "Supersonic extension"."""
+    mach_a = np.asarray(mach, dtype=float)
+    if np.any(mach_a > MAX_MACH):
+        bad = mach_a[mach_a > MAX_MACH]
+        raise ModelError(
+            f"normal_force_coefficients: the build-up covers Ma <= {MAX_MACH}; got Ma = {bad!r}. "
+            "Give a normal-force table (CFD or other data) that covers the flight's Mach number."
+        )
+    fins = geometry.fins
+    single_fin = _single_fin_slope_all_mach(geometry, mach_a)
     collapsed = single_fin * (fins.count / 2.0)
     interference = _fin_fin_interference_factor(fins.count)
     r_t = geometry.fin_root_radius
@@ -294,16 +331,15 @@ def _fin_station(geometry: VehicleGeometry) -> float:
     return fins.station + offset
 
 
-def normal_force_coefficients(geometry: VehicleGeometry, mach: np.ndarray) -> NormalForceBreakdown:
-    """The public entry point (architecture §8's own return shape): one `ComponentNormalForce`
-    per body component present on `geometry` plus one for the fin set, and the two `(3.29)`
-    aggregates as properties of the returned `NormalForceBreakdown`. See the module docstring for
-    everything this does and does not model, and "The Ma>=1 judgment call" for what happens if
-    `mach` contains a supersonic value."""
-    mach_a = np.asarray(mach, dtype=float)
-    reference_diameter = geometry.reference_diameter
-    components: list[ComponentNormalForce] = []
+BodyTerms = tuple[tuple[str, float, float], ...]  # (name, slope, station) of each body component
 
+
+def body_normal_terms(geometry: VehicleGeometry) -> BodyTerms:
+    """The body components' `(name, slope, station)`. They do not depend on Mach, so a caller that
+    asks for many Mach numbers computes them once (they hold the `quad` integrals) and passes them
+    to `normal_force_coefficients`."""
+    reference_diameter = geometry.reference_diameter
+    terms = []
     position = 0.0
     for name, component in _iter_named_body_components(geometry):
         if isinstance(component, NoseCone):
@@ -312,14 +348,34 @@ def normal_force_coefficients(geometry: VehicleGeometry, mach: np.ndarray) -> No
             slope, station = _tube_term(component, position)
         else:
             slope, station = _transition_term(component, reference_diameter, position)
-        components.append(
-            ComponentNormalForce(
-                name=name,
-                slope=np.full_like(mach_a, slope),
-                station=np.full_like(mach_a, station),
-            )
-        )
+        terms.append((name, slope, station))
         position += component.length
+    return tuple(terms)
+
+
+def normal_force_coefficients(
+    geometry: VehicleGeometry, mach: np.ndarray, body_terms: BodyTerms | None = None
+) -> NormalForceBreakdown:
+    """The public entry point (architecture §8's own return shape): one `ComponentNormalForce`
+    per body component present on `geometry` plus one for the fin set, and the two `(3.29)`
+    aggregates as properties of the returned `NormalForceBreakdown`. See the module docstring for
+    everything this does and does not model, and "The Ma>=1 judgment call" for what happens if
+    `mach` contains a supersonic value. `body_terms` (`body_normal_terms(geometry)`) skips the
+    Mach-independent body integrals when given."""
+    mach_a = np.asarray(mach, dtype=float)
+    if not np.all(np.isfinite(mach_a)) or np.any(mach_a < 0.0):
+        raise ModelError(
+            f"normal_force_coefficients: the Mach number must be finite and not negative; "
+            f"got {mach_a!r}"
+        )
+    if body_terms is None:
+        body_terms = body_normal_terms(geometry)
+    components = [
+        ComponentNormalForce(
+            name=name, slope=np.full_like(mach_a, slope), station=np.full_like(mach_a, station)
+        )
+        for name, slope, station in body_terms
+    ]
 
     fin_slope = _fin_normal_force_slope(geometry, mach_a)
     fin_station = np.full_like(mach_a, _fin_station(geometry))

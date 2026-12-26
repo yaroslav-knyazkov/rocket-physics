@@ -1,0 +1,49 @@
+% DE-E1: equations for the error-state EKF (estimation/ekf.py, estimation/kalman.py::gated_update).
+% Goes into control/estimation.tex when the LaTeX is merged. Frames: NED world, body x fwd / y right / z down.
+
+\subsection{Error-state EKF}
+
+Nominal state $x=(p,v,q,b_a,b_g[,b_h])$ of the IMU point, error state
+$\delta x=(\delta p,\delta v,\delta\theta,\delta b_a,\delta b_g[,\delta b_h])$ with
+$q_\text{true}=q\otimes\mathrm{Exp}(\delta\theta)$.
+
+\begin{equation}\label{eq:estimation:ekf-predict}
+\hat f=\tilde f-b_a,\quad \hat\omega=\tilde\omega-b_g,\quad a=R\hat f+g,\quad
+p\leftarrow p+v\Delta t+\tfrac12 a\Delta t^2,\quad v\leftarrow v+a\Delta t,\quad
+q\leftarrow q\otimes\mathrm{Exp}(\hat\omega\Delta t)
+\end{equation}
+
+\begin{equation}\label{eq:estimation:ekf-error}
+\begin{aligned}
+\delta\dot p&=\delta v, &
+\delta\dot v&=-R[\hat f]_\times\delta\theta-R\,\delta b_a,\\
+\delta\dot\theta&=-[\hat\omega]_\times\delta\theta-\delta b_g, &
+\delta\dot b&=0,
+\end{aligned}
+\qquad P\leftarrow FPF^\top+Q
+\end{equation}
+
+\begin{equation}\label{eq:estimation:ekf-q}
+Q_{\delta v}=N_a^2\Delta t\,I,\quad Q_{\delta\theta}=N_g^2\Delta t\,I,\quad
+Q_{\delta b_a}=K_a^2\Delta t\,I,\quad Q_{\delta b_g}=K_g^2\Delta t\,I,\quad
+Q_{\delta b_h}=K_h^2\Delta t,\qquad Q\leftarrow\mathrm{diag}(s)\odot Q
+\end{equation}
+
+\begin{equation}\label{eq:estimation:gate}
+\nu=z-h(\hat x),\quad S=HPH^\top+R,\quad d^2=\nu^\top S^{-1}\nu,\qquad
+\text{reject if } d^2>\chi^2_{m}(1-p_\text{gate})
+\end{equation}
+
+\begin{equation}\label{eq:estimation:ekf-update}
+K=PH^\top S^{-1},\quad \delta x=K\nu,\quad P\leftarrow(I-KH)P(I-KH)^\top+KRK^\top,\quad
+P\leftarrow GPG^\top,\ G=\mathrm{blockdiag}\bigl(I,I,I-[\tfrac12\delta\theta]_\times,I,I\bigr)
+\end{equation}
+
+Measurement models and the non-zero blocks of $H$:
+baro $h=-p_D(+b_h)$, $H_{\delta p_D}=-1$;
+GPS position $h=p+Rl$, $H_{\delta\theta}=-R[l]_\times$;
+GPS velocity $h=v+R(\hat\omega\times l)$, $H_{\delta\theta}=-R[\hat\omega\times l]_\times$, $H_{\delta b_g}=R[l]_\times$;
+magnetometer $h=R^\top m$, $H_{\delta\theta}=[R^\top m]_\times$;
+zero velocity $h=v$, $H_{\delta v}=I$.
+
+Move to the CG ($r$ = IMU relative to CG, body): $p_\text{cg}=p-Rr$, $v_\text{cg}=v-R(\hat\omega\times r)$.

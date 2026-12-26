@@ -347,7 +347,8 @@ def test_no_warning_for_a_geometry_without_a_shoulder_even_if_supersonic() -> No
         build_tabulated_aero_config(geometry, flow, mach=DEFAULT_MACH_GRID)
 
 
-def test_linearized_builder_refuses_a_supersonic_reference_loudly() -> None:
+def test_linearized_builder_refuses_a_reference_above_mach_3_loudly() -> None:
+    # The build-up covers Ma <= 3 (decision D4); beyond it the data needs a table.
     geometry, flow = _scenario_geometry()
     with pytest.raises(ModelError):
-        build_linearized_aero_config(geometry, flow, reference_mach=1.5)
+        build_linearized_aero_config(geometry, flow, reference_mach=3.5)

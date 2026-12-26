@@ -16,6 +16,7 @@ import pydantic
 from rocket_physics.config._base import ConfigModel
 from rocket_physics.config._migration_hints import schema_version_hint
 from rocket_physics.config.airbrake import Airbrake
+from rocket_physics.config.avionics import AvionicsSpec
 from rocket_physics.config.control import ControlSpec
 from rocket_physics.config.dispersion import Dispersion
 from rocket_physics.config.environment import Environment
@@ -47,6 +48,7 @@ class Scenario(ConfigModel):
     integration: IntegrationSpec
     recovery: Recovery | None = None  # additive: absent means a ballistic flight
     airbrake: Airbrake | None = None  # additive: absent means no brake
+    avionics: AvionicsSpec | None = None  # additive: absent means no sensors, no EKF in the flight
     dispersion: Dispersion = Dispersion()  # only a Monte Carlo study reads it
     seed: int = pydantic.Field(ge=0)
     schema_version: int = CURRENT_SCHEMA_VERSION
@@ -68,6 +70,36 @@ class Scenario(ConfigModel):
                 "integration.control_sample_rate_hz differs from control.sample_rate_hz; "
                 "leave it out, the controller's rate sets the grid"
             )
+        return self
+
+    @pydantic.model_validator(mode="after")
+    def _check_avionics(self) -> Scenario:
+        if self.avionics is not None and self.control.controlled:
+            raise ValueError(
+                "[avionics] and a [control] law cannot both run in one flight yet: use "
+                "control.law = 'open-loop' and give your own consumer to the avionics loop"
+            )
+        return self
+
+    @pydantic.model_validator(mode="after")
+    def _check_rigid_body_inputs(self) -> Scenario:
+        """Planar and 6dof flight need the rotational inputs; name every one that is missing."""
+        if self.dynamics == "point":
+            return self
+        missing: list[str] = []
+        if self.rocket.inertia_dry is None:
+            missing.append("rocket.inertia_dry (roll, pitch, yaw)")
+        if self.rocket.rigid_body is None:
+            missing.append("rocket.rigid_body (c_mq, ...)")
+        elif self.dynamics == "6dof" and self.rocket.rigid_body.c_lp is None:
+            missing.append("rocket.rigid_body.c_lp")
+        if self.motor.propellant_inertia is None and self.motor.grain is None:
+            missing.append(
+                "exactly one of motor.propellant_inertia (roll, pitch) or motor.grain "
+                "(length, outer_diameter, core_diameter)"
+            )
+        if missing:
+            raise ValueError(f"dynamics = {self.dynamics!r} needs: " + "; ".join(missing))
         return self
 
     @classmethod

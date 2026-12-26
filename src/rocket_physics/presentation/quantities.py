@@ -28,6 +28,17 @@ QUANTITIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "axis_elevation": ("rad", ()),
     "axis_azimuth": ("rad", ()),
     "chute_cd_area": ("m^2", ()),
+    # rigid-body flights (planar, 6DOF); angles of attack from the air-relative velocity
+    "alpha": ("rad", ()),
+    "beta": ("rad", ()),
+    "alpha_total": ("rad", ()),
+    "x_cg": ("m", ()),  # aft of the nose
+    "x_cp": ("m", ()),
+    "static_margin": ("cal", ()),
+    "pitch_moment": ("N m", ()),
+    "pitch_rate": ("rad/s", ()),
+    "crosswind_dropped": ("m/s", ()),
+    "out_of_plane_force": ("N", ()),
     "estimated_height": ("m", ()),
     "estimated_speed": ("m/s", ()),
     "airbrake_extension": ("-", ()),
@@ -41,6 +52,25 @@ QUANTITIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "landing_range": ("m", ()),
     "flight_time": ("s", ()),
     "landing_speed": ("m/s", ()),
+}
+
+# The avionics loop's estimate (`simulations/avionics/loop.py`), one scalar column each.
+for _prefix, _unit, _suffixes in (
+    ("est_position", "m", "ned"),
+    ("est_velocity", "m/s", "ned"),
+    ("est_q", "-", "0123"),
+    ("est_accel_bias", "m/s^2", "xyz"),
+    ("est_gyro_bias", "rad/s", "xyz"),
+    ("est_position_std", "m", "ned"),
+    ("est_velocity_std", "m/s", "ned"),
+    ("est_attitude_std", "rad", "xyz"),
+):
+    for _suffix in _suffixes:
+        QUANTITIES[f"{_prefix}_{_suffix}"] = (_unit, ())
+QUANTITIES |= {
+    "est_axis_elevation": ("rad", ()),
+    "est_axis_azimuth": ("rad", ()),
+    "est_roll": ("rad", ()),
 }
 
 #: Scenario path of a dispersed value -> unit; `*` stands for a list index.

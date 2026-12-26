@@ -30,6 +30,10 @@ _HINTS_BY_LOCATION: dict[tuple[str, ...], str] = {
         "add motor.propellant_station: the axial position of the propellant "
         f"{_REFERENCE_POINT}, 0 or more."
     ),
+    ("rigid_body", "c_mq"): (
+        "add rocket.rigid_body.c_mq: the pitch/yaw damping derivative per radian "
+        "(negative; there is no default). 6dof flight also needs rocket.rigid_body.c_lp."
+    ),
 }
 
 _GEOMETRY_GENERAL_HINT = (

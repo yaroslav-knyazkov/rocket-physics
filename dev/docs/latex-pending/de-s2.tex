@@ -1,0 +1,11 @@
+% DE-S2 pending equations for systems/flight.tex (to be merged by the LaTeX owner).
+\begin{equation}\label{eq:flight:zero-roll-frame}
+  \mathbf x_b=\hat{\mathbf v}_{rel},\quad
+  \mathbf y_b=\frac{\mathbf e_D\times\mathbf x_b}{|\mathbf e_D\times\mathbf x_b|},\quad
+  \mathbf z_b=\mathbf x_b\times\mathbf y_b
+\end{equation}
+\begin{equation}\label{eq:flight:zero-roll-rate}
+  \dot{\mathbf x}_b=\frac{(I-\mathbf x_b\mathbf x_b^\top)\,\mathbf a_{rel}}{|\mathbf v_{rel}|},\quad
+  \boldsymbol\omega_b=\Big(\frac{(\mathbf e_D\times\dot{\mathbf x}_b)\cdot\mathbf z_b}{|\mathbf e_D\times\mathbf x_b|},\;
+  -\dot{\mathbf x}_b\cdot\mathbf z_b,\;\dot{\mathbf x}_b\cdot\mathbf y_b\Big)
+\end{equation}

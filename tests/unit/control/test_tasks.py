@@ -106,3 +106,12 @@ def test_the_result_does_not_depend_on_real_computing_time() -> None:
     _run_until([task], 0.5)
     assert seen == [pytest.approx(k / 10.0) for k in range(len(seen))]
     assert len(seen) == 5
+
+
+def test_a_pipelined_task_starts_every_period_and_publishes_in_order() -> None:
+    """Latency of 2.5 periods: nothing is skipped, each result arrives 2.5 s after its own start."""
+    log = Log("gps", 1.0, latency=2.5)
+    pipelined = Task(log.task.name, 1.0, log._run, log.task.publish, latency=2.5, pipelined=True)
+    _run_until([pipelined], 8.0, step=0.5)
+    assert log.starts == [float(k) for k in range(9)]
+    assert log.publishes == [k + 2.5 for k in range(6)]

@@ -72,11 +72,10 @@ class Trajectory:
                 )
 
     def _vector_field(self, name: str) -> np.ndarray:
-        if self.layout.kind != "point":
-            raise ConfigError(
-                f"accessors are only built for the point layout, not {self.layout.kind!r}"
-            )
-        return self.y[..., self.layout.slices[name]]
+        columns = self.layout.slices
+        if name not in columns:
+            raise ConfigError(f"layout {self.layout.kind!r} has no {name!r} field")
+        return self.y[..., columns[name]]
 
     def _launch_frame(self) -> LaunchFrame:
         if self.frame is None:
@@ -148,7 +147,16 @@ class Trajectory:
 
 # Produced by the integrator's event machinery, not re-derived downstream (§5.2).
 EVENT_KINDS = frozenset(
-    {"rail_exit", "burnout", "apogee", "max_q", "ground_impact", "airbrake_open", "parachute_open"}
+    {
+        "rail_exit",
+        "burnout",
+        "apogee",
+        "max_q",
+        "ground_impact",
+        "airbrake_open",
+        "parachute_open",
+        "attitude_released",  # a rigid body continues as a point mass under its first canopy
+    }
 )
 
 
