@@ -21,18 +21,24 @@ The covariance comes from the averaging statistics: the tilt from the accelerome
 uncertainty and the tilt error that leaks into it.
 
 Implements: eq:estimation:triad
+Implements: eq:estimation:pad-covariance
 Docs: dev/docs/latex/control/estimation.tex.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 
 from rocket_physics.estimation.ekf import (
+    ACCEL_BIAS,
     ATT,
     diagonal_covariance,
+    quat_conjugate,
+    quat_log,
+    quat_multiply,
     quat_to_dcm,
 )
 
@@ -130,6 +136,22 @@ def azimuth_vector(azimuth_deg: float) -> np.ndarray:
     return np.array([np.cos(a), np.sin(a), 0.0])
 
 
+def _attitude_response(
+    attitude: np.ndarray, attitude_for: Callable[[np.ndarray], np.ndarray], x: np.ndarray
+) -> np.ndarray:
+    """`J` (3x3): the body-frame rotation vector `log(q^-1 q')` of the attitude `attitude_for(x)`
+    for a unit change of the 3-vector `x`, by central differences."""
+    eps = 1e-6 * float(np.linalg.norm(x))
+    J = np.zeros((3, 3))
+    for i in range(3):
+        step = np.zeros(3)
+        step[i] = eps
+        plus = quat_log(quat_multiply(quat_conjugate(attitude), attitude_for(x + step)))
+        minus = quat_log(quat_multiply(quat_conjugate(attitude), attitude_for(x - step)))
+        J[:, i] = (plus - minus) / (2.0 * eps)
+    return J
+
+
 def align_on_pad(
     accel: np.ndarray,
     gyro: np.ndarray,
@@ -153,6 +175,8 @@ def align_on_pad(
     f_mean = accel.mean(axis=0)
     gyro_bias = gyro.mean(axis=0)  # Earth rate (7e-5 rad/s) is below the gyro noise: neglected
 
+    m_mean = np.array([0.0, 1.0, 0.0])  # the second body vector: the magnetometer, or body y
+    field = azimuth_vector(pad_roll_deg or 0.0)  # and the same vector in NED
     if magnetometer is not None:
         if field_ned is None:
             raise ValueError("a magnetometer needs the field direction `field_ned`")
@@ -163,10 +187,12 @@ def align_on_pad(
         tan_dip = abs(field[2]) / horizontal if horizontal > 0.0 else float("inf")
         heading_noise = spec.mag_noise / np.sqrt(n) / horizontal
         heading_prior = np.radians(spec.declination_std_deg)
+        mag_per_mean = spec.mag_noise / np.sqrt(n)  # spread of the mean magnetometer reading
     elif pad_roll_deg is not None:
-        attitude = triad_attitude(f_mean, np.array([0.0, 1.0, 0.0]), azimuth_vector(pad_roll_deg))
+        attitude = triad_attitude(f_mean, m_mean, field)
         heading_noise, tan_dip = 0.0, 0.0
         heading_prior = np.radians(spec.pad_roll_std_deg)
+        mag_per_mean = 0.0
     else:
         raise ValueError("alignment needs a magnetometer or `pad_roll_deg`")
 
@@ -186,9 +212,27 @@ def align_on_pad(
         gyro_bias_std,
         spec.baro_bias_std,
     )
-    # The attitude error lives in the body frame: turn the NED (tilt, tilt, heading) spreads.
-    R = quat_to_dcm(attitude)
-    P[ATT, ATT] = R.T @ np.diag([tilt**2, tilt**2, heading**2]) @ R
+    # The attitude error is a linear function of the errors of the mean readings (body frame):
+    #   d theta = -J_f (b + n_f) - J_m n_m + (heading prior about Down),
+    # `b` the accelerometer bias (the filter starts at zero: its error is the bias itself),
+    # `n_f`, `n_m` the noise of the means. So the tilt error *is* the bias seen from the rocket and
+    # they are correlated; a diagonal start would let the filter treat them as independent and
+    # be optimistic once the thrust is not along gravity. `J` by central differences of TRIAD.
+    J_f = _attitude_response(attitude, lambda f: triad_attitude(f, m_mean, field), f_mean)
+    J_m = (
+        _attitude_response(attitude, lambda m: triad_attitude(f_mean, m, field), m_mean)
+        if mag_per_mean > 0.0
+        else np.zeros((3, 3))
+    )
+    down_body = quat_to_dcm(attitude).T @ np.array([0.0, 0.0, 1.0])
+    accel_var = spec.accel_bias_std**2 + accel_sample_std**2 / n
+    P[ATT, ATT] = (
+        accel_var * J_f @ J_f.T
+        + mag_per_mean**2 * J_m @ J_m.T
+        + heading_prior**2 * np.outer(down_body, down_body)
+    )
+    P[ATT, ACCEL_BIAS] = -(spec.accel_bias_std**2) * J_f
+    P[ACCEL_BIAS, ATT] = P[ATT, ACCEL_BIAS].T
     return PadAlignment(attitude, gyro_bias, P, tilt, heading)
 
 

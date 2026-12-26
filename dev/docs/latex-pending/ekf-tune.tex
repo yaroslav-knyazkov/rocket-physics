@@ -1,0 +1,39 @@
+% EKF tuning: pending LaTeX (to land in models/estimation.tex by documentation).
+
+\subsection{Midpoint strapdown}
+
+The specific force is measured in the body frame, and the body turns during a step. The nominal
+velocity and position are advanced with the attitude half way through the step,
+$R_{\text{mid}}=R_k\,\mathrm{Exp}(\tfrac12\,\omega\,\Delta t)$, not the attitude $R_k$ at its start:
+
+\begin{equation}\label{eq:estimation:midpoint-strapdown}
+a = R_k\,\mathrm{Exp}\!\bigl(\tfrac12(\tilde\omega-\hat b_g)\Delta t\bigr)\,(\tilde f-\hat b_a) + g,
+\qquad
+v_{k+1}=v_k+a\,\Delta t,\quad p_{k+1}=p_k+v_k\Delta t+\tfrac12 a\,\Delta t^2 .
+\end{equation}
+
+With $R_k$ alone the integral lags by half a step: a first-order velocity error of order
+$\tfrac12\Delta t\,|\omega\times a|$ per step that does not average out while the body turns (a rocket
+falling tail-first). The transition matrix has the same attitude in the rows of velocity and position:
+$F_{v\theta}=-R_k[\mathrm{Exp}(\tfrac12\omega\Delta t)\,f]_\times\Delta t$, $F_{vb_a}=-R_{\text{mid}}\Delta t$, and a
+term $F_{vb_g}=\tfrac12\Delta t^2 R_k[f]_\times$ from the gyro bias in the half turn.
+
+\subsection{Pad covariance: tilt and accelerometer bias}
+
+The pad attitude is read from the mean specific force $\bar f$ and the mean magnetometer vector $\bar m$.
+With the accelerometer bias $b_a$ and the noise of the means $n_f$, $n_m$, the attitude error (body
+frame, truth minus estimate) is linear in them,
+
+\begin{equation}\label{eq:estimation:pad-covariance}
+\delta\theta = -J_f\,(b_a+n_f) - J_m\,n_m + \delta_\text{prior}\,e_D,\qquad
+P_{\theta\theta}=J_f\,(\sigma_{b_a}^2+\sigma_{n_f}^2)\,J_f^\top+J_m\,\sigma_{n_m}^2\,J_m^\top+\delta_\text{prior}^2\,e_De_D^\top,
+\quad
+P_{\theta b_a}=-\sigma_{b_a}^2\,J_f ,
+\end{equation}
+
+with $J_f=\partial\,\mathrm{log}(q^{-1}q')/\partial\bar f$, $J_m$ the same for $\bar m$ (central differences of the
+TRIAD attitude), $e_D$ the Down axis in the body frame and $\delta_\text{prior}$ the declination (or rail
+roll) spread. The filter starts with $\hat b_a=0$, so the error of the bias is the bias itself; the
+tilt error and the bias are therefore correlated (for a vertical rocket $J_f\approx[\bar f]_\times/|\bar f|^2$).
+A diagonal start treats them as independent, which leaves the filter optimistic about the attitude
+once the thrust is no longer along gravity.

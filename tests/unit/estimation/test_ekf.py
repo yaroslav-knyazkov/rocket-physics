@@ -135,6 +135,22 @@ def test_constant_rate_turns_the_attitude() -> None:
     assert yaw == pytest.approx(np.degrees(0.5))
 
 
+def test_a_turning_body_integrates_the_specific_force_at_the_midpoint_attitude() -> None:
+    """A body spinning at 3 rad/s about Down with a constant 10 m/s^2 specific force along its x
+    axis flies a circle: the exact velocity is `(f/w)(sin wT, 1 - cos wT, 0)`. The step must use
+    the attitude half way through it (the rotation inside the step), not the one at its start:
+    that one lags by half a step, a first-order error that does not average out."""
+    f, w, dt, steps = 10.0, 3.0, 0.01, 100
+    x = NominalState(np.zeros(3), np.zeros(3), np.array([1.0, 0, 0, 0]), np.zeros(3), np.zeros(3))
+    for _ in range(steps):
+        x = propagate_nominal(x, np.array([f, 0.0, 0.0]), np.array([0.0, 0.0, w]), dt, 0.0)
+    T = dt * steps
+    exact_v = (f / w) * np.array([np.sin(w * T), 1.0 - np.cos(w * T), 0.0])
+    exact_p = (f / w**2) * np.array([1.0 - np.cos(w * T), w * T - np.sin(w * T), 0.0])
+    np.testing.assert_allclose(x.velocity, exact_v, atol=3e-3)
+    np.testing.assert_allclose(x.position, exact_p, atol=5e-3)
+
+
 def test_prediction_grows_the_covariance() -> None:
     ekf = make_filter()
     before = np.diag(ekf.estimate().covariance).copy()

@@ -147,6 +147,34 @@ def test_covariance_matches_the_observed_spread():
     assert spread[2] == pytest.approx(result.heading_std, rel=0.25)
 
 
+def test_tilt_error_and_accelerometer_bias_are_correlated_as_stated():
+    """The alignment reads the tilt from the biased accelerometer, so its tilt error is the bias
+    seen from the rocket: the covariance must carry that cross term (a diagonal one makes the
+    filter optimistic once the thrust is not along gravity)."""
+    rng = np.random.default_rng(11)
+    R = rail_attitude(85.0, 40.0, 20.0)
+    spec = AlignmentSpec(
+        accel_noise=0.002,
+        accel_bias_std=0.03,
+        gyro_noise=1e-4,
+        mag_noise=0.01,
+        declination_std_deg=0.0,
+    )
+    cross, errors, biases = None, [], []
+    for _ in range(600):
+        bias = rng.normal(0.0, spec.accel_bias_std, 3)
+        accel, mag, gyro = pad_readings(R, rng, spec.accel_noise / np.sqrt(DT), 0.01, 1e-3)
+        accel += bias
+        result = align_on_pad(accel, gyro, dt=DT, spec=spec, magnetometer=mag, field_ned=FIELD_NED)
+        q_true = dcm_to_quat(R)
+        errors.append(quat_log(quat_multiply(quat_conjugate(result.attitude), q_true)))
+        biases.append(bias)  # the filter starts with a zero bias estimate: the error is the bias
+        cross = result.covariance[6:9, 9:12]
+    observed = np.array(errors).T @ np.array(biases) / len(errors)
+    assert np.linalg.norm(cross) > 0.0
+    assert np.linalg.norm(observed - cross) < 0.2 * np.linalg.norm(cross)
+
+
 def test_heading_error_grows_with_magnetometer_noise():
     rng = np.random.default_rng(6)
     R = rail_attitude(90.0, 0.0, 45.0)

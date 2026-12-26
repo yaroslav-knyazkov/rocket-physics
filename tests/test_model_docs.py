@@ -302,6 +302,9 @@ PENDING_DOC_LABELS = frozenset(
         # DE-E5 (equations in dev/docs/latex-pending/de-e5.tex)
         "eq:estimation:liftoff-relative",
         "eq:sensors:kinematic-alpha",
+        # EKF tuning (equations in dev/docs/latex-pending/ekf-tune.tex)
+        "eq:estimation:midpoint-strapdown",
+        "eq:estimation:pad-covariance",
         # DE-E4 (equations in dev/docs/latex-pending/de-e4.tex)
         "eq:estimation:ekf-noise-from-specs",
         # DE-E3 (equations in dev/docs/latex-pending/de-e3.tex)
