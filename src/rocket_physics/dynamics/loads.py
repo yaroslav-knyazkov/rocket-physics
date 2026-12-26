@@ -51,7 +51,10 @@ from rocket_physics.dynamics.parachute import chute_drag_vector
 from rocket_physics.dynamics.surroundings import Conditions
 from rocket_physics.dynamics.translational import Air, ForceSources, ModelOutput, canopy_density
 from rocket_physics.errors import ConfigError, ModelError
-from rocket_physics.models.aerodynamics.openrocket.axial import axial_multiplier
+from rocket_physics.models.aerodynamics.openrocket.axial import (
+    axial_multiplier,
+    axial_multiplier_float,
+)
 from rocket_physics.models.mass.properties import MassProperties
 from rocket_physics.models.protocols import LiftingAero
 from rocket_physics.types.frames import REST_SPEED_EPS
@@ -137,6 +140,12 @@ class OpenRocketAxial:
     def __call__(self, mach: np.ndarray, alpha_t: np.ndarray) -> np.ndarray:
         return axial_multiplier(alpha_t) * np.asarray(self._drag_coefficient(mach), dtype=float)
 
+    def at_float(self, mach: np.ndarray, alpha_t: float) -> float:
+        """`C_A` of one sample (`mach` of shape `(1,)`) at a Python-float angle: the scalar form
+        the fast planar step uses; equal to `__call__`."""
+        c_d0 = np.asarray(self._drag_coefficient(mach), dtype=float).item()
+        return axial_multiplier_float(alpha_t) * c_d0
+
 
 class BodyDragAxial:
     """`C_A = C_D0(Ma)`, the drag of the point mass, the same at every angle of attack: the analytic
@@ -175,12 +184,17 @@ class TableAxialAero:
         self._interpolator = RegularGridInterpolator((mach_a, alpha_a), table)
 
     def __call__(self, mach: np.ndarray, alpha_t: np.ndarray) -> np.ndarray:
-        for name, grid, values in (("Mach", self._mach, mach), ("alpha", self._alpha, alpha_t)):
+        for name, grid, values, unit in (
+            ("Mach", self._mach, mach, 1.0),
+            ("alpha", self._alpha, alpha_t, 180.0 / math.pi),
+        ):
             if np.any((values < grid[0]) | (values > grid[-1])):
+                suffix = " deg" if name == "alpha" else ""
                 raise ModelError(
-                    f"the axial table covers {name} {grid[0]:g}..{grid[-1]:g}; asked for "
-                    f"{values.min():g}..{values.max():g}. Extend the table (a flight that turns "
-                    "over at apogee needs alpha up to 180 deg)."
+                    f"the axial table covers {name} {grid[0] * unit:.6g}..{grid[-1] * unit:.6g}"
+                    f"{suffix}; asked for {values.min() * unit:.6g}..{values.max() * unit:.6g}"
+                    f"{suffix}. Extend the table (a flight that turns over at apogee needs alpha "
+                    "up to 180 deg)."
                 )
         return self._interpolator(np.stack([mach, alpha_t], axis=-1))
 

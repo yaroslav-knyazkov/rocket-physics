@@ -253,6 +253,9 @@ def make_planar_rhs(
     chute_open = chute_cd_area is not None and bool(chute_cd_area.any())
     scalar_ok = not (has_actuators or sources.extra_forces or chute_open)
     same_flow_rate = mass_flow_rate is rigid.mass_flow_rate
+    # scalar forms of the aerodynamic coefficients where the models have them (else the array call)
+    axial_float = getattr(rigid.axial, "at_float", None)
+    normal_float = getattr(rigid.lifting, "normal_force_float", None)
 
     def point_acceleration(t: float, step: int, pos, vel, mass) -> np.ndarray:  # type: ignore[no-untyped-def]
         force = total_force(
@@ -315,12 +318,20 @@ def make_planar_rhs(
         f_x = thrust * thrust_x
         f_z = thrust * thrust_z
         moment = offset_z * f_x - (x_cg - nozzle) * f_z
-        f_x -= q_dyn * area * rigid.axial(mach, np.array([alpha_t])).item()
+        if axial_float is None:
+            c_axial = rigid.axial(mach, np.array([alpha_t])).item()
+        else:
+            c_axial = axial_float(mach, alpha_t)
+        f_x -= q_dyn * area * c_axial
         sign_w = (w > 0.0) - (w < 0.0)
-        c_n, x_cp = rigid.lifting.normal_force(mach, np.array([alpha_t]))
-        normal_force = -q_dyn * area * c_n.item() * sign_w
+        if normal_float is None:
+            c_n_arr, x_cp_arr = rigid.lifting.normal_force(mach, np.array([alpha_t]))
+            c_n, x_cp = c_n_arr.item(), x_cp_arr.item()
+        else:
+            c_n, x_cp = normal_float(mach, alpha_t)
+        normal_force = -q_dyn * area * c_n * sign_w
         f_z += normal_force
-        moment -= (x_cg - x_cp.item()) * normal_force
+        moment -= (x_cg - x_cp) * normal_force
         if moving:
             moment += q_dyn * area * diameter * (diameter / (2.0 * speed)) * c_mq * rate
         flow = np.asarray(rigid.mass_flow_rate(t)).item() if (jet or same_flow_rate) else 0.0

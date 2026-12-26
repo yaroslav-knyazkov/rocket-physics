@@ -41,3 +41,17 @@ def axial_multiplier(alpha_t: np.ndarray) -> np.ndarray:
         PEAK_VALUE * u**3 * (4.0 - 3.0 * u),
     )
     return np.where(alpha < math.pi / 2.0, magnitude, -magnitude)
+
+
+def axial_multiplier_float(alpha_t: float) -> float:
+    """`axial_multiplier` on one Python float (the fast planar step calls it per stage; plain
+    `math` costs a fiftieth of the array version). Same formulas, same result."""
+    alpha = min(max(alpha_t, 0.0), math.pi)
+    folded = alpha if alpha <= math.pi / 2.0 else math.pi - alpha
+    if folded < PEAK_ANGLE:
+        t = folded / PEAK_ANGLE
+        magnitude = 1.0 + (PEAK_VALUE - 1.0) * t**2 * (3.0 - 2.0 * t)
+    else:
+        u = (math.pi / 2.0 - folded) / (math.pi / 2.0 - PEAK_ANGLE)
+        magnitude = PEAK_VALUE * u**3 * (4.0 - 3.0 * u)
+    return magnitude if alpha < math.pi / 2.0 else -magnitude

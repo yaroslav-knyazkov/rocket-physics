@@ -80,6 +80,11 @@ class AxialForceTable(ConfigModel):
             raise ValueError("axial_table mach must not be negative")
         if self.alpha_deg[0] < 0.0 or self.alpha_deg[-1] > 180.0:
             raise ValueError("axial_table alpha_deg must lie between 0 and 180")
+        if self.alpha_deg[0] > 0.0 or self.alpha_deg[-1] < 180.0:
+            raise ValueError(
+                "axial_table alpha_deg must span 0 to 180 degrees (a flight that turns over needs "
+                f"every angle; it covers {self.alpha_deg[0]:g} to {self.alpha_deg[-1]:g} degrees)"
+            )
         if len(self.c_a) != len(self.mach):
             raise ValueError(
                 f"axial_table c_a needs one row per Mach (got {len(self.c_a)} rows for "

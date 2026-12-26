@@ -51,3 +51,10 @@ Pitch-step perf: `test_the_dedicated_planar_step_is_at_least_three_times_cheaper
 
 ## Tests
 - Full default suite: 1886 passed, 15 skipped (no pinned number outside the two above moved).
+
+## QA fixes (qa-report-alpha-drag.md D1-D4)
+- Correction to the AD-4 note above: "C_N(pi - a) = C_N(a) exactly" holds only for Ma >= 0.05. Below it the Galejs apogee guard mu = (Ma/0.05)^2 tests the raw angle, so it acts past 45 deg but not past 135 deg (step in C_N and x_cp at 45 deg, Ma 0: 16.97 -> 3.74, rocket U).
+- D1 (perf): cProfile of the fast planar float path showed two array-call costs that came with alpha-drag: `axial_multiplier` (~0.15 s of 1.3 s per run, one-element numpy `clip`/`where`) and `lifting.normal_force` (~0.09 s). Both now have scalar forms on Python floats: `axial_multiplier_float` (axial.py) via `OpenRocketAxial.at_float` (loads.py), and `combine_normal_force_float` (normal_force.py) via `BuildupLiftingAero.normal_force_float` (lifting.py; the four Mach curves also as Python lists on the uniform grid, the cell is an index instead of a search). `planar_body.one_member` picks them with `getattr` (other models fall back to the array call). Same formulas, equal to the array forms to <= 1e-12 (`tests/unit/models/aerodynamics/test_alpha_drag_scalar_paths.py`, incl. refusal of Mach outside 0..3 and NaN). Perf ratio (reference/fast CPU) went from 2.55-2.9 to 2.98-3.27 (fast run ~0.81 s, was ~1.3 s).
+- D2 (decision: keep OpenRocket's guard): documented in `_GALEJS_GUARD_MACH` and `combine_normal_force` docstrings, one paragraph in `dev/docs/latex-pending/de-a5.tex` after eq:aero:body-lift. No behaviour change.
+- D3: `AxialForceTable` now rejects an `alpha_deg` grid that does not start at 0 or end at 180 ("alpha_deg must span 0 to 180 degrees ... it covers a to b degrees"), test first in `tests/unit/config/test_rigid_body.py`. The mid-flight `ModelError` of `TableAxialAero` now reports alpha in degrees (`.6g`).
+- D4: the CP-panel legend sits below the axes (`bbox_to_anchor`), no longer over the CG lines. The regime labels still share the CG line at the panel bottom (as in the other panels).

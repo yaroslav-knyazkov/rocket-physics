@@ -37,6 +37,10 @@ $A_{plan,i} = \int 2 r(x)\,dx$ acting at its centroid $X_{plan,i}$:
   X_{plan,i} = \frac{\int x\, 2 r(x)\,dx}{A_{plan,i}} , \qquad
   \mu = \begin{cases} (\mathit{Ma}/0.05)^2 & \mathit{Ma} < 0.05,\ \alpha_t > \pi/4 \\ 1 & \text{otherwise} \end{cases}
 \end{equation}
+The factor $\mu$ is OpenRocket's apogee-turnover guard, kept as it is: it tests the raw angle, so at
+$\mathit{Ma} < 0.05$ it switches on at $45^\circ$ but not at $135^\circ$, and the symmetry
+$C_N(\pi - \alpha_t) = C_N(\alpha_t)$ holds only for $\mathit{Ma} \ge 0.05$ ($\mu$ is continuous in
+Mach, $\mu = 1$ at $0.05$).
 Fin angle with stall at $\alpha_s = 20^\circ$: $\alpha_f = \min(\alpha_t, \pi - \alpha_t, \alpha_s)$.
 The normal force and its centre of pressure, with the body slopes $C_{N\alpha,i}$ at stations $X_i$
 (eq.~\ref{eq:aero:cna-component}, \ref{eq:aero:cp-component}) and the fin-set slope

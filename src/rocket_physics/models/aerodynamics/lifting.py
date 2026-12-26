@@ -33,6 +33,7 @@ from rocket_physics.models.aerodynamics.openrocket.normal_force import (
     body_lift_terms,
     body_normal_terms,
     combine_normal_force,
+    combine_normal_force_float,
     fin_slope_terms,
     fin_station,
     normal_force_at_alpha,
@@ -60,6 +61,15 @@ class BuildupLiftingAero:
         # the fin curves of the normal force at an angle of attack: S_F = s0 + s1 a + s2 a^2, X_F
         self._s0, self._s1, self._s2 = fin_slope_terms(geometry, self._grid)
         self._x_fin = fin_station(geometry, self._grid)
+        # the same four curves as Python lists for the scalar path (a uniform grid: the cell of a
+        # Mach number is an index, no search)
+        self._lists = (
+            self._s0.tolist(),
+            self._s1.tolist(),
+            self._s2.tolist(),
+            self._x_fin.tolist(),
+        )
+        self._cells_per_mach = (TABLE_POINTS - 1) / MAX_MACH
 
     def exact_normal_slope(self, mach: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The build-up evaluated at `mach` itself, no table (for tests and for Mach numbers the
@@ -98,6 +108,22 @@ class BuildupLiftingAero:
             np.interp(mach_a, grid, self._s2),
             np.interp(mach_a, grid, self._x_fin),
         )
+
+    def normal_force_float(self, mach: np.ndarray, alpha_t: float) -> tuple[float, float]:
+        """`normal_force` for one sample (`mach` of shape `(1,)`) and a Python-float angle, on
+        scalar math (the fast planar step calls it per stage). Equal to `normal_force` to rounding;
+        the Mach interpolation is the same linear one."""
+        mach_f = mach.item()
+        if not (0.0 <= mach_f <= MAX_MACH):  # also NaN
+            c_n, x_cp = self.normal_force(mach, np.array([alpha_t]))
+            return c_n.item(), x_cp.item()
+        position = mach_f * self._cells_per_mach
+        cell = min(int(position), TABLE_POINTS - 2)
+        frac = position - cell
+        s0, s1, s2, x_fin = (
+            values[cell] + frac * (values[cell + 1] - values[cell]) for values in self._lists
+        )
+        return combine_normal_force_float(self._alpha_model, mach_f, alpha_t, s0, s1, s2, x_fin)
 
 
 class NormalForceTable(pydantic.BaseModel):

@@ -317,7 +317,8 @@ def centre_of_pressure(ax: Axes, data: InputData) -> None:
             gid=f"x_cg_{gid}",
             label=f"CG {name}",
         )
-    ax.legend(frameon=False, fontsize=8, loc="best")
+    # below the axes: inside, the legend covers the CG lines and the regime labels
+    ax.legend(frameon=False, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3)
 
 
 def static_margin(ax: Axes, data: InputData) -> None:

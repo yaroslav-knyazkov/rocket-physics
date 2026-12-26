@@ -173,6 +173,8 @@ def test_an_axial_table_given_with_openrocket_is_refused() -> None:
         ({"alpha_deg": [0.0, 180.0, 90.0]}, "increasing"),
         ({"alpha_deg": [-1.0, 90.0, 180.0]}, "0 and 180"),
         ({"alpha_deg": [0.0, 90.0, 181.0]}, "0 and 180"),
+        ({"alpha_deg": [0.0, 90.0, 170.0]}, "span 0 to 180 degrees"),
+        ({"alpha_deg": [5.0, 90.0, 180.0]}, "span 0 to 180 degrees"),
         ({"c_a": [[0.5, 0.0, -0.5]]}, "rows"),
         ({"c_a": [[0.5, 0.0], [0.6, 0.0]]}, "columns"),
     ],

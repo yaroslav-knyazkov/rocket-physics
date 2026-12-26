@@ -105,8 +105,13 @@ FIN_STALL_ANGLE = math.radians(20.0)
 _GAMMA = 1.4  # ratio of specific heats in the Busemann coefficients
 #: Galejs body-lift constant (thesis 3.26), `SymmetricComponentCalc.BODY_LIFT_K`.
 BODY_LIFT_K = 1.1
-#: Below this Mach, past 45 degrees, OpenRocket scales the body lift down (apogee turnover guard).
+#: Below this Mach, past 45 degrees, OpenRocket scales the body lift down by mu = (Ma/0.05)^2
+#: (apogee turnover guard, `SymmetricComponentCalc`). Kept as OpenRocket has it (most-precise /
+#: OpenRocket-conformant choice): the test is on the raw angle, so mu switches on at 45 degrees and
+#: not at 135, hence C_N has a step at 45 degrees for Ma < 0.05 (Ma 0: 16.97 -> 3.74 for rocket U)
+#: and C_N(pi - alpha) = C_N(alpha) holds only for Ma >= 0.05. Continuous in Mach (mu = 1 at 0.05).
 _GALEJS_GUARD_MACH = 0.05
+_QUARTER_PI = math.pi / 4.0
 
 # The fin CP (3.35)/(3.36) as OpenRocket's `RocketComponentCalc` has it.
 _CP_QUARTER = 0.25
@@ -677,9 +682,10 @@ def combine_normal_force(
         alpha_f = min(a, pi - a, 20 deg)
         x_cp = (M_b sin(a) + mu M_g sin(a)**2 + S_F alpha_f X_F) / C_N
 
-    `sin(a)` is taken on `min(a, pi - a)`, so `C_N` is exactly symmetric about 90 degrees and
-    zero at 0 and `pi`; there `x_cp` is its `alpha -> 0` limit (the slope-weighted mean of 3.29),
-    the same limit `normal_slope` returns.
+    `sin(a)` is taken on `min(a, pi - a)`, so `C_N` is symmetric about 90 degrees (for Ma >= 0.05;
+    below it the Galejs apogee guard `mu` acts on the raw angle, only past 45 degrees, see
+    `_GALEJS_GUARD_MACH`) and zero at 0 and `pi`; there `x_cp` is its `alpha -> 0` limit (the
+    slope-weighted mean of 3.29), the same limit `normal_slope` returns.
 
     Implements: eq:aero:normal-force-alpha
     """
@@ -700,6 +706,34 @@ def combine_normal_force(
     regular = c_n > 1e-12 * scale
     x_cp = np.where(regular, moment / np.where(regular, c_n, 1.0), limit)
     return c_n, x_cp
+
+
+def combine_normal_force_float(
+    model: AlphaModel,
+    mach: float,
+    alpha_t: float,
+    s0: float,
+    s1: float,
+    s2: float,
+    x_fin: float,
+) -> tuple[float, float]:
+    """`combine_normal_force` on Python floats (the fast planar step calls it per stage; plain
+    `math` is much cheaper than a one-element numpy evaluation). Same formulas, same result."""
+    folded = min(alpha_t, math.pi - alpha_t)
+    sin_a = math.sin(folded)
+    alpha_f = min(folded, FIN_STALL_ANGLE)
+    mu = (
+        (mach / _GALEJS_GUARD_MACH) ** 2
+        if (mach < _GALEJS_GUARD_MACH and alpha_t > _QUARTER_PI)
+        else 1.0
+    )
+    fin_force = (s0 + s1 * alpha_f + s2 * alpha_f**2) * alpha_f
+    c_n = model.body_slope * sin_a + mu * model.lift_area * sin_a**2 + fin_force
+    scale = model.body_slope + s0
+    if c_n > 1e-12 * scale:
+        moment = model.body_moment * sin_a + mu * model.lift_moment * sin_a**2 + fin_force * x_fin
+        return c_n, moment / c_n
+    return c_n, (model.body_moment + s0 * x_fin) / scale
 
 
 def normal_force_at_alpha(
