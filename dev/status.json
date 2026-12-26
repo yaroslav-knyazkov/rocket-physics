@@ -472,6 +472,27 @@
       "choice": "RP-022's handoff notes flagged a real gap: Transition (config/geometry.py) has no joint_angle_deg field, but nose_pressure_cd (reused for a shoulder's pressure drag) takes one for (3.86)'s C_D,M=0 term, and the developer correctly refused to invent a schema change or a silent default without basis. Orchestrator found the resolving sentence directly in openrocket-aero-proposal.md (line 464-465, quoting the thesis): 'The non-smooth joint at the start of a shoulder is explicitly ignored, since it raises pressure and so cannot cause separation.' This means (3.86) does not apply to a shoulder's own upstream joint at all -- not a missing field, a textually-confirmed 'ignore it' rule. Resolution: RP-023 always passes joint_angle_deg=0.0 to nose_pressure_cd for the shoulder route, citing this exact quote in the module docstring; config/geometry.py stays untouched. No user approval needed: resolved by a direct primary-source citation already in the project's own research, not an invented default.",
       "author": "orchestrator",
       "user_approved": false
+    },
+    {
+      "date": "2026-12-26",
+      "topic": "Слияния",
+      "choice": "wt/planar-fast (быстрая 2D, QA принято, EKF N=100) → main 9fe2fc4; wt/input-plots (дашборды входных данных) → main 2948dd0",
+      "author": "user",
+      "user_approved": true
+    },
+    {
+      "date": "2026-12-26",
+      "topic": "Сопротивление по углу атаки (D5) — метод",
+      "choice": "Полный метод OpenRocket: осевой множитель C_A(M,α) со сменой знака за 90°, нелинейная C_N (тело sin α, подъёмная сила Galejs, оперение K1+K2α+K3α², срыв), закрытые формулы Busemann, трансзвуковой мост 0.9–1.5, смещение ЦД оперения с Маха по истинной САХ; таблица пользователя c_A переопределяет; MATLAB build-up отклонён (двойной счёт нормальной силы). Скачан RocketComponentCalc.java",
+      "author": "user",
+      "user_approved": true
+    },
+    {
+      "date": "2026-12-26",
+      "topic": "EKF — настройка",
+      "choice": "Сначала диагностика разрыва NEES скорости на спуске (rigid vs point), затем настройка шумов процесса ориентации/гироскопа с проверкой на других сидах; ветка wt/ekf-tune",
+      "author": "user",
+      "user_approved": true
     }
   ],
   "deferred_decisions": [],
