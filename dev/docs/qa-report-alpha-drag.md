@@ -86,3 +86,13 @@ In `inputs_aerodynamics.png` the CP panel's legend overlaps the CG lines and the
 
 ## Coverage assessment
 AD-1 (multiplier), AD-2 (K1-K3, quartic), AD-3 (p(Ma), true MAC), AD-4 (C_N, x_cp, `LiftingAero.normal_force`, Mach > 3 error), AD-5 (loads, planar fast/reference, rigid_body aux), AD-6 (config, scenario) and the input plots are covered by the developer's tests plus the independent oracle and equivalence tests above. Not covered: a Monte Carlo ensemble with the new physics and a real motor-driven transonic tumble (Ma 0.9-1.5 with alpha > 20 deg); the tabulated-vs-exact error bound is the developer's own test.
+
+## Re-check (commit 081fa42)
+
+Final verdict: PASS, no open defects (D1, D3, D4 fixed; D2 kept by decision and documented).
+
+- Float paths: new `tests/unit/models/aerodynamics/test_qa_alpha_drag_float_paths.py` (7 tests): `normal_force_float`, `axial_multiplier_float`, `OpenRocketAxial.at_float` equal the array paths to 1e-12 on a random (Ma, alpha) grid plus Ma 0, 0.05, 0.9, 1.5, 3 and alpha 0, 17, 90, 180 deg; Mach 3.0001, 3.5, -0.1, NaN, inf raise `ModelError` in both. The getattr fallback (TableLiftingAero / BodyDragAxial, no float methods) is exercised by the existing `test_planar_fast.py` equivalence tests (green); my 28 planar-equivalence tests (float path) still pass at ~3.6e-16.
+- Perf (reference/fast CPU, quiet machine, 5 runs by the test's own `_fly`): 3.29, 3.22, 3.17, 3.28, 3.27 (fast ~0.80 s). `-m perf` test passed 5 of 5.
+- D3: `AxialForceTable` rejects alpha_deg [0, 90] and [5, 180] at load, accepts [0, 180]; mid-flight message is now "covers alpha 0..180 deg; asked for 200.535..200.535 deg".
+- D4: CP legend is below the axes, no overlap with the CG lines (regime labels still share the CG line at the panel bottom, accepted). Plot tests 24 passed; five dashboards render.
+- Full default suite: 1987 passed, 15 skipped, 25 deselected. ruff check and format clean.
