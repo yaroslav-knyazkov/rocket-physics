@@ -5,74 +5,89 @@ implementation and optimization. It has no command-line interface, no console en
 application shell: it is a dependency, consumed by run files and projects that live in separate
 repositories.
 
-## Status — Stage 1
+## Status
 
-**Currently implemented:** point-mass gravity-turn dynamics model (M1), `linear_burn` thrust-based
-mass model, essential numerics (vectorised RK4 integrator with event detection), configuration
-validation (pydantic v2), and the public API surface for model registration, simulation execution and
-result inspection. The API is stable and usable.
+**Currently implemented:**
 
-**Not yet implemented:** 2D rigid-body dynamics (M2) and full 6-DOF dynamics (M3), sensitivity
-analysis, parameter sweep and ensemble simulations beyond stub definitions, trajectory optimization,
-and cross-validation against other codes. These are deferred to later stages.
+- Dynamics: point mass, planar 3DOF and 6DOF rigid body (`dynamics = "point" | "planar" | "6dof"`),
+  with OpenRocket-style aerodynamics including drag at angle of attack and supersonic fins up to
+  Mach 3. A 6DOF state can be reduced to a planar start (`rocket_physics.simulations.reduction.reduce`).
+- Sensors (IMU, barometer, GPS, magnetometer error models) and an error-state EKF.
+- Monte Carlo runs and sensitivity analysis.
+- CSV export, and output and input plots.
+
+**Not implemented:** optimizations, parameter sweep and ensemble simulations.
 
 ## Install
 
-```bash
-# Minimal install (required dependencies only)
-uv add rocket-physics
-
-# Or during development, install from a checkout in editable mode
-uv pip install -e .
-
-# Optional: plotting and reporting (matplotlib)
-uv pip install -e ".[plots]"
-```
-
-For consumers developing against this package (e.g., in `fx27`), use editable install:
+The package is not published. Install it from a local checkout in editable mode:
 
 ```bash
-# In the consumer's project venv
-uv pip install -e /path/to/rocket-physics/checkout
+# In the consumer's project (uv-managed)
+uv add --editable /path/to/rocket-physics
+
+# In this repository, for development
+uv sync
 ```
+
+The optional `plots` extra adds matplotlib for the output and input dashboards (`uv sync --extra plots`
+in this repository). CSV export needs no extra.
 
 ## Usage
 
-The public surface lives in `rocket_physics.api`. Here's a minimal example:
+The public surface lives in `rocket_physics.api`. A scenario is a TOML file (or the equivalent dict);
+this is the flight from `examples/demo_planar.py`:
 
 ```python
-from rocket_physics.api import list_models, list_simulations, run_simulation, validate
+import tomllib
+from pathlib import Path
 
-# List available models
-models = list_models()
-print(models)  # [ModelInfo(family='mass', name='linear_burn', ...)]
+import rocket_physics.api as api
 
-# Configure a scenario (dict or pydantic model)
-config = {
-    "vehicle": {
-        "empty_mass_kg": 2.5,
-        "motor_initial_mass_kg": 0.72,
-        "reference_area_m2": 0.0053,
-        "center_of_gravity_m": 0.195,
-        "inertia_xyz_kg_m2": [0.001, 0.001, 0.0001],
-    },
-    "propulsion": {"thrust_model": "constant", "thrust_N": 300.0, "burn_time_s": 3.5},
-    "environment": {"gravity_model": "constant", "wind_model": "zero"},
-    "control": {"attitude_model": "fixed", "pitch_angle_deg": 0.0},
-    "site": {"elevation_m": 0.0},
-}
+# Scenario from TOML: the keys of examples/demo_6dof.toml (all values are placeholders)
+scenario = tomllib.loads(Path("examples/demo_6dof.toml").read_text(encoding="utf-8"))
+scenario["dynamics"] = "planar"  # "point" | "planar" | "6dof"
+scenario["integration"]["duration"] = 30.0
 
-# Validate the configuration
-scenario = validate(config)
+result = api.run_simulation("flight", scenario)
 
-# Run a flight simulation
-result = run_simulation("flight", scenario)
-
-# Access trajectory, metadata, provenance
-print(result.trajectory.time)  # NumPy array, shape (N_steps,)
-print(result.trajectory.position)  # shape (3, N_steps)
-print(result.provenance.model_names)  # which models were used
+print(result.trajectory.t.shape)  # time samples, shape (N,)
+print(result.trajectory.position_site.shape)  # launch-site axes (North, East, Down)
+print(result.apogee_agl)  # apogee above the pad, m
+print(result.provenance.model_selection)  # which model was used for each family
 ```
+
+Scenario keys that matter most:
+
+- `dynamics` selects the model: `point` (point mass), `planar` (3DOF in the vertical plane of the rail)
+  or `6dof`. `planar` and `6dof` need `[rocket.rigid_body]`.
+- In `[rocket.rigid_body]`, `axial = "openrocket"` (the default) uses the OpenRocket-style body-axis axial
+  force, including drag at angle of attack. `axial = "table"` takes `axial_table` instead: C_A against Mach
+  and `alpha_deg`, with `alpha_deg` spanning 0 to 180 degrees.
+- An `[avionics]` block adds sensors and the error-state EKF (`[avionics.ekf]`). `baro_bias_state` defaults
+  to on when a barometer is fitted; set it explicitly to override.
+- Working examples: `examples/demo_6dof.toml` (rigid body), `examples/demo_rocket.toml` (point mass), and
+  `examples/demo_avionics.toml` (the `[avionics]` block that `examples/demo_ekf.py` appends to `demo_6dof.toml`).
+
+For sensor and EKF runs with a controller, actuator or consumer, use
+`api.run_flight_from_scenario(scenario, controller=..., actuator=..., consumer=...)`. The `consumer` is
+called with each `NavEstimate` of the `[avionics]` loop; see `examples/demo_ekf.py`.
+
+## Examples
+
+Run from the repository root, for example `uv run python examples/demo_planar.py`. Every number in the demos
+is a placeholder for a made-up rocket.
+
+- `examples/demo_flight.py [samples] [workers]`: one flight printed in full, then a Monte Carlo study
+  (default: 150 samples on all cores).
+- `examples/demo_planar.py [duration_s]`: the same rocket as planar 3DOF and as point mass, compared.
+- `examples/demo_6dof.py [duration_s]`: full 6DOF flight with a crosswind.
+- `examples/demo_reduction.py`: reduce a 6DOF state at burnout to a planar start and predict the apogee.
+- `examples/demo_ekf.py [duration_s]`: flight with noisy sensors and the EKF; estimate against truth at apogee.
+- `examples/demo_input_plots.py [output_folder]`: input dashboards, drawn before any flight (needs the
+  `plots` extra).
+- `examples/demo_kalman.py`, `examples/demo_reaction_wheel.py`: standalone demos of a barometer/accelerometer
+  height filter and of reaction wheels.
 
 For more context, see the physics documentation in `dev/docs/latex/models/` (LaTeX) and the
 architecture guide in `dev/docs/architecture-stage1.md`.
@@ -80,17 +95,16 @@ architecture guide in `dev/docs/architecture-stage1.md`.
 ## Running tests
 
 ```bash
-# Default suite (excludes performance, crosscheck, and validation markers)
+# Default suite (excludes the perf and validation markers)
 uv run pytest
 
-# Include fx27 validation tests
+# Validation tests (opt-in): EKF consistency, reduction
 uv run pytest -m validation
 
-# Include differential tests against rocket-physics v1 (if available)
-uv run pytest -m crosscheck
-
-# Performance budget tests (opt-in, excluded by default)
+# Performance budget tests (opt-in)
 uv run pytest -m perf
+
+# The crosscheck marker (differential tests against v1) selects nothing yet: no tests carry it
 ```
 
 **Note:** Use `uv run pytest`, not `pytest` alone — the project is managed by uv, which ensures
@@ -108,14 +122,15 @@ and each implementing function has an `Implements: eq:...` docstring. The script
 it `\simtodo` or implement it, the test fails.
 
 **Architecture and tickets:** `dev/docs/` also holds the stage-by-stage build plan
-(`task-stage1.md`), architectural decisions (`architecture-stage1.md`), and decision records
-(`adr/`) — process artifacts, alongside the `latex/` product document.
+(`task-stage1.md`) and architectural decisions (`architecture-stage1.md`) — process artifacts, alongside
+the `latex/` product document.
 
 ## For consumers
 
-If you are using this package from another project (`fx27` or similar):
+Applications such as simulation-3 use the library; it is not part of this repository. If you are using
+this package from another project:
 
-1. Install via editable path (`uv pip install -e …`).
+1. Install via editable path (`uv add --editable <path-to-rocket-physics>`).
 2. Import from `rocket_physics.api`: `list_models`, `list_simulations`, `validate`, `run_simulation`,
    `register_model` (to extend with your own models).
 3. Pass configurations as dicts (automatically validated to `Scenario`) or pre-validated `Scenario`
@@ -124,7 +139,7 @@ If you are using this package from another project (`fx27` or similar):
 
 ## For contributors
 
-1. Clone the repository and ensure Python ≥3.12 is available.
+1. Clone the repository and ensure Python 3.12 or 3.13 is available.
 2. Install the development dependencies: `uv sync`.
 3. Run tests: `uv run pytest`.
 4. All code changes must include tests; use `hypothesis` for property-based tests on invariants.
