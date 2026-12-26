@@ -23,7 +23,11 @@ from rocket_physics.presentation import (
     plot_input_static_margin,
     plot_input_thrust,
     plot_input_wind,
-    plot_inputs_dashboard,
+    plot_inputs_aerodynamics_dashboard,
+    plot_inputs_environment_dashboard,
+    plot_inputs_mass_dashboard,
+    plot_inputs_overview_dashboard,
+    plot_inputs_propulsion_dashboard,
 )
 
 pytest.importorskip("matplotlib")
@@ -145,9 +149,43 @@ def test_wind_speed_and_direction_follow_the_profile(data: InputData) -> None:
     assert np.interp(500.0, height, direction) == pytest.approx(280.0, abs=0.1)
 
 
-def test_dashboard_has_one_panel_per_input(data: InputData) -> None:
-    figure = plot_inputs_dashboard(data)
-    assert len(figure.axes) == 15
+DASHBOARDS = {
+    plot_inputs_overview_dashboard: 6,
+    plot_inputs_aerodynamics_dashboard: 4,
+    plot_inputs_mass_dashboard: 4,
+    plot_inputs_propulsion_dashboard: 3,
+    plot_inputs_environment_dashboard: 6,
+}
+
+
+@pytest.mark.parametrize("dashboard", DASHBOARDS)
+def test_each_dashboard_draws_its_panels(dashboard, data: InputData) -> None:
+    figure = dashboard(data)
+    assert len(figure.axes) == DASHBOARDS[dashboard]
+    assert all(ax.get_lines() for ax in figure.axes)
+
+
+def test_propulsion_panels_agree_with_the_thrust_and_mass_models(data: InputData) -> None:
+    figure = plot_inputs_propulsion_dashboard(data)
+    thrust_ax, flow_ax, impulse_ax = figure.axes
+    t, force = _xy(thrust_ax, "thrust")
+    _, delivered = _xy(impulse_ax, "impulse")
+    assert delivered[-1] == pytest.approx(np.trapezoid(force, t), rel=1e-9)
+    _, flow = _xy(flow_ax, "mass_flow")
+    assert np.trapezoid(flow, t) == pytest.approx(data.scenario.motor.propellant_mass, rel=0.02)
+
+
+def test_the_shaded_band_is_the_buildups_own_transonic_bridge(data: InputData) -> None:
+    from rocket_physics.models.aerodynamics.openrocket.normal_force import SUPERSONIC_START_MACH
+
+    (ax,) = plot_input_normal_force(data).axes
+    mach, slope = _xy(ax, "c_n_alpha")
+    (band,) = [p for p in ax.patches]
+    left, right = band.get_x(), band.get_x() + band.get_width()
+    assert (left, right) == (1.0, SUPERSONIC_START_MACH)
+    # the kink of the curve is at the band's upper edge
+    second = np.diff(slope, 2)
+    assert abs(mach[1 + int(np.argmax(np.abs(second)))] - right) < 0.02
 
 
 def test_figures_take_a_plain_config_too() -> None:
@@ -160,7 +198,7 @@ def test_a_point_mass_scenario_shows_what_it_can_and_notes_the_rest() -> None:
     data = InputData(config)
     with pytest.raises(ConfigError, match="rigid"):
         plot_input_centre_of_mass(data)
-    figure = plot_inputs_dashboard(data)  # the panels that cannot be drawn say why
+    figure = plot_inputs_mass_dashboard(data)  # the panels that cannot be drawn say why
     texts = [t.get_text() for ax in figure.axes for t in ax.texts]
     assert any("rigid" in text for text in texts)
     assert _xy(plot_input_mass(data).axes[0], "mass")[1][0] > 0.0

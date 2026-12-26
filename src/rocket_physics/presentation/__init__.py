@@ -28,7 +28,11 @@ from rocket_physics.presentation.input_plots import (
     plot_input_static_margin,
     plot_input_thrust,
     plot_input_wind,
-    plot_inputs_dashboard,
+    plot_inputs_aerodynamics_dashboard,
+    plot_inputs_environment_dashboard,
+    plot_inputs_mass_dashboard,
+    plot_inputs_overview_dashboard,
+    plot_inputs_propulsion_dashboard,
 )
 from rocket_physics.presentation.monte_carlo_info import MonteCarloInfo
 from rocket_physics.presentation.plot_style import save_figure
@@ -76,7 +80,11 @@ __all__ = [
     "plot_input_static_margin",
     "plot_input_thrust",
     "plot_input_wind",
-    "plot_inputs_dashboard",
+    "plot_inputs_aerodynamics_dashboard",
+    "plot_inputs_environment_dashboard",
+    "plot_inputs_mass_dashboard",
+    "plot_inputs_overview_dashboard",
+    "plot_inputs_propulsion_dashboard",
     "plot_landing_scatter",
     "plot_mach",
     "plot_monte_carlo_dashboard",

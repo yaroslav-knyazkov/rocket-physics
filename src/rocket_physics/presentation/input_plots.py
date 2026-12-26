@@ -1,7 +1,7 @@
 """Figures of what a scenario feeds the simulation, to check the inputs before trusting a flight.
 
-    save_figure(plot_inputs_dashboard(config), "inputs.png")   # config: a dict or a Scenario
-    plot_input_drag(config)                                    # shows itself in a notebook
+    save_figure(plot_inputs_overview_dashboard(config), "inputs.png")  # a dict or a Scenario
+    plot_input_drag(config)                                            # shows itself in a notebook
 
 Every function takes the scenario config (or an `InputData`, to build the models once and to give
 an `axial` table or other limits) and returns a new matplotlib `Figure` (needs the `plots`
@@ -80,20 +80,45 @@ def plot_input_wind(inputs: Inputs) -> Figure:
     return _grid((panels.wind_speed, panels.wind_direction), inputs, columns=2)
 
 
-def plot_inputs_dashboard(inputs: Inputs) -> Figure:
-    """Every input: aerodynamics, mass properties, thrust, atmosphere and wind. A panel whose data
-    the scenario does not have (a point mass has no centre of mass, an atmosphere may not give a
-    speed of sound) says so instead of failing the figure."""
+#   The dashboards, one per topic like the flight ones in `plots.py`. In a dashboard a panel whose
+#   data the scenario does not have (a point mass has no centre of mass, an atmosphere may not
+#   give a speed of sound) says so instead of failing the figure.
+
+
+def plot_inputs_overview_dashboard(inputs: Inputs) -> Figure:
+    """One panel of each topic: drag, static margin, mass, thrust, density and wind speed."""
     drawn = (
         panels.drag,
-        panels.normal_force,
-        panels.centre_of_pressure,
         panels.static_margin,
         panels.mass,
-        panels.centre_of_mass,
-        panels.roll_inertia,
-        panels.transverse_inertia,
         panels.thrust,
+        panels.density,
+        panels.wind_speed,
+    )
+    return _dashboard("Inputs overview", drawn, inputs, columns=3)
+
+
+def plot_inputs_aerodynamics_dashboard(inputs: Inputs) -> Figure:
+    """Drag, normal-force slope, centre of pressure and static margin against Mach."""
+    drawn = (panels.drag, panels.normal_force, panels.centre_of_pressure, panels.static_margin)
+    return _dashboard("Aerodynamics", drawn, inputs, columns=2)
+
+
+def plot_inputs_mass_dashboard(inputs: Inputs) -> Figure:
+    """Mass, centre of mass, roll inertia and pitch/yaw inertia over the burn."""
+    drawn = (panels.mass, panels.centre_of_mass, panels.roll_inertia, panels.transverse_inertia)
+    return _dashboard("Mass properties", drawn, inputs, columns=2)
+
+
+def plot_inputs_propulsion_dashboard(inputs: Inputs) -> Figure:
+    """Thrust, propellant flow and delivered impulse over the burn."""
+    drawn = (panels.thrust, panels.mass_flow, panels.impulse)
+    return _dashboard("Propulsion", drawn, inputs, columns=3)
+
+
+def plot_inputs_environment_dashboard(inputs: Inputs) -> Figure:
+    """Temperature, pressure, density, speed of sound, wind speed and wind direction."""
+    drawn = (
         panels.temperature,
         panels.pressure,
         panels.density,
@@ -101,7 +126,11 @@ def plot_inputs_dashboard(inputs: Inputs) -> Figure:
         panels.wind_speed,
         panels.wind_direction,
     )
-    return _grid(drawn, inputs, columns=3, heading="Simulation inputs", forgiving=True)
+    return _dashboard("Environment", drawn, inputs, columns=3)
+
+
+def _dashboard(name: str, drawn: Sequence[_Panel], inputs: Inputs, columns: int) -> Figure:
+    return _grid(drawn, inputs, columns=columns, heading=name, forgiving=True)
 
 
 def _data(inputs: Inputs) -> InputData:

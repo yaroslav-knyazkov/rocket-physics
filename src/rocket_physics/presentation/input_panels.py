@@ -17,6 +17,7 @@ import rocket_physics.api as api
 from rocket_physics.config.scenario import Scenario
 from rocket_physics.dynamics.loads import AxialAero, RigidBodyModels
 from rocket_physics.errors import ConfigError, ModelError
+from rocket_physics.models.aerodynamics.openrocket.normal_force import SUPERSONIC_START_MACH
 from rocket_physics.presentation.plot_style import GRID, INK, MUTED, style, title
 from rocket_physics.simulations.scenario_models import (
     ScenarioModels,
@@ -29,8 +30,10 @@ if TYPE_CHECKING:
 
 #: Angles of attack (degrees) of the drag family.
 ALPHAS_DEG = (0.0, 2.0, 5.0, 10.0)
-#: Mach numbers where the flow regime changes (the transonic band) and sound is passed.
-TRANSONIC = (0.8, 1.2)
+#: The transonic band as the build-up has it: from Mach 1 to where its supersonic fin slope
+#: starts (`SUPERSONIC_START_MACH`), bridged by a straight line in between (this is where the
+#: C_N_alpha and CP curves kink). Read from the model, not chosen here.
+TRANSONIC = (1.0, SUPERSONIC_START_MACH)
 _POINTS = 301
 
 
@@ -160,7 +163,6 @@ def _regimes(ax: Axes, mach_max: float) -> None:
     """Shade the transonic band and mark Mach 1; the regimes are named along the top."""
     low, high = TRANSONIC
     ax.axvspan(low, high, color=GRID, alpha=0.6, zorder=0, linewidth=0)
-    ax.axvline(1.0, color=MUTED, linewidth=0.8, linestyle=":", zorder=1)
     ax.set_xlim(0.0, mach_max)
     transform = ax.get_xaxis_transform()
     for x, text in (
@@ -170,7 +172,14 @@ def _regimes(ax: Axes, mach_max: float) -> None:
     ):
         if x < mach_max:
             ax.text(
-                x, 0.97, text, transform=transform, ha="center", va="top", color=MUTED, fontsize=8
+                x,
+                0.02,
+                text,
+                transform=transform,
+                ha="center",
+                va="bottom",
+                color=MUTED,
+                fontsize=8,
             )
 
 
@@ -314,6 +323,23 @@ def thrust(ax: Axes, data: InputData) -> None:
             t, corrected * np.ones_like(t), linestyle="--", gid="thrust_pad", label="at the pad"
         )
     ax.legend(frameon=False, fontsize=8)
+
+
+def mass_flow(ax: Axes, data: InputData) -> None:
+    """The propellant flow of the mass model (the slope of the mass panel)."""
+    t = data.times()
+    rate = np.asarray([float(data.models.mass_flow_rate(float(s))) for s in t])
+    _time_axis(ax, data, "Propellant flow", "Flow [kg/s]")
+    ax.plot(t, rate, gid="mass_flow")
+
+
+def impulse(ax: Axes, data: InputData) -> None:
+    """Total impulse delivered so far, from the thrust curve."""
+    t = data.times()
+    force = np.asarray(data.models.thrust(t)) * np.ones_like(t)
+    delivered = np.concatenate([[0.0], np.cumsum(0.5 * (force[1:] + force[:-1]) * np.diff(t))])
+    _time_axis(ax, data, "Impulse", "Impulse [N s]")
+    ax.plot(t, delivered, gid="impulse")
 
 
 # -- atmosphere ---------------------------------------------------------------------------------
