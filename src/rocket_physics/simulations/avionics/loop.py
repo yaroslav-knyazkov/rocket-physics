@@ -111,7 +111,7 @@ def filter_noise(
         accel_bias_walk=walk(accel),
         gyro_bias_walk=walk(gyro),
         baro_bias_walk=0.0 if baro is None else baro.random_walk * baro_height_per_pa,
-        scale=_q_scale(scale, spec.ekf.baro_bias_state),
+        scale=_q_scale(scale, spec.baro_bias_estimated),
     )
 
 
@@ -400,7 +400,7 @@ class Avionics:
         )
         if baro is not None:
             self._height_per_pa = height_std(self._p_pad, 1.0)
-        baro_state = spec.ekf.baro_bias_state
+        baro_state = spec.baro_bias_estimated
         if baro_state and baro is None:
             raise ConfigError("avionics.ekf.baro_bias_state needs [avionics.barometer]")
 

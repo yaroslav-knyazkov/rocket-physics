@@ -348,6 +348,19 @@ def test_avionics_does_not_change_the_flight() -> None:
     np.testing.assert_allclose(plain.trajectory.y, with_avionics.trajectory.y, rtol=1e-9, atol=1e-9)
 
 
+def test_the_barometer_bias_is_estimated_when_a_barometer_is_fitted_unless_switched_off() -> None:
+    """The pad pressure the heights are measured from is itself a noisy mean: one constant bias,
+    so the default carries the 16th state whenever there is a barometer."""
+    sigma = lambda block: fly(scenario_data("point", block), 1.0).sensor_log.ekf_sigma.shape[1]  # noqa: E731
+    assert sigma(sensors(False)) == 16
+    off = sensors(False)
+    off["ekf"] = {"baro_bias_state": False}
+    assert sigma(off) == 15
+    no_baro = sensors(False)
+    del no_baro["barometer"]
+    assert sigma(no_baro) == 15
+
+
 def test_an_imu_is_required() -> None:
     data = scenario_data("point", {"barometer": {"sample_rate_hz": 10.0}, "pad_roll_deg": 0.0})
     with pytest.raises(ConfigError, match="IMU"):

@@ -160,7 +160,10 @@ class EkfSpec(_Spec):
     `pad_position_std` and `pad_velocity_std` are tuning values (the pad is at rest and surveyed,
     but never exactly)."""
 
-    baro_bias_state: bool = False  # estimate a slowly varying barometer bias (16 states)
+    # Estimate a barometer bias (16 states). `None` (default): whenever a barometer is fitted, since
+    # the pad pressure the heights are measured from has an error of its own (the mean of the pad
+    # readings) that is one constant bias to the filter; `False` leaves it out (15 states).
+    baro_bias_state: bool | None = None
     q_scale: QScale = QScale()
     replay_gps: bool = True  # buffer and replay a late GPS fix; False: use it as if current
     zupt_std: float = pydantic.Field(default=0.01, gt=0.0, allow_inf_nan=False)  # m/s
@@ -196,3 +199,9 @@ class AvionicsSpec(_Spec):
     consumer_rate_hz: float | None = pydantic.Field(default=None, gt=0.0, allow_inf_nan=False)
     consumer_latency: float = _NonNegative
     consumer_start: float = _NonNegative  # s after ignition
+
+    @property
+    def baro_bias_estimated(self) -> bool:
+        """Whether the filter carries a barometer-bias state (see `EkfSpec.baro_bias_state`)."""
+        flag = self.ekf.baro_bias_state
+        return self.barometer is not None if flag is None else flag

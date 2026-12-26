@@ -202,10 +202,16 @@ def propagate_nominal(
     dt: float,
     gravity: float,
 ) -> NominalState:
-    """One prediction step of the nominal state from the raw readings."""
+    """One prediction step of the nominal state from the raw readings. The specific force is
+    rotated with the attitude half way through the step (`R Exp(w dt/2)`): the body turns inside
+    the step, and the attitude at its start would lag by half a step (a first-order velocity
+    error that does not average out while the body spins).
+
+    Implements: eq:estimation:midpoint-strapdown
+    """
     f = specific_force - x.accel_bias
     w = angular_rate - x.gyro_bias
-    acceleration = x.dcm @ f + np.array([0.0, 0.0, gravity])
+    acceleration = x.dcm @ (rotation_matrix(0.5 * w * dt) @ f) + np.array([0.0, 0.0, gravity])
     q = quat_multiply(x.attitude, quat_exp(w * dt))
     return replace(
         x,
@@ -226,12 +232,17 @@ def transition_matrix(
     R = x.dcm
     n = x.error_dim
     F = np.eye(n)
-    R_skew_f = R @ skew(f)
+    half_turn = rotation_matrix(0.5 * w * dt)  # attitude change to the middle of the step
+    R_mid = R @ half_turn
+    R_skew_f = R @ skew(half_turn @ f)  # d(R_mid f)/d(attitude error at the start of the step)
+    R_skew_f_gyro = 0.5 * dt * (R @ skew(f))  # d(R_mid f)/d(gyro bias), first order in dt
     F[POS, VEL] = np.eye(3) * dt
     F[POS, ATT] = -0.5 * R_skew_f * dt**2
-    F[POS, ACCEL_BIAS] = -0.5 * R * dt**2
+    F[POS, ACCEL_BIAS] = -0.5 * R_mid * dt**2
+    F[POS, GYRO_BIAS] = 0.5 * R_skew_f_gyro * dt**2
     F[VEL, ATT] = -R_skew_f * dt
-    F[VEL, ACCEL_BIAS] = -R * dt
+    F[VEL, ACCEL_BIAS] = -R_mid * dt
+    F[VEL, GYRO_BIAS] = R_skew_f_gyro * dt
     F[ATT, ATT] = rotation_matrix(w * dt).T
     F[ATT, GYRO_BIAS] = -np.eye(3) * dt
     return F
