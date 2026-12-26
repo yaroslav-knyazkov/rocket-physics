@@ -23,9 +23,8 @@ from pathlib import Path
 
 import numpy as np
 
+from rocket_physics import api
 from rocket_physics.config.scenario import Scenario
-from rocket_physics.models.registry import ModelRegistry, register_builtin_adapters
-from rocket_physics.simulations.flight import run_flight_from_scenario
 
 HERE = Path(__file__).parent
 
@@ -36,8 +35,6 @@ def main(duration: float = 25.0) -> dict[str, float]:
     data |= tomllib.loads((HERE / "demo_avionics.toml").read_text(encoding="utf-8"))
     data["dynamics"] = "6dof"
     scenario = Scenario.model_validate(data)
-    registry = ModelRegistry()
-    register_builtin_adapters(registry)
 
     # The consumer: called at `consumer_rate_hz` with the filter's NavEstimate. It returns None
     # (no command). A controller would return its command here.
@@ -48,8 +45,8 @@ def main(duration: float = 25.0) -> dict[str, float]:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        result = run_flight_from_scenario(
-            scenario, registry, flight_duration_s=duration, consumer=consumer
+        result = api.run_flight_from_scenario(
+            scenario, flight_duration_s=duration, consumer=consumer
         )
 
     traj = result.trajectory
