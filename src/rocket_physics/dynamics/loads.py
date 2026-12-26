@@ -39,7 +39,7 @@ from scipy.interpolate import RegularGridInterpolator
 
 from rocket_physics.actuators.interface import Loads
 from rocket_physics.dynamics.attitude import rotation_matrix
-from rocket_physics.dynamics.axis import norm
+from rocket_physics.dynamics.axis import cross, norm
 from rocket_physics.dynamics.forces import drag_force, weight
 from rocket_physics.dynamics.parachute import chute_drag_vector
 from rocket_physics.dynamics.surroundings import Conditions
@@ -292,13 +292,14 @@ def total_loads(
     where, air, mach = air_around(sources, t, pos, vel)
     v_rel, speed, state = air.v_rel, air.speed, air.state
     assert state is not None  # air_around refused a missing atmosphere
-    flow = flow_angles(axes.to_body(v_rel))
+    v_body = axes.to_body(v_rel)
+    flow = flow_angles(v_body)
     x_cg, inertia = rigid.mass.at(mass)
 
     terms: dict[str, Loads] = {}
     terms["thrust"] = _thrust(sources, rigid, t, air, x_cg, axes)
     terms["axial"] = _axial(rigid, state.density, speed, mach, flow, axes)
-    terms["normal"] = _normal(rigid, state.density, speed, mach, flow, x_cg, axes, v_rel)
+    terms["normal"] = _normal(rigid, state.density, speed, mach, flow, x_cg, axes, v_body)
     terms["damping"] = _damping(rigid, state.density, speed, omega)
     terms["roll"] = _roll(rigid, state.density, speed)
     terms["jet"] = _jet_damping(rigid, t, x_cg, omega)
@@ -346,15 +347,11 @@ def _thrust(
     thrust = np.broadcast_to(np.asarray(magnitude, dtype=float), (n,))
     geometry = rigid.thrust_geometry
     force_body = thrust[:, np.newaxis] * geometry.direction()
-    arm = np.stack(
-        [
-            x_cg - geometry.nozzle_station,
-            np.full(n, geometry.offset_y),
-            np.full(n, geometry.offset_z),
-        ],
-        axis=-1,
-    )
-    return Loads(force=axes.to_ned(force_body), moment=np.cross(arm, force_body))
+    arm = np.empty((n, 3))
+    arm[:, 0] = x_cg - geometry.nozzle_station
+    arm[:, 1] = geometry.offset_y
+    arm[:, 2] = geometry.offset_z
+    return Loads(force=axes.to_ned(force_body), moment=cross(arm, force_body))
 
 
 def _axial(
@@ -385,17 +382,17 @@ def _normal(
     flow: FlowAngles,
     x_cg: np.ndarray,
     axes: BodyAxes,
-    v_rel: np.ndarray,
+    v_body: np.ndarray,
 ) -> Loads:
     """`F_N = -q S C_N alpha_t e_perp`, `C_N = C_Na alpha_t`; `M_N = r_cp x F_N`,
-    `r_cp = (x_cg - x_cp) e_x`.
+    `r_cp = (x_cg - x_cp) e_x`. `v_body` is the relative velocity in body axes (already known to
+    the caller).
 
     Implements: eq:aero:normal-force
     Implements: eq:aero:normal-moment
     """
     c_n_alpha, x_cp = rigid.lifting.normal_slope(mach)
     dynamic_pressure = 0.5 * density * speed**2
-    v_body = axes.to_body(v_rel)
     crossflow = np.hypot(v_body[:, 1], v_body[:, 2])
     has_crossflow = crossflow > 0.0
     safe_crossflow = np.where(has_crossflow, crossflow, 1.0)
@@ -406,7 +403,7 @@ def _normal(
     force_body = -(dynamic_pressure * rigid.reference_area * c_n)[:, np.newaxis] * e_perp
     arm = np.zeros_like(v_body)
     arm[:, 0] = x_cg - x_cp
-    return Loads(force=axes.to_ned(force_body), moment=np.cross(arm, force_body))
+    return Loads(force=axes.to_ned(force_body), moment=cross(arm, force_body))
 
 
 def _damping(

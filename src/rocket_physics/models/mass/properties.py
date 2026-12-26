@@ -35,7 +35,7 @@ import math
 import numpy as np
 import pydantic
 
-from rocket_physics.models.mass.inertia import inertia_tensor
+from rocket_physics.models.mass.inertia import reduced_mass
 
 
 class PrincipalMoments(pydantic.BaseModel):
@@ -150,14 +150,15 @@ class MassProperties:
         """
         m_p = self.propellant_mass(mass)
         moments = self._propellant_moments(m_p)
-        propellant_tensor = moments[..., :, None] * np.eye(3)
-        offset = np.zeros(m_p.shape + (3,))
-        offset[..., 0] = self._x_p - self._x_dry
-        inertia = inertia_tensor(
-            self._m_dry,
-            m_p,
-            np.broadcast_to(self._i_dry, m_p.shape + (3, 3)),
-            propellant_tensor,
-            offset,
+        # `inertia_tensor` for parts whose axes are principal and whose centres lie on the body
+        # axis (offset d = (dx, 0, 0)): the tensor is diagonal, `mu dx^2` is added to pitch and
+        # yaw only. Written out because this runs at every right-hand-side call of a flight.
+        shift = (
+            np.asarray(reduced_mass(self._m_dry, m_p), dtype=float) * (self._x_p - self._x_dry) ** 2
         )
+        inertia = np.zeros(m_p.shape + (3, 3))
+        dry = np.diag(self._i_dry)
+        inertia[..., 0, 0] = dry[0] + moments[..., 0]
+        inertia[..., 1, 1] = dry[1] + moments[..., 1] + shift
+        inertia[..., 2, 2] = dry[2] + moments[..., 2] + shift
         return self.centre_of_mass(mass), inertia

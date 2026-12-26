@@ -331,21 +331,15 @@ def _fin_station(geometry: VehicleGeometry) -> float:
     return fins.station + offset
 
 
-def normal_force_coefficients(geometry: VehicleGeometry, mach: np.ndarray) -> NormalForceBreakdown:
-    """The public entry point (architecture §8's own return shape): one `ComponentNormalForce`
-    per body component present on `geometry` plus one for the fin set, and the two `(3.29)`
-    aggregates as properties of the returned `NormalForceBreakdown`. See the module docstring for
-    everything this does and does not model, and "The Ma>=1 judgment call" for what happens if
-    `mach` contains a supersonic value."""
-    mach_a = np.asarray(mach, dtype=float)
-    if not np.all(np.isfinite(mach_a)) or np.any(mach_a < 0.0):
-        raise ModelError(
-            f"normal_force_coefficients: the Mach number must be finite and not negative; "
-            f"got {mach_a!r}"
-        )
-    reference_diameter = geometry.reference_diameter
-    components: list[ComponentNormalForce] = []
+BodyTerms = tuple[tuple[str, float, float], ...]  # (name, slope, station) of each body component
 
+
+def body_normal_terms(geometry: VehicleGeometry) -> BodyTerms:
+    """The body components' `(name, slope, station)`. They do not depend on Mach, so a caller that
+    asks for many Mach numbers computes them once (they hold the `quad` integrals) and passes them
+    to `normal_force_coefficients`."""
+    reference_diameter = geometry.reference_diameter
+    terms = []
     position = 0.0
     for name, component in _iter_named_body_components(geometry):
         if isinstance(component, NoseCone):
@@ -354,14 +348,34 @@ def normal_force_coefficients(geometry: VehicleGeometry, mach: np.ndarray) -> No
             slope, station = _tube_term(component, position)
         else:
             slope, station = _transition_term(component, reference_diameter, position)
-        components.append(
-            ComponentNormalForce(
-                name=name,
-                slope=np.full_like(mach_a, slope),
-                station=np.full_like(mach_a, station),
-            )
-        )
+        terms.append((name, slope, station))
         position += component.length
+    return tuple(terms)
+
+
+def normal_force_coefficients(
+    geometry: VehicleGeometry, mach: np.ndarray, body_terms: BodyTerms | None = None
+) -> NormalForceBreakdown:
+    """The public entry point (architecture §8's own return shape): one `ComponentNormalForce`
+    per body component present on `geometry` plus one for the fin set, and the two `(3.29)`
+    aggregates as properties of the returned `NormalForceBreakdown`. See the module docstring for
+    everything this does and does not model, and "The Ma>=1 judgment call" for what happens if
+    `mach` contains a supersonic value. `body_terms` (`body_normal_terms(geometry)`) skips the
+    Mach-independent body integrals when given."""
+    mach_a = np.asarray(mach, dtype=float)
+    if not np.all(np.isfinite(mach_a)) or np.any(mach_a < 0.0):
+        raise ModelError(
+            f"normal_force_coefficients: the Mach number must be finite and not negative; "
+            f"got {mach_a!r}"
+        )
+    if body_terms is None:
+        body_terms = body_normal_terms(geometry)
+    components = [
+        ComponentNormalForce(
+            name=name, slope=np.full_like(mach_a, slope), station=np.full_like(mach_a, station)
+        )
+        for name, slope, station in body_terms
+    ]
 
     fin_slope = _fin_normal_force_slope(geometry, mach_a)
     fin_station = np.full_like(mach_a, _fin_station(geometry))

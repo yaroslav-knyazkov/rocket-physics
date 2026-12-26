@@ -36,6 +36,7 @@ from rocket_physics.dynamics.loads import BodyAxes, RigidBodyModels, air_around,
 from rocket_physics.dynamics.rotational import rigid_body_rates
 from rocket_physics.dynamics.surroundings import Conditions, Surroundings
 from rocket_physics.dynamics.translational import (
+    Air,
     ForceSources,
     ModelOutput,
     StepRHS,
@@ -193,8 +194,14 @@ def pitch_frequency(
     """`omega_n = sqrt(q S C_Na (x_cp - x_cg) / I_yy)` of each member (rad/s), zero where the
     vehicle is statically unstable (`x_cp` forward of `x_cg`)."""
     _, air, mach = air_around(sources, t, y[:, 0:3], y[:, 3:6])
-    slope, x_cp = rigid.lifting.normal_slope(mach)
     x_cg, inertia = rigid.mass.at(y[:, 6])
+    return _pitch_frequency(rigid, air, mach, x_cg, inertia)
+
+
+def _pitch_frequency(
+    rigid: RigidBodyModels, air: Air, mach: np.ndarray, x_cg: np.ndarray, inertia: np.ndarray
+) -> np.ndarray:
+    slope, x_cp = rigid.lifting.normal_slope(mach)
     dynamic_pressure = 0.5 * air.state.density * air.speed**2  # type: ignore[union-attr]
     stiffness = dynamic_pressure * rigid.reference_area * slope * (x_cp - x_cg)
     return np.sqrt(np.maximum(stiffness, 0.0) / inertia[:, 1, 1])
@@ -208,11 +215,35 @@ def aerodynamic_decay_rate(
     no roll (`roll=False`): only the pitch damping counts."""
     _, air, _ = air_around(sources, t, y[:, 0:3], y[:, 3:6])
     _, inertia = rigid.mass.at(y[:, 6])
+    return _decay_rate(rigid, air, inertia, roll)
+
+
+def _decay_rate(rigid: RigidBodyModels, air: Air, inertia: np.ndarray, roll: bool) -> np.ndarray:
     speed = np.where(air.speed > 0.0, air.speed, np.inf)
     dynamic_pressure = 0.5 * air.state.density * air.speed**2  # type: ignore[union-attr]
     scale = dynamic_pressure * rigid.reference_area * rigid.reference_diameter**2 / (2.0 * speed)
     pitch = abs(rigid.c_mq) / inertia[:, 1, 1]
     return scale * (np.maximum(abs(rigid.c_lp) / inertia[:, 0, 0], pitch) if roll else pitch)
+
+
+def check_rigid_step(
+    sources: ForceSources,
+    rigid: RigidBodyModels,
+    t: float,
+    y: np.ndarray,
+    dt: float,
+    roll: bool = True,
+) -> None:
+    """Both step-size checks (pitch oscillation, then damping) from one evaluation of the air and
+    the mass properties: they need the same ones, and a step is checked every time."""
+    _, air, mach = air_around(sources, t, y[:, 0:3], y[:, 3:6])
+    x_cg, inertia = rigid.mass.at(y[:, 6])
+    _refuse_long_pitch_step(
+        float(np.max(_pitch_frequency(rigid, air, mach, x_cg, inertia), initial=0.0)), t, dt
+    )
+    _refuse_long_damping_step(
+        float(np.max(_decay_rate(rigid, air, inertia, roll), initial=0.0)), t, dt
+    )
 
 
 def check_damping_step(
@@ -226,6 +257,10 @@ def check_damping_step(
     """Refuse a step in which the damping of the body rate (roll especially: `I_xx` is small)
     would be integrated unstably: `lambda dt` over `MAX_DECAY_DT`."""
     worst = float(np.max(aerodynamic_decay_rate(sources, rigid, t, y, roll), initial=0.0))
+    _refuse_long_damping_step(worst, t, dt)
+
+
+def _refuse_long_damping_step(worst: float, t: float, dt: float) -> None:
     if worst * dt > MAX_DECAY_DT:
         raise ModelError(
             f"the time step {dt:g} s is too long for the aerodynamic damping: it removes body "
@@ -248,7 +283,10 @@ def check_step_size(
     """Refuse a step in which RK4 would not follow the pitch oscillation: `omega_n dt` over
     `MAX_OMEGA_DT`."""
     omega_n = pitch_frequency(sources, rigid, t, y)
-    worst = float(np.max(omega_n, initial=0.0))
+    _refuse_long_pitch_step(float(np.max(omega_n, initial=0.0)), t, dt)
+
+
+def _refuse_long_pitch_step(worst: float, t: float, dt: float) -> None:
     if worst * dt > MAX_OMEGA_DT:
         raise ModelError(
             f"the time step {dt:g} s is too long for the pitch oscillation: omega_n = {worst:.1f} "

@@ -15,6 +15,7 @@ from __future__ import annotations
 import numpy as np
 
 from rocket_physics.dynamics.attitude import quaternion_rate
+from rocket_physics.dynamics.axis import cross
 
 
 def rigid_body_rates(
@@ -28,6 +29,6 @@ def rigid_body_rates(
     moment = np.asarray(moment, dtype=float)
     inertia = np.asarray(inertia, dtype=float)
     angular_momentum = np.einsum("...ij,...j->...i", inertia, omega)
-    rhs = moment - np.cross(omega, angular_momentum)
+    rhs = moment - cross(omega, angular_momentum)
     omega_dot = np.linalg.solve(inertia, rhs[..., np.newaxis])[..., 0]
     return quaternion_rate(q, omega), omega_dot

@@ -14,7 +14,14 @@ import math
 
 import numpy as np
 
-from rocket_physics.dynamics.attitude import rotate_rocket_to_ned, rotation_matrix
+from rocket_physics.dynamics.attitude import (
+    quat_from_matrix,
+    quat_from_matrix_scipy,
+    rotate_rocket_to_ned,
+    rotation_matrix,
+    rotation_matrix_scipy,
+)
+from rocket_physics.dynamics.axis import cross
 
 _SQRT2_OVER_2 = math.sqrt(2.0) / 2.0
 
@@ -102,6 +109,33 @@ def test_a_non_unit_norm_quaternion_is_renormalized_before_use() -> None:
     # is harmless for already-unit input.
     q = np.array([2.0, 0.0, 0.0, 0.0])
     np.testing.assert_allclose(rotation_matrix(q), np.eye(3), atol=1e-12)
+
+
+def test_rotation_matrix_equals_the_scipy_route_for_random_unnormalised_quaternions() -> None:
+    q = np.random.default_rng(3).standard_normal((50, 4))
+    np.testing.assert_allclose(rotation_matrix(q), rotation_matrix_scipy(q), atol=1e-14)
+    np.testing.assert_allclose(rotation_matrix(q[0]), rotation_matrix_scipy(q[0]), atol=1e-14)
+
+
+def test_quat_from_matrix_equals_the_scipy_route_in_every_shepperd_branch() -> None:
+    rng = np.random.default_rng(5)
+    q = rng.standard_normal((400, 4))
+    matrices = rotation_matrix(q)
+    # half turns about each axis make each of the four candidates the largest
+    half_turns = rotation_matrix(np.array([[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [1, 0, 0, 0]]))
+    for batch in (matrices, half_turns, matrices[0]):
+        got, want = quat_from_matrix(batch), quat_from_matrix_scipy(batch)
+        assert got.shape == want.shape
+        np.testing.assert_allclose(got, want, atol=1e-12)
+    np.testing.assert_allclose(rotation_matrix(quat_from_matrix(matrices)), matrices, atol=1e-12)
+
+
+def test_cross_equals_numpy_cross_on_batches_and_single_vectors() -> None:
+    rng = np.random.default_rng(4)
+    a, b = rng.standard_normal((2, 20, 3))
+    np.testing.assert_allclose(cross(a, b), np.cross(a, b), atol=1e-15)
+    np.testing.assert_allclose(cross(a[0], b[0]), np.cross(a[0], b[0]), atol=1e-15)
+    np.testing.assert_allclose(cross(a, b[0]), np.cross(a, b[0]), atol=1e-15)
 
 
 def test_rotate_rocket_to_ned_applies_a_known_90_degree_rotation_to_a_basis_vector() -> None:

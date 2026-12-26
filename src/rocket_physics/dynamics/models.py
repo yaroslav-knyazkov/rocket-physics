@@ -21,8 +21,7 @@ from rocket_physics.dynamics.loads import RigidBodyModels
 from rocket_physics.dynamics.rail import from_rail_state, rigid_from_rail_state
 from rocket_physics.dynamics.rigid_body import (
     attitude_unit,
-    check_damping_step,
-    check_step_size,
+    check_rigid_step,
     hold_in_plane,
     make_rigid_rhs,
     planar_sources,
@@ -220,8 +219,7 @@ class _RigidBody:
         return released
 
     def check_step(self, sources: ForceSources, t: float, y: np.ndarray, dt: float) -> None:
-        check_step_size(sources, self.rigid, t, y, dt)
-        check_damping_step(sources, self.rigid, t, y, dt, roll=False)
+        check_rigid_step(sources, self.rigid, t, y, dt, roll=False)
 
     def body_axes(
         self,
@@ -324,8 +322,7 @@ class SixDof(_RigidBody):
         return attitude_unit(y)
 
     def check_step(self, sources: ForceSources, t: float, y: np.ndarray, dt: float) -> None:
-        check_step_size(sources, self.rigid, t, y, dt)
-        check_damping_step(sources, self.rigid, t, y, dt)
+        check_rigid_step(sources, self.rigid, t, y, dt)
 
     def aux(
         self, sources: ForceSources, t: np.ndarray, y: np.ndarray, released: np.ndarray

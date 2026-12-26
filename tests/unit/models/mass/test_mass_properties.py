@@ -91,6 +91,25 @@ def test_tensor_is_symmetric_with_zero_products_of_inertia() -> None:
     assert np.abs(off_diagonal).max() == 0.0
 
 
+def test_the_written_out_tensor_equals_the_general_inertia_tensor_function() -> None:
+    from rocket_physics.models.mass.inertia import inertia_tensor
+
+    for config in (_explicit_config(), _grain_config()):
+        props = MassProperties(config)
+        mass = np.linspace(M_DRY - 0.2, M_DRY + M_P0 + 0.2, 9)
+        m_p = props.propellant_mass(mass)
+        offset = np.zeros(m_p.shape + (3,))
+        offset[..., 0] = X_P - X_DRY
+        general = inertia_tensor(
+            M_DRY,
+            m_p,
+            np.broadcast_to(np.diag(I_DRY), m_p.shape + (3, 3)),
+            props._propellant_moments(m_p)[..., :, None] * np.eye(3),
+            offset,
+        )
+        assert np.array_equal(props.at(mass)[1], general)
+
+
 def test_grain_at_ignition_is_a_hollow_cylinder() -> None:
     outer, core, length = 0.05, 0.015, 0.6
     _, inertia = MassProperties(_grain_config()).at(np.array([M_DRY + M_P0]))

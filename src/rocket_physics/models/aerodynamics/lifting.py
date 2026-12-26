@@ -22,7 +22,14 @@ import pydantic
 
 from rocket_physics.config.geometry import VehicleGeometry
 from rocket_physics.errors import ModelError
-from rocket_physics.models.aerodynamics.openrocket.normal_force import normal_force_coefficients
+from rocket_physics.models.aerodynamics.openrocket.normal_force import (
+    MAX_MACH,
+    body_normal_terms,
+    normal_force_coefficients,
+)
+
+#: Points of the Mach table of `BuildupLiftingAero` over `0..MAX_MACH` (a step of 1e-4).
+TABLE_POINTS = 30001
 
 
 class BuildupLiftingAero:
@@ -30,10 +37,28 @@ class BuildupLiftingAero:
 
     def __init__(self, geometry: VehicleGeometry) -> None:
         self._geometry = geometry
+        # exact cache: the body integrals do not depend on Mach, only the fins do
+        self._body_terms = body_normal_terms(geometry)
+        # The flight asks for the slope at every right-hand-side call; the build-up is a pile of
+        # small-array numpy calls, so it is tabulated once on a fine Mach grid and interpolated
+        # (the error is bounded in `tests/unit/models/test_lifting.py`).
+        self._grid = np.linspace(0.0, MAX_MACH, TABLE_POINTS)
+        breakdown = normal_force_coefficients(geometry, self._grid, self._body_terms)
+        self._slope, self._x_cp = breakdown.c_z_alpha, breakdown.x_cp
+
+    def exact_normal_slope(self, mach: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The build-up evaluated at `mach` itself, no table (for tests and for Mach numbers the
+        table does not cover, which the build-up then refuses)."""
+        breakdown = normal_force_coefficients(
+            self._geometry, np.asarray(mach, dtype=float), self._body_terms
+        )
+        return breakdown.c_z_alpha, breakdown.x_cp
 
     def normal_slope(self, mach: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        breakdown = normal_force_coefficients(self._geometry, np.asarray(mach, dtype=float))
-        return breakdown.c_z_alpha, breakdown.x_cp
+        mach_a = np.asarray(mach, dtype=float)
+        if not (np.all(mach_a >= 0.0) and np.all(mach_a <= MAX_MACH)):  # also NaN: the build-up
+            return self.exact_normal_slope(mach_a)  # raises its own error for these
+        return np.interp(mach_a, self._grid, self._slope), np.interp(mach_a, self._grid, self._x_cp)
 
 
 class NormalForceTable(pydantic.BaseModel):

@@ -298,6 +298,11 @@ def run_flight(
     )
 
 
+#: Below this dynamic pressure (Pa; about 1.3 m/s at sea level) the flow direction means nothing.
+#: Dynamic pressure, not Mach: a scenario without a speed of sound has Mach 0 all along.
+_MIN_DYNAMIC_PRESSURE_FOR_ALPHA_WARNING = 1.0
+
+
 def _warn_about_the_body(body_aux: Mapping[str, np.ndarray], on_rail: np.ndarray) -> None:
     """Two things a user may study but should know about, so they are warnings, not errors: a CP
     forward of the CG as the rocket leaves the rail (it tumbles), and flow from behind (`alpha_t`
@@ -314,7 +319,11 @@ def _warn_about_the_body(body_aux: Mapping[str, np.ndarray], on_rail: np.ndarray
             f"{float(np.min(margin[unstable])):.2f} calibers): the CP is forward of the CG",
             stacklevel=3,
         )
-    if np.nanmax(body_aux["alpha_total"], initial=0.0) > 0.5 * math.pi:
+    # Only free flight with a real airspeed counts: at rest on the rail a horizontal wind gives
+    # alpha_total = 90 degrees (plus a rounding step) with nothing flying yet.
+    moving = left & (body_aux["dynamic_pressure"] > _MIN_DYNAMIC_PRESSURE_FOR_ALPHA_WARNING)
+    alpha = np.where(moving, body_aux["alpha_total"], 0.0)
+    if np.nanmax(alpha, initial=0.0) > 0.5 * math.pi:
         warnings.warn(
             "the rocket flew tail-first (angle of attack over 90 degrees), where the small-angle "
             "normal-force and axial-force model does not hold; read the flight after that with "

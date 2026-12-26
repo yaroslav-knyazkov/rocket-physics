@@ -54,6 +54,26 @@ def test_buildup_returns_the_openrocket_slope_and_cp_up_to_mach_three() -> None:
     assert np.all((x_cp > 0.0) & (x_cp < 0.45))  # inside the vehicle (fin root ends at 0.4)
 
 
+def test_the_tabulated_buildup_stays_within_1e6_of_the_exact_one() -> None:
+    aero = BuildupLiftingAero(_geometry())
+    rng = np.random.default_rng(7)
+    mach = np.concatenate([rng.uniform(0.0, 3.0, 20000), rng.uniform(0.8, 1.6, 20000)])
+    slope, x_cp = aero.normal_slope(mach)
+    exact_slope, exact_x_cp = aero.exact_normal_slope(mach)
+    assert np.max(np.abs(slope / exact_slope - 1.0)) < 1e-6
+    assert np.max(np.abs(x_cp / exact_x_cp - 1.0)) < 1e-6
+
+
+def test_the_body_terms_cache_changes_no_number() -> None:
+    mach = np.array([0.3, 0.95, 1.2, 2.5])
+    from rocket_physics.models.aerodynamics.openrocket.normal_force import body_normal_terms
+
+    cached = normal_force_coefficients(_geometry(), mach, body_normal_terms(_geometry()))
+    plain = normal_force_coefficients(_geometry(), mach)
+    assert np.array_equal(cached.c_z_alpha, plain.c_z_alpha)
+    assert np.array_equal(cached.x_cp, plain.x_cp)
+
+
 def test_buildup_above_mach_three_raises() -> None:
     with pytest.raises(ModelError, match="table"):
         BuildupLiftingAero(_geometry()).normal_slope(np.array([2.0, 3.2]))

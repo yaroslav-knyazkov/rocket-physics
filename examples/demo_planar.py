@@ -40,7 +40,9 @@ def main(duration: float = 120.0, csv_dir: Path | None = None) -> dict[str, floa
 
     print(
         f"\napogee above the pad: planar {apogees['planar']:.1f} m, point mass "
-        f"{apogees['point']:.1f} m (the difference is the weathercocking, angle of attack)"
+        f"{apogees['point']:.1f} m (the difference: planar drops the wind across its plane, and "
+        f"the point mass is an instant weathercock that turns the thrust with the air at once, "
+        f"while the rigid body needs time to turn)"
     )
     return apogees
 

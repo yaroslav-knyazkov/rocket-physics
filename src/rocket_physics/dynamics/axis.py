@@ -14,6 +14,16 @@ def norm(vector: np.ndarray) -> np.ndarray:
     return np.sqrt(np.einsum("...i,...i->...", vector, vector))
 
 
+def cross(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """`a x b` over the last axis (3), same numbers as `np.cross`, which spends most of its time in
+    Python wrappers on arrays this small."""
+    out = np.empty(np.broadcast_shapes(a.shape, b.shape))
+    out[..., 0] = a[..., 1] * b[..., 2] - a[..., 2] * b[..., 1]
+    out[..., 1] = a[..., 2] * b[..., 0] - a[..., 0] * b[..., 2]
+    out[..., 2] = a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+    return out
+
+
 def direction(vector: np.ndarray, length: np.ndarray) -> np.ndarray:
     """`vector / length`, or zero where `length` is below `REST_SPEED_EPS` (no direction)."""
     divisor = np.where(length < REST_SPEED_EPS, np.inf, length)
