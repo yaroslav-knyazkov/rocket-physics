@@ -14,6 +14,7 @@ import pytest
 import rocket_physics.api as api
 from rocket_physics.metrics.dispersion import landing_scatter, statistics
 from rocket_physics.presentation import (
+    csv_export,
     metric_sensitivity,
     plot_landing_scatter,
     plot_monte_carlo_dashboard,
@@ -127,6 +128,27 @@ def test_an_unfinished_flight_is_still_drawn(duration: float, tmp_path: Path) ->
     config["integration"]["duration"] = duration
     result = api.run_simulation("flight", config)
     assert save_figure(plot_position_dashboard(result), tmp_path / "p.png", dpi=40).exists()
+
+
+def test_an_interrupted_re_fly_leaves_only_what_was_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config()
+    config["dispersion"] = {"fields": {"rocket.dry_mass": {"normal": [5.0, 0.2]}}}
+    study = api.run_monte_carlo(config, samples=2)
+    (tmp_path / "other.txt").write_text("keep")
+    calls: list[Path] = []
+
+    def interrupted(flight: object, path: Path) -> None:
+        calls.append(path)
+        path.write_text("partial")
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(csv_export, "write_flight_csv", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        csv_export.write_sample_csvs(config, study, tmp_path)
+    assert [p.name for p in tmp_path.iterdir()] == ["other.txt"]
 
 
 def test_a_study_of_one_sample_is_drawn(tmp_path: Path) -> None:

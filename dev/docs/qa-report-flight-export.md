@@ -2,12 +2,13 @@
 
 ## Кратко (RU)
 
-- Вердикт: **не принимать без исправления D1**. Блокеров нет, major — 2, minor — 4.
-- D1: при заданном `motor.reference_pressure` колонка и график тяги показывают кривую без поправки на давление (в пробе 150 Н вместо 181,6 Н).
-- D2 (скрытый, сейчас не проявляется): новое состояние перед `vel`/`pos` в векторе даёт молча неверные Mach, q, сопротивление, ускорение, а также лишнюю колонку `mass_2`. Колонка `mass` остаётся верной.
-- Minor: очистка `write_sample_csvs` удаляет ранее существовавшие файлы; повторный индекс даёт `FileNotFoundError`; `apogee_time` берётся по отсчёту, а не по событию; LAE занижена при малом числе прогонов.
-- Остальное проверено независимым расчётом и совпадает: высоты, Mach, q, сопротивление, оси и знаки, радианы, эллипс 95 %, формула чувствительности.
-- Нужны решения: брать ли `apogee_time` из события и какое число степеней свободы использовать для `sigma_eps`.
+- Вердикт после второго раунда: **принимается**. D1, D3, D4, D5, D6 исправлены и проверены своими пробами; регрессий не найдено.
+- Открыт только D2 (major, скрытый; передан сессии 3DOF): новое состояние перед `vel`/`pos` даёт молча неверные Mach, q, сопротивление и ускорение. До появления таких раскладок не проявляется.
+- Изменение поведения: `write_sample_csvs` теперь отказывается писать поверх существующего файла.
+- Остатки, не блокирующие: в сводке одного полёта «Time of apogee» по-прежнему берётся по отсчёту (и без апогея показывает конец расчёта); в прогоне без апогея `apogee_agl` равен высоте в конце и входит в гистограмму.
+- Вне этой ветки замечено: если кривая тяги не кончается нулём, тяга действует и после `burn_time`.
+- Тесты: 200 целевых прошли, затем добавлен один тест (файл QA: 11 прошли); ruff чист. Полный прогон и mypy не запускались.
+- Разделы о дефектах ниже описывают состояние первого раунда; статусы — в разделе Round 2.
 
 ## Scope and method
 
@@ -162,16 +163,38 @@ non-point layout there until it does.
 - `control_command` has no unit (it depends on the control law), and dispersed inputs that are not
   in `INPUT_UNITS` get a header without a unit.
 
-## Round 2 (developer-reported, not QA-verified)
+## Round 2 (QA-verified, commits `faaa39f` and `b9fd188`)
 
-| Defect | Status |
-|---|---|
-| D1 | Fixed: `flight_history` uses `thrust_at_altitude` when the motor has a `reference_pressure`. |
-| D2 | Open: left to the 3DOF session, which owns the state columns. |
-| D3 | Fixed: `write_sample_csvs` refuses an existing target file and removes only its own files. |
-| D4 | Fixed: a repeated index is written once. |
-| D5 | Fixed for Monte Carlo: `apogee_time` is the apogee event, NaN without one. The single-flight summary still shows the highest stored sample. |
-| D6 | Fixed: residual variance with `N - p - 1` degrees of freedom. |
+Verdict: **accepted**. Only D2 stays open, outside this task.
 
-Total, average and specific impulse stay data-sheet values of the thrust curve, without the
-pressure correction; their console labels now say "of the thrust curve".
+| Defect | Status | Evidence from QA's own probe |
+|---|---|---|
+| D1 | Fixed, verified | Thrust recorded inside the flight equals the CSV value at every matched sample (1271 and 785 samples, difference 0), including burn times 1.7 s and 2.0 s. It agrees with the force balance during the burn and after it. At the burnout sample both use the curve value without correction. CSV, `FlightInfo` and the plot line are equal. Without `reference_pressure` the values are the curve, as before. |
+| D2 | Open (3DOF session) | `flight_history.py:67,93` still read fixed columns. |
+| D3 | Fixed, verified | Existing target, mismatch part-way, `RuntimeError` and `KeyboardInterrupt` mid-write, a directory in the target's place, a file as the output directory: nothing that existed before was changed or deleted, and no partial file stayed. |
+| D4 | Fixed, verified | Repeated indices are written once; with a mismatch the error is `ConfigError`; a generator of indices works. |
+| D5 | Fixed for Monte Carlo, verified | `apogee_time` equals the event exactly; NaN before apogee and for a rocket that stays on the pad. Study CSV, statistics, `MonteCarloInfo`, dashboard and re-fly work with all NaN, without warnings. |
+| D6 | Fixed, verified | LAE equals an independent `N - p - 1` computation, with a constant input not counted; shares plus LAE give 100. Mean LAE at `N = 8, p = 3` is 23.3 % (was 15.8 %). |
+
+No regressions found.
+
+Round 2 tests: 200 passed (presentation, QA, `test_flight_history.py`, `test_monte_carlo.py`,
+layering, model docs; 161 s). After that QA added one test (interrupted re-fly), and the QA file
+passed with 11. ruff check and format are clean on the repository. The developer's full run is
+1453 passed, 6 skipped; it was not repeated. The developer changed the residual degrees of freedom
+in the QA sensitivity test to match D6, which is correct.
+
+Remaining notes, none blocking:
+
+- The single-flight summary (`presentation/layout.py:240`) still shows the highest stored sample as
+  "Time of apogee", so it can differ from the study by up to half a step, and shows the end time for
+  a run without apogee.
+- A run without apogee still has a finite `apogee_agl` (height at the end), which enters the apogee
+  histogram and sensitivity.
+- `write_sample_csvs` now needs a directory without the target files; a second identical call is
+  refused. This is documented in its docstring. A failed call can leave an empty new directory.
+- Total, average and specific impulse stay thrust-curve values; their labels say so.
+- Outside this branch: a thrust curve whose last value is not zero keeps that thrust after
+  `burn_time` in the flight itself (100 -> 150 -> 40 N curve, `burn_time = 1.7`: 40 N at 2.0 s,
+  confirmed by the force balance), while the propellant flow stops. The export reports it
+  faithfully. Worth a separate ticket.
