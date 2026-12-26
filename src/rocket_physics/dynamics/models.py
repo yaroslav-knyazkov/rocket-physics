@@ -18,6 +18,14 @@ import numpy as np
 
 from rocket_physics.dynamics.attitude import rotation_matrix
 from rocket_physics.dynamics.loads import RigidBodyModels
+from rocket_physics.dynamics.planar_body import (
+    PlaneFrame,
+    StepCache,
+    check_planar_step,
+    evaluate_shared,
+    fast_hold_in_plane,
+    make_planar_rhs,
+)
 from rocket_physics.dynamics.rail import from_rail_state, rigid_from_rail_state
 from rocket_physics.dynamics.rigid_body import (
     attitude_unit,
@@ -256,8 +264,16 @@ class Planar(_RigidBody):
     models share every equation. On the rail the axis is the rail; under a canopy the member is a
     point mass."""
 
-    def __init__(self, rigid: RigidBodyModels, normal: np.ndarray) -> None:
+    def __init__(
+        self, rigid: RigidBodyModels, normal: np.ndarray, *, reference: bool = False
+    ) -> None:
+        """`reference=True` keeps the plane-locked 6DOF right-hand side (the same equations
+        through the full 3D loads); the default is the dedicated planar one
+        (`planar_body.py`), equal to it to round-off and several times faster."""
         super().__init__(rigid, normal, planar_state())
+        self.reference = reference
+        self._frame = PlaneFrame(self.normal)
+        self._cache = StepCache()
 
     def world(self, sources: ForceSources) -> ForceSources:
         return planar_sources(sources, self.normal)
@@ -269,12 +285,32 @@ class Planar(_RigidBody):
         rail_direction: np.ndarray,
         chute_cd_area: np.ndarray | None,
     ) -> StepRHS:
-        return make_rigid_rhs(
-            sources, self.rigid, mass_flow_rate, rail_direction, chute_cd_area, self.normal
+        if self.reference:
+            return make_rigid_rhs(
+                sources, self.rigid, mass_flow_rate, rail_direction, chute_cd_area, self.normal
+            )
+        return make_planar_rhs(
+            sources,
+            self.rigid,
+            mass_flow_rate,
+            rail_direction,
+            chute_cd_area,
+            self._frame,
+            self._cache,
         )
 
+    def check_step(self, sources: ForceSources, t: float, y: np.ndarray, dt: float) -> None:
+        if self.reference or not self._frame.valid:
+            super().check_step(sources, t, y, dt)
+            return
+        shared = evaluate_shared(sources, self.rigid, t, y)
+        self._cache.put(sources, t, y, shared)
+        check_planar_step(self.rigid, shared, t, dt)
+
     def after_step(self, y: np.ndarray) -> np.ndarray:
-        return hold_in_plane(y, self.normal)
+        if self.reference:
+            return hold_in_plane(y, self.normal)
+        return fast_hold_in_plane(self._frame, y)
 
     def aux(
         self, sources: ForceSources, t: np.ndarray, y: np.ndarray, released: np.ndarray
