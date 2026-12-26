@@ -19,6 +19,11 @@ python -m venv .venv
 Preferred if uv gets installed (`pip install uv` or winget): `uv sync --extra plots --extra dev`, then `uv run pytest`.
 A venv per worktree costs a full install each time; an alternative is one shared venv plus `PYTHONPATH=<worktree>/src` (what is done now with `stage4-aero/.venv`). Caveat: if the shared venv has an editable install of another tree, `PYTHONPATH` must come first (it does).
 
+## api.run_flight_from_scenario
+- Added `api.run_flight_from_scenario(config, *, progress=None, n_members=1, flight_duration_s=None, controller=None, actuator=None, consumer=None)`; validates, resolves the registry via `_get_model_registry()`, delegates to `simulations.flight` (no behaviour change). Test: `tests/unit/test_api_flight.py` (identical trajectory/metrics/consumer calls vs the internal call).
+- `demo_ekf.py` now uses the api. `demo_reduction.py` left as is: it also needs `run_flight`, `resolve_scenario_models`, `make_step_grid` (internals by design).
+- No `resolve_models` accessor: it would return the internal `ScenarioModels`; `InputData` keeps `api._get_model_registry()` (presentation is in-package).
+
 ## Lines to add to CLAUDE.md profile (env traps)
 - uv is not on PATH on this machine; `uv run ...` in the profile does not work as written. Use `python -m pytest` from a venv.
 - Worktrees have no venv of their own: run tests with the shared interpreter `...\rocket-physics-worktrees\stage4-aero\.venv\Scripts\python.exe -m pytest` and `PYTHONPATH=<worktree>\src` (a `;`-separated path list on Windows), otherwise the editable install of another tree is imported.

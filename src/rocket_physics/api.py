@@ -27,9 +27,12 @@ from typing import Any
 
 import pydantic
 
+from rocket_physics.actuators.interface import Actuator
 from rocket_physics.config.scenario import Scenario
 from rocket_physics.models.registry import ModelInfo, ModelRegistry, register_builtin_adapters
 from rocket_physics.progress import ProgressSink
+from rocket_physics.simulations.avionics.loop import Consumer
+from rocket_physics.simulations.flight import run_flight_from_scenario as _run_flight_from_scenario
 from rocket_physics.simulations.flight_history import FlightHistory
 from rocket_physics.simulations.flight_history import flight_history as _flight_history
 from rocket_physics.simulations.monte_carlo import run_monte_carlo as _run_monte_carlo
@@ -39,6 +42,7 @@ from rocket_physics.simulations.registry import (
     SimulationRegistry,
     register_builtin_simulations,
 )
+from rocket_physics.simulations.scenario_control import Controller
 from rocket_physics.simulations.scenario_models import check_model_parameters
 from rocket_physics.types.monte_carlo import MonteCarloResult
 from rocket_physics.types.results import SimulationResult
@@ -102,6 +106,32 @@ def run_simulation(
     scenario = validate(config)
     entry = _get_simulation_registry().get(name)
     return entry.run(scenario, _get_model_registry(), progress)
+
+
+def run_flight_from_scenario(
+    config: Mapping[str, Any] | Scenario,
+    *,
+    progress: ProgressSink | None = None,
+    n_members: int = 1,
+    flight_duration_s: float | None = None,
+    controller: Controller | None = None,
+    actuator: Actuator | None = None,
+    consumer: Consumer | None = None,
+) -> SimulationResult:
+    """`run_simulation("flight", config)` with the hooks of a loop around the flight: `controller`
+    (any `estimate -> command` callable, for `[control]`), `actuator` (any `Actuator`, a force
+    and no moment) and, for `[avionics]`, `consumer` (`NavEstimate -> command | None`).
+    `flight_duration_s` replaces `integration.duration`."""
+    return _run_flight_from_scenario(
+        validate(config),
+        _get_model_registry(),
+        progress,
+        n_members=n_members,
+        flight_duration_s=flight_duration_s,
+        controller=controller,
+        actuator=actuator,
+        consumer=consumer,
+    )
 
 
 def flight_history(config: Mapping[str, Any] | Scenario, result: SimulationResult) -> FlightHistory:
