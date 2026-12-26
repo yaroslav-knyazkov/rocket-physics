@@ -4,8 +4,8 @@ rail, events, parachutes, actuators) is shared (architecture-dof-ekf §3.1, §3.
 
 `PointMass` is the model that exists today: seven columns `(pos, vel, mass)`, the rocket axis along
 the velocity through the air, nothing to keep in shape after a step. `Planar` is a rigid rocket
-held in the vertical plane of the rail (14 columns, `rigid_body.py`); the 6DOF model joins it with
-the same questions.
+held in the vertical plane of the rail (14 columns, `rigid_body.py`); `SixDof` is the same rocket
+with nothing held.
 """
 
 from __future__ import annotations
@@ -18,6 +18,8 @@ import numpy as np
 from rocket_physics.dynamics.loads import RigidBodyModels
 from rocket_physics.dynamics.rail import from_rail_state, rigid_from_rail_state
 from rocket_physics.dynamics.rigid_body import (
+    attitude_unit,
+    check_damping_step,
     check_step_size,
     hold_in_plane,
     make_rigid_rhs,
@@ -25,7 +27,7 @@ from rocket_physics.dynamics.rigid_body import (
     rigid_body_aux,
 )
 from rocket_physics.dynamics.translational import ForceSources, ModelOutput, StepRHS, make_point_rhs
-from rocket_physics.types.state import State, planar_state, point_state
+from rocket_physics.types.state import State, planar_state, point_state, sixdof_state
 
 #: `mass_flow_rate(t)`: the propellant mass flow (kg/s) at time `t`.
 MassFlowRate = Callable[[float], ModelOutput]
@@ -133,22 +135,43 @@ class PointMass:
         return {}
 
 
-class Planar:
+class _RigidBody:
+    """What planar and 6DOF share: a rigid rocket on the rail along `y_b = normal` (the rail
+    plane's normal fixes the roll the rocket starts with), at rest, and under a canopy."""
+
+    def __init__(self, rigid: RigidBodyModels, normal: np.ndarray, layout: State) -> None:
+        self.rigid = rigid
+        self.normal = np.asarray(normal, dtype=float)
+        self._layout = layout
+
+    @property
+    def layout(self) -> State:
+        return self._layout
+
+    def on_rail_state(self, r_rail: np.ndarray, rail_direction: np.ndarray) -> np.ndarray:
+        return rigid_from_rail_state(r_rail, rail_direction, self.normal, self.layout.n_state)
+
+    def at_rest(self, y: np.ndarray, mass: float, down: float) -> np.ndarray:
+        return rest_state(self.layout, y, mass, down)
+
+    def canopy_open(self, y: np.ndarray) -> np.ndarray:
+        released = np.array(y, dtype=float)
+        released[self.layout.slices["omega"]] = 0.0
+        return released
+
+    def check_step(self, sources: ForceSources, t: float, y: np.ndarray, dt: float) -> None:
+        check_step_size(sources, self.rigid, t, y, dt)
+
+
+class Planar(_RigidBody):
     """A rigid rocket held in the vertical plane of unit normal `normal` (the rail plane): three
     degrees of freedom, two of position and the pitch angle. It is the 6DOF state and loads with
     the force, the moment and the rate projected onto the plane (`rigid_body.py`), so the two
     models share every equation. On the rail the axis is the rail; under a canopy the member is a
     point mass."""
 
-    _LAYOUT = planar_state()
-
     def __init__(self, rigid: RigidBodyModels, normal: np.ndarray) -> None:
-        self.rigid = rigid
-        self.normal = np.asarray(normal, dtype=float)
-
-    @property
-    def layout(self) -> State:
-        return self._LAYOUT
+        super().__init__(rigid, normal, planar_state())
 
     def world(self, sources: ForceSources) -> ForceSources:
         return planar_sources(sources, self.normal)
@@ -164,24 +187,59 @@ class Planar:
             sources, self.rigid, mass_flow_rate, rail_direction, chute_cd_area, self.normal
         )
 
-    def on_rail_state(self, r_rail: np.ndarray, rail_direction: np.ndarray) -> np.ndarray:
-        return rigid_from_rail_state(r_rail, rail_direction, self.normal, self.layout.n_state)
-
     def after_step(self, y: np.ndarray) -> np.ndarray:
         return hold_in_plane(y, self.normal)
-
-    def at_rest(self, y: np.ndarray, mass: float, down: float) -> np.ndarray:
-        return rest_state(self.layout, y, mass, down)
-
-    def canopy_open(self, y: np.ndarray) -> np.ndarray:
-        released = np.array(y, dtype=float)
-        released[self.layout.slices["omega"]] = 0.0
-        return released
-
-    def check_step(self, sources: ForceSources, t: float, y: np.ndarray, dt: float) -> None:
-        check_step_size(sources, self.rigid, t, y, dt)
 
     def aux(
         self, sources: ForceSources, t: np.ndarray, y: np.ndarray, released: np.ndarray
     ) -> dict[str, np.ndarray]:
         return rigid_body_aux(sources, self.rigid, t, y, released, self.normal)
+
+
+class SixDof(_RigidBody):
+    """A rigid rocket with the full six degrees of freedom: the Euler equation
+    `I domega/dt = M - omega x (I omega)` with every moment of `loads.py` (restoring, damping,
+    roll, thrust offset, jet damping, actuators), the wind in all three components, nothing
+    projected. `normal` is the rail plane's normal: on the rail `y_b = normal`, which fixes the
+    roll angle at rail exit. `actuator_columns` is the width of the actuator states after
+    `omega` (reaction wheels; see `actuators/rigid_body.attach_actuator`). Under a canopy the
+    member is a point mass (decision D8)."""
+
+    def __init__(
+        self, rigid: RigidBodyModels, normal: np.ndarray, actuator_columns: int = 0
+    ) -> None:
+        base = sixdof_state()
+        layout = (
+            base
+            if actuator_columns == 0
+            else State(
+                kind="6dof",
+                fields=(*base.fields, ("actuator", actuator_columns)),
+                n_state=base.n_state + actuator_columns,
+            )
+        )
+        super().__init__(rigid, normal, layout)
+
+    def world(self, sources: ForceSources) -> ForceSources:
+        return sources
+
+    def free_rhs(
+        self,
+        sources: ForceSources,
+        mass_flow_rate: MassFlowRate,
+        rail_direction: np.ndarray,
+        chute_cd_area: np.ndarray | None,
+    ) -> StepRHS:
+        return make_rigid_rhs(sources, self.rigid, mass_flow_rate, rail_direction, chute_cd_area)
+
+    def after_step(self, y: np.ndarray) -> np.ndarray:
+        return attitude_unit(y)
+
+    def check_step(self, sources: ForceSources, t: float, y: np.ndarray, dt: float) -> None:
+        check_step_size(sources, self.rigid, t, y, dt)
+        check_damping_step(sources, self.rigid, t, y, dt)
+
+    def aux(
+        self, sources: ForceSources, t: np.ndarray, y: np.ndarray, released: np.ndarray
+    ) -> dict[str, np.ndarray]:
+        return rigid_body_aux(sources, self.rigid, t, y, released)

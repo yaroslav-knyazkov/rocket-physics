@@ -209,11 +209,17 @@ class BodyContext:
 #: An actuator seen by the rigid body: its force (NED) and moment (body axes) in this context.
 ActuatorLoads = Callable[[BodyContext], Loads]
 
+#: The derivative `(N, m)` of the `m` state columns an actuator owns (wheel momentum).
+ActuatorStateRate = Callable[[BodyContext], np.ndarray]
+
 
 @dataclass(frozen=True)
 class RigidBodyModels:
     """What only a rigid body needs. Damping and roll coefficients are inputs of the scenario
-    (`c_mq < 0` and `c_lp < 0` damp). `mass_flow_rate(t)` is the burn rate, `>= 0`."""
+    (`c_mq < 0` and `c_lp < 0` damp). `mass_flow_rate(t)` is the burn rate, `>= 0`.
+
+    `actuator_state_rates` are joined side by side, in this order, into the derivative of the
+    columns after `omega`; they must follow the order of the columns the actuators read."""
 
     mass: MassProperties
     lifting: LiftingAero
@@ -227,6 +233,7 @@ class RigidBodyModels:
     c_l0: float = 0.0  # roll forcing (fin cant); zero unless given
     jet_damping: bool = True
     actuators: Mapping[str, ActuatorLoads] = field(default_factory=dict)
+    actuator_state_rates: tuple[ActuatorStateRate, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -241,6 +248,7 @@ class LoadsBreakdown:
     flow: FlowAngles  # the angles the aerodynamic terms were computed at
     mach: np.ndarray  # (N,)
     dynamic_pressure: np.ndarray  # (N,), Pa
+    actuator_state_rate: np.ndarray | None = None  # (N, m): d/dt of the columns after `omega`
 
 
 # -- the loads ----------------------------------------------------------------------------------
@@ -303,6 +311,8 @@ def total_loads(
     )
     for name, actuator in rigid.actuators.items():
         terms[name] = actuator(context)
+    state_rates = [rate(context) for rate in rigid.actuator_state_rates]
+    actuator_state_rate = np.concatenate(state_rates, axis=-1) if state_rates else None
     if sources.extra_forces:  # force only, at the centre of mass
         extra = sum(extra(t, step, pos, vel, mass, air) for extra in sources.extra_forces)
         terms["extra"] = Loads(force=extra, moment=np.zeros_like(pos))
@@ -310,7 +320,9 @@ def total_loads(
     force = sum(term.force for term in terms.values())
     moment = sum(term.moment for term in terms.values())
     dynamic_pressure = 0.5 * state.density * speed**2
-    return LoadsBreakdown(force, moment, terms, inertia, x_cg, flow, mach, dynamic_pressure)
+    return LoadsBreakdown(
+        force, moment, terms, inertia, x_cg, flow, mach, dynamic_pressure, actuator_state_rate
+    )
 
 
 def _no_moment(force: np.ndarray) -> Loads:

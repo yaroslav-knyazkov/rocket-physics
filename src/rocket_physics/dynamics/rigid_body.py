@@ -46,10 +46,15 @@ from rocket_physics.types.state import sixdof_state
 
 _COLUMNS = sixdof_state().slices
 _QUAT, _OMEGA = _COLUMNS["quat"], _COLUMNS["omega"]
+_N_BODY = sixdof_state().n_state  # the columns after `omega` belong to actuators
 
 #: The step must keep `omega_n dt` below this: RK4 then follows an oscillation to about 1e-4 per
 #: cycle (its stability limit is 2.8).
 MAX_OMEGA_DT = 0.3
+
+#: A decay rate `lambda` (1/s) needs `lambda dt` below this for RK4 to be stable (limit 2.8) and
+#: to decay at about the right rate.
+MAX_DECAY_DT = 1.0
 
 
 # -- the plane ----------------------------------------------------------------------------------
@@ -163,12 +168,17 @@ def make_rigid_rhs(
             acceleration = np.where(held, point_force / mass[:, np.newaxis], acceleration)
             quat_rate = np.where(held, 0.0, quat_rate)
             omega_rate = np.where(held, 0.0, omega_rate)
-        dy = np.zeros_like(y)  # the columns after `omega` (actuator states) do not change here
+        dy = np.zeros_like(y)
         dy[:, 0:3] = vel
         dy[:, 3:6] = acceleration
         dy[:, 6] = -np.asarray(mass_flow_rate(t))
         dy[:, _QUAT] = quat_rate
         dy[:, _OMEGA] = omega_rate
+        rate = loads.actuator_state_rate  # wheel momentum, ...: frozen with the body under a canopy
+        if rate is not None:
+            dy[:, _N_BODY:] = (
+                rate if under_canopy is None else np.where(under_canopy[:, np.newaxis], 0.0, rate)
+            )
         return dy
 
     return rhs
@@ -188,6 +198,43 @@ def pitch_frequency(
     dynamic_pressure = 0.5 * air.state.density * air.speed**2  # type: ignore[union-attr]
     stiffness = dynamic_pressure * rigid.reference_area * slope * (x_cp - x_cg)
     return np.sqrt(np.maximum(stiffness, 0.0) / inertia[:, 1, 1])
+
+
+def aerodynamic_decay_rate(
+    sources: ForceSources, rigid: RigidBodyModels, t: float, y: np.ndarray
+) -> np.ndarray:
+    """The fastest rate (1/s) at which aerodynamic damping removes body rate, per member:
+    `q S d^2 / (2 V) max(|C_lp| / I_xx, |C_mq| / I_yy)`. It grows with speed."""
+    _, air, _ = air_around(sources, t, y[:, 0:3], y[:, 3:6])
+    _, inertia = rigid.mass.at(y[:, 6])
+    speed = np.where(air.speed > 0.0, air.speed, np.inf)
+    dynamic_pressure = 0.5 * air.state.density * air.speed**2  # type: ignore[union-attr]
+    scale = dynamic_pressure * rigid.reference_area * rigid.reference_diameter**2 / (2.0 * speed)
+    return scale * np.maximum(
+        abs(rigid.c_lp) / inertia[:, 0, 0], abs(rigid.c_mq) / inertia[:, 1, 1]
+    )
+
+
+def check_damping_step(
+    sources: ForceSources, rigid: RigidBodyModels, t: float, y: np.ndarray, dt: float
+) -> None:
+    """Refuse a step in which the damping of the body rate (roll especially: `I_xx` is small)
+    would be integrated unstably: `lambda dt` over `MAX_DECAY_DT`."""
+    worst = float(np.max(aerodynamic_decay_rate(sources, rigid, t, y), initial=0.0))
+    if worst * dt > MAX_DECAY_DT:
+        raise ModelError(
+            f"the time step {dt:g} s is too long for the aerodynamic damping: it removes body "
+            f"rate at {worst:.1f} 1/s at t = {t:.3f} s, so rate * dt = {worst * dt:.2f} "
+            f"(limit {MAX_DECAY_DT:g}). Set integration.max_step to at most "
+            f"{MAX_DECAY_DT / worst:.4f} s."
+        )
+
+
+def attitude_unit(y: np.ndarray) -> np.ndarray:
+    """States `(N, n_state)` with the attitude quaternion back to unit length (after a step)."""
+    held = y.copy()
+    held[:, _QUAT] /= np.linalg.norm(y[:, _QUAT], axis=-1, keepdims=True)
+    return held
 
 
 def check_step_size(
@@ -229,7 +276,7 @@ def rigid_body_aux(
     flat = y.reshape(n_members * n_samples, -1)
     times = np.tile(t, n_members)
     bare = replace(sources, extra_forces=())
-    body = replace(rigid, actuators={})
+    body = replace(rigid, actuators={}, actuator_state_rates=())
     if normal is not None:
         bare = planar_sources(bare, normal)
     loads = total_loads(bare, body, times, 0, flat, BodyAxes.from_quaternion(flat[:, _QUAT]))

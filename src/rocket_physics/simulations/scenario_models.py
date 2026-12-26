@@ -25,7 +25,7 @@ from rocket_physics.config.selection import ModelSelection
 from rocket_physics.constants import STANDARD_GRAVITY_M_S2
 from rocket_physics.dynamics.forces import drag_force
 from rocket_physics.dynamics.loads import BodyDragAxial, RigidBodyModels, ThrustGeometry
-from rocket_physics.dynamics.models import Dynamics, Planar, PointMass
+from rocket_physics.dynamics.models import Dynamics, Planar, PointMass, SixDof
 from rocket_physics.dynamics.rail import rail_plane_normal
 from rocket_physics.dynamics.surroundings import AirVelocity
 from rocket_physics.dynamics.translational import DragFn, ModelOutput
@@ -125,7 +125,7 @@ def rigid_body_from_scenario(scenario: Scenario, models: ScenarioModels) -> Rigi
         axial=BodyDragAxial(models.body.drag_coefficient),
         reference_area=rocket.reference_area,
         reference_diameter=rocket.reference_diameter,
-        c_lp=0.0 if spec.c_lp is None else spec.c_lp,  # a planar body does not roll
+        c_lp=0.0 if spec.c_lp is None else spec.c_lp,  # `Scenario` requires it for 6dof only
         c_mq=spec.c_mq,
         thrust_geometry=ThrustGeometry(
             nozzle_station=rocket.length if motor.nozzle_station is None else motor.nozzle_station,
@@ -141,18 +141,14 @@ def rigid_body_from_scenario(scenario: Scenario, models: ScenarioModels) -> Rigi
 
 
 def dynamics_from_scenario(scenario: Scenario, models: ScenarioModels) -> Dynamics:
-    """The model of motion the scenario asks for. `"6dof"` is not built yet."""
+    """The model of motion the scenario asks for."""
     if scenario.dynamics == "point":
         return PointMass()
+    rigid = rigid_body_from_scenario(scenario, models)
+    normal = rail_plane_normal(scenario.site.rail_azimuth)
     if scenario.dynamics == "planar":
-        return Planar(
-            rigid_body_from_scenario(scenario, models),
-            rail_plane_normal(scenario.site.rail_azimuth),
-        )
-    raise ModelError(
-        f"dynamics={scenario.dynamics!r} is not implemented yet (6dof is M3); "
-        "'point' and 'planar' run"
-    )
+        return Planar(rigid, normal)
+    return SixDof(rigid, normal)
 
 
 def _mass_properties_config(scenario: Scenario) -> MassPropertiesConfig:

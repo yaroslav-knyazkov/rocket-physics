@@ -83,13 +83,19 @@ def test_a_named_thrust_curve_is_a_model_error() -> None:
         _run(data, 1.0)
 
 
-def test_6dof_still_fails_loudly_until_it_is_built() -> None:
+def test_a_6dof_scenario_runs_and_stores_the_14_column_layout() -> None:
     data = _load_demo_rocket_data()
     data["dynamics"] = "6dof"
-    data["rocket"]["rigid_body"] = {"c_mq": -25.0, "c_lp": -0.5}
+    data["rocket"]["rigid_body"] = {
+        "c_mq": -25.0,
+        "c_lp": -0.5,
+        "normal_force": "table",
+        "normal_force_table": {"mach": [0.0, 3.0], "c_n_alpha": [12.0] * 2, "x_cp": [1.0] * 2},
+    }
     data["motor"]["propellant_inertia"] = {"roll": 0.0004, "pitch": 0.02}
-    with pytest.raises(ModelError, match="M3"):
-        _run(data, 1.0)
+    trajectory = _run(data, 1.0).trajectory
+    assert trajectory.layout.kind == "6dof"
+    assert trajectory.y.shape[-1] == 14
 
 
 @pytest.mark.parametrize("dynamics", ["planar", "6dof"])

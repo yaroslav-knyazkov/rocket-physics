@@ -1,5 +1,5 @@
-"""`simulations/flight.py` -- L3: one flight of the point mass or of a planar rigid rocket, with the
-launch rail and, if the scenario has them, parachutes (architecture-eci-frames §6.5, §6.6;
+"""`simulations/flight.py` -- L3: one flight of the point mass or a rigid rocket (planar, 6DOF),
+with the launch rail and, if the scenario has them, parachutes (architecture-eci-frames §6.5, §6.6;
 architecture-dof-ekf §5; parachute.tex).
 
 `simulations/march.py` runs the steps. A member stops at the ground: it is located by bisection,
