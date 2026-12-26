@@ -17,7 +17,7 @@ import math
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from typing import Literal
+from typing import Literal, Protocol
 
 import numpy as np
 
@@ -32,7 +32,13 @@ from rocket_physics.dynamics.frames import rail_direction_ned
 from rocket_physics.dynamics.models import Dynamics, PointMass
 from rocket_physics.dynamics.rail import starts_on_rail
 from rocket_physics.dynamics.surroundings import AirVelocity, Gravity, Surroundings
-from rocket_physics.dynamics.translational import DragFn, ExtraForce, ForceSources, ModelOutput
+from rocket_physics.dynamics.translational import (
+    Air,
+    DragFn,
+    ExtraForce,
+    ForceSources,
+    ModelOutput,
+)
 from rocket_physics.errors import ConfigError
 from rocket_physics.metrics import flight as flight_metrics
 from rocket_physics.metrics import impact as impact_metrics
@@ -40,8 +46,9 @@ from rocket_physics.models.protocols import AtmosphereModel, AtmosphereState
 from rocket_physics.models.registry import ModelRegistry
 from rocket_physics.numerics.grid import SAME_POINT_S, make_step_grid
 from rocket_physics.progress import NullSink, ProgressSink
-from rocket_physics.simulations.control_loop import FlightControl
-from rocket_physics.simulations.march import FlightModels, MarchResult, march
+from rocket_physics.simulations.avionics.loop import Avionics, Consumer
+from rocket_physics.simulations.march import FlightModels, MarchResult, StepStart, march
+from rocket_physics.simulations.scenario_avionics import avionics_from_scenario
 from rocket_physics.simulations.scenario_control import Controller, control_from_scenario
 from rocket_physics.simulations.scenario_models import (
     dynamics_from_scenario,
@@ -53,6 +60,21 @@ from rocket_physics.types.state import State
 from rocket_physics.types.trajectory import Event, EventLog, Trajectory
 
 
+class FlightLoop(Protocol):
+    """What `run_flight` asks of a loop around the flight: `FlightControl` (a vertical filter and
+    a controller) and `Avionics` (sensors, an EKF and your consumer) both are one."""
+
+    def times(self, t_end: float) -> list[float]: ...
+
+    def before_step(self, start: StepStart) -> None: ...
+
+    def force(
+        self, t: float, step: int, pos: np.ndarray, vel: np.ndarray, mass: np.ndarray, air: Air
+    ) -> np.ndarray: ...
+
+    def histories(self, t: np.ndarray) -> dict[str, np.ndarray]: ...
+
+
 def run_flight_from_scenario(
     scenario: Scenario,
     registry: ModelRegistry,
@@ -62,22 +84,37 @@ def run_flight_from_scenario(
     flight_duration_s: float | None = None,
     controller: Controller | None = None,
     actuator: Actuator | None = None,
+    consumer: Consumer | None = None,
 ) -> SimulationResult:
     """Run a validated `Scenario`: at rest on the pad at ignition, on the site's rail. The flight
     lasts `integration.duration` (120 s unless the scenario says), or `flight_duration_s`.
 
     `[control]` and `[airbrake]` of the scenario close a loop around the flight
     (`scenario_control.py`). `controller` (any `estimate -> command` callable) and `actuator`
-    (any `Actuator` with a force and no moment) replace the ones its law would build."""
+    (any `Actuator` with a force and no moment) replace the ones its law would build.
+
+    `[avionics]` instead runs sensors and an EKF in the flight (`scenario_avionics.py`): the
+    result then has a `sensor_log` and the estimate in `trajectory.aux`. `consumer`
+    (`NavEstimate -> command | None`) is your controller; `actuator` takes its commands."""
     models = resolve_scenario_models(scenario, registry)
     site = scenario.site
     dynamics = dynamics_from_scenario(scenario, models)
     liftoff_mass = scenario.rocket.dry_mass + scenario.motor.propellant_mass
     rail = rail_direction_ned(site.rail_elevation, site.rail_azimuth)
-    y0 = _pad_state(dynamics, np.tile(rail, (n_members, 1)), liftoff_mass)
     frame = LaunchFrame(earth="flat", latitude=site.latitude, elevation=site.elevation)
     duration = scenario.integration.duration if flight_duration_s is None else flight_duration_s
-    control = control_from_scenario(scenario, models, registry, frame, controller, actuator)
+    control: FlightLoop | None
+    if scenario.avionics is not None or consumer is not None:
+        if controller is not None:
+            raise ConfigError(
+                "`controller` is for [control]; an [avionics] flight takes `consumer`"
+            )
+        control, dynamics = avionics_from_scenario(
+            scenario, models, dynamics, frame, consumer, actuator
+        )
+    else:
+        control = control_from_scenario(scenario, models, registry, frame, controller, actuator)
+    y0 = _pad_state(dynamics, np.tile(rail, (n_members, 1)), liftoff_mass)
     t_grid = make_step_grid(
         0.0,
         duration,
@@ -149,7 +186,7 @@ def run_flight(
     schema_version: int = CURRENT_SCHEMA_VERSION,
     integrator_name: str = "FixedStepRK4",
     progress: ProgressSink | None = None,
-    control: FlightControl | None = None,
+    control: FlightLoop | None = None,
     dynamics: Dynamics | None = None,
     stop_at: Literal["apogee"] | None = None,
 ) -> SimulationResult:
@@ -257,6 +294,7 @@ def run_flight(
         ),
         apogee_agl=tuple(float(h) for h in apogee_agl),
         landings=_landings(frame, trajectory, flown),
+        sensor_log=control.sensor_log() if isinstance(control, Avionics) else None,
     )
 
 
@@ -285,7 +323,7 @@ def _warn_about_the_body(body_aux: Mapping[str, np.ndarray], on_rail: np.ndarray
         )
 
 
-def _check_control_fits(control: FlightControl, y0: np.ndarray, t_grid: np.ndarray) -> None:
+def _check_control_fits(control: FlightLoop, y0: np.ndarray, t_grid: np.ndarray) -> None:
     if y0.shape[0] != 1:
         raise ConfigError("a flight with a control loop is one member")
     times = np.asarray(control.times(float(t_grid[-1])))

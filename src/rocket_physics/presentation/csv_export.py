@@ -70,6 +70,43 @@ def write_flight_csv(flight: SimulationResult | FlightInfo, path: str | Path) ->
     _write(path, columns, zip(*(c.tolist() for c in columns.values()), strict=True))
 
 
+def sensor_tables(flight: SimulationResult) -> dict[str, dict[str, np.ndarray]]:
+    """`table name -> header -> (n,) values` of the sensor log of an avionics flight: one table per
+    sensor (its own times, the truth and the reading of each component) and `ekf` (the filter's
+    state at the IMU point against the truth, and its 1-sigma, at every IMU sample). The state of
+    the filter over the step grid is already in `flight_columns` (`est_*`, `nis_*`)."""
+    log = flight.sensor_log
+    if log is None:
+        raise ConfigError("this flight has no sensor log: add an [avionics] block to the scenario")
+    tables: dict[str, dict[str, np.ndarray]] = {}
+    for name, series in {**log.series, "ekf": log.ekf}.items():
+        table = {"t [s]": series.time}
+        for i, column in enumerate(series.columns):
+            table[f"{column}_truth"] = series.truth[:, i]
+            table[f"{column}_measured" if name != "ekf" else f"{column}_estimate"] = (
+                series.measured[:, i]
+            )
+        tables[name] = table
+    for i, name in enumerate(log.sigma_names):
+        tables["ekf"][f"sigma_{name}"] = log.ekf_sigma[:, i]
+    return tables
+
+
+def write_sensor_csvs(flight: SimulationResult, directory: str | Path) -> list[Path]:
+    """One CSV per table of `sensor_tables`, `sensors_<name>.csv` in `directory` (made if needed).
+    No file is overwritten: `ConfigError`, before anything is written, if one exists."""
+    tables = sensor_tables(flight)
+    folder = Path(directory)
+    paths = [folder / f"sensors_{name}.csv" for name in tables]
+    existing = [str(p) for p in paths if p.exists()]
+    if existing:
+        raise ConfigError(f"will not overwrite: {', '.join(existing)}")
+    folder.mkdir(parents=True, exist_ok=True)
+    for path, table in zip(paths, tables.values(), strict=True):
+        _write(path, table, zip(*(c.tolist() for c in table.values()), strict=True))
+    return paths
+
+
 def write_study_csv(study: MonteCarloResult, path: str | Path) -> None:
     """One row per sample: its index, what was drawn, what the flight gave and its status (`ok`,
     `not_landed` or `failed`, with the reason)."""

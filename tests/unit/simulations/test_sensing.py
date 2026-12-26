@@ -190,7 +190,10 @@ def test_the_barometer_reads_the_pressure_of_the_atmosphere() -> None:
     start = _start(7, pos=([0.0, 0.0, -3000.0], np.zeros(3)), vel=([0.0, 0.0, -50.0], np.zeros(3)))
     truth = sensing.truth(start)
     expected = float(Isa(IsaConfig()).state(np.array([3000.0])).ambient_pressure[0])
-    assert sensing.barometer(truth) == pytest.approx(expected)
+    assert sensing.barometer(truth, at_imu=False) == pytest.approx(expected)
+    # the barometer sits at the IMU, ARM metres ahead of the CG: up the (vertical) axis
+    at_imu = float(Isa(IsaConfig()).state(np.array([3000.0 + ARM])).ambient_pressure[0])
+    assert sensing.barometer(truth) == pytest.approx(at_imu)
     assert truth.altitude == pytest.approx(3000.0)
     assert truth.dynamic_pressure > 0.0 and truth.mach > 0.0
 

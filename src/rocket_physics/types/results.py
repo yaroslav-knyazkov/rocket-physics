@@ -11,6 +11,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 from rocket_physics.types.trajectory import EventLog, Trajectory
 
 
@@ -62,6 +64,57 @@ class Landing:
 
 
 @dataclass(frozen=True)
+class SensorSeries:
+    """One sensor's samples: `time` `(n,)` is when the reading is valid, `truth` and `measured`
+    are `(n, d)` with the column names in `columns` (SI units, body axes for the IMU and the
+    magnetometer, NED for the GPS)."""
+
+    time: np.ndarray
+    truth: np.ndarray
+    measured: np.ndarray
+    columns: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "time": self.time.tolist(),
+            "truth": self.truth.tolist(),
+            "measured": self.measured.tolist(),
+            "columns": list(self.columns),
+        }
+
+
+@dataclass(frozen=True)
+class SensorLog:
+    """What the avionics loop saw in one flight (architecture-dof-ekf §9): the raw readings of
+    each sensor at its own times (`series`: `accelerometer`, `gyro`, `barometer`, `gps`,
+    `magnetometer`, for offline replay), the filter against the truth at the IMU point at every
+    IMU sample (`ekf`: truth and estimate of position, velocity and the attitude quaternion;
+    `ekf_sigma` `(n, 15|16)` its 1-sigma, error-state order of `ERROR_STATE_NAMES`), and the
+    counts: `rejected` updates by the chi-square gate per sensor, and the GPS fixes `skipped`
+    for a reason (`invalid`: the receiver had no fix; `replay_buffer`: older than the filter's
+    replay buffer)."""
+
+    series: Mapping[str, SensorSeries]
+    ekf: SensorSeries
+    ekf_sigma: np.ndarray
+    sigma_names: tuple[str, ...]
+    rejected: Mapping[str, int]
+    skipped: Mapping[str, int]
+    liftoff_time: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "series": {name: s.to_dict() for name, s in self.series.items()},
+            "ekf": self.ekf.to_dict(),
+            "ekf_sigma": self.ekf_sigma.tolist(),
+            "sigma_names": list(self.sigma_names),
+            "rejected": dict(self.rejected),
+            "skipped": dict(self.skipped),
+            "liftoff_time": self.liftoff_time,
+        }
+
+
+@dataclass(frozen=True)
 class SimulationResult:
     """`trajectory`, `events`, `metrics`, `config_echo`, `provenance` (§5.2).
 
@@ -83,9 +136,10 @@ class SimulationResult:
     provenance: Provenance
     apogee_agl: tuple[float, ...] = ()
     landings: tuple[Landing | None, ...] = ()
+    sensor_log: SensorLog | None = None  # only a flight with an `[avionics]` loop has one
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "trajectory": self.trajectory.to_dict(),
             "events": self.events.to_dict(),
             "metrics": dict(self.metrics),
@@ -94,6 +148,9 @@ class SimulationResult:
             "apogee_agl": list(self.apogee_agl),
             "landings": [None if item is None else item.to_dict() for item in self.landings],
         }
+        if self.sensor_log is not None:
+            data["sensor_log"] = self.sensor_log.to_dict()
+        return data
 
 
 @dataclass(frozen=True)

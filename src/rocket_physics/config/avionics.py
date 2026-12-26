@@ -142,10 +142,51 @@ class MagnetometerSpec(_Spec):
     field: MagneticField
 
 
+_Multiplier = pydantic.Field(default=1.0, ge=0.0, allow_inf_nan=False)
+
+
+class QScale(_Spec):
+    """Multipliers of the process noise `Q`, per block of the error state (architecture §8.3):
+    the tuning knob for errors the filter does not estimate (scale factor, misalignment)."""
+
+    velocity: float = _Multiplier
+    angle: float = _Multiplier
+    accel_bias: float = _Multiplier
+    gyro_bias: float = _Multiplier
+
+
+class EkfSpec(_Spec):
+    """`[avionics.ekf]`: what the estimator does, not what the sensors are. `zupt_std`,
+    `pad_position_std` and `pad_velocity_std` are tuning values (the pad is at rest and surveyed,
+    but never exactly)."""
+
+    baro_bias_state: bool = False  # estimate a slowly varying barometer bias (16 states)
+    q_scale: QScale = QScale()
+    replay_gps: bool = True  # buffer and replay a late GPS fix; False: use it as if current
+    zupt_std: float = pydantic.Field(default=0.01, gt=0.0, allow_inf_nan=False)  # m/s
+    pad_position_std: float = pydantic.Field(default=1.0, gt=0.0, allow_inf_nan=False)  # m
+    pad_velocity_std: float = pydantic.Field(default=0.05, gt=0.0, allow_inf_nan=False)  # m/s
+
+
 class AvionicsSpec(_Spec):
-    """The sensors fitted. `None`: not fitted. (DE-E4 adds the EKF tuning here.)"""
+    """The sensors fitted (`None`: not fitted) and the estimator that reads them.
+
+    An IMU is required to run the filter; the pad alignment needs a magnetometer or
+    `pad_roll_deg` (the compass azimuth of the body y axis on the rail). `liftoff_*` are tuning
+    values. `consumer_*` is the clock of the user's controller task (`Avionics`): its rate
+    defaults to the IMU rate, `consumer_latency` is the time it takes to compute.
+    """
 
     imu: ImuSpec | None = None
     barometer: BarometerSpec | None = None
     gps: GpsSpec | None = None
     magnetometer: MagnetometerSpec | None = None
+    pad_readings: int = pydantic.Field(default=200, ge=2)
+    pad_roll_deg: float | None = pydantic.Field(default=None, allow_inf_nan=False)
+    liftoff_threshold_g: float = pydantic.Field(default=2.0, gt=0.0, allow_inf_nan=False)
+    liftoff_samples: int = pydantic.Field(default=3, ge=1)
+    gate_probability: float | None = pydantic.Field(default=1e-3, gt=0.0, lt=1.0)
+    ekf: EkfSpec = EkfSpec()
+    consumer_rate_hz: float | None = pydantic.Field(default=None, gt=0.0, allow_inf_nan=False)
+    consumer_latency: float = _NonNegative
+    consumer_start: float = _NonNegative  # s after ignition

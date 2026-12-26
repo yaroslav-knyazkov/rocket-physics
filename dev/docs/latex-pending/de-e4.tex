@@ -1,0 +1,25 @@
+% DE-E4: the filter's noise numbers from the sensor specs (simulations/avionics/loop.py).
+% Goes into control/estimation.tex when the LaTeX is merged.
+
+\subsection{Filter noise from the sensor specifications}
+
+The process noise of one IMU step $\Delta t$ and the measurement spreads are taken from the
+datasheet numbers of the sensor blocks, not typed again. With $N_a, N_g$ the white-noise densities
+($N^2 = N_{\mathrm{spec}}^2 + N_{\mathrm{burn}}^2$ while the motor burns), $K_{rw}$ the bias
+random-walk density and $\sigma_{gm},\tau$ the Gauss--Markov bias spread and time constant:
+
+\begin{equation}\label{eq:estimation:ekf-noise-from-specs}
+\begin{aligned}
+Q_{\delta v} &= q_v\,N_a^2\,\Delta t\, I, &\qquad Q_{\delta\theta} &= q_\theta\,N_g^2\,\Delta t\, I,\\
+Q_{\delta b} &= q_b\,\Bigl(K_{rw}^2 + \tfrac{2\sigma_{gm}^2}{\tau}\Bigr)\Delta t\, I, &\qquad
+R_{\mathrm{baro}} &= \bigl(\tfrac{R T}{p g}\,\sigma_p\bigr)^2,\\
+R_{\mathrm{gps}} &= \mathrm{diag}\bigl(\sigma_h^2+\sigma_{p,gm}^2,\ \sigma_h^2+\sigma_{p,gm}^2,\
+\sigma_v^2+\sigma_{p,gm}^2\bigr), &\qquad
+R_{\mathrm{mag}} &= \bigl(\sigma_m^2 + \sigma_{hi}^2 + (\sigma_{si}B)^2 + b_{\mathrm{burn}}^2\bigr) I,
+\end{aligned}
+\end{equation}
+
+where $q_\ast$ are the user's multipliers (default 1), the Gauss--Markov bias is replaced by a random
+walk of the same power, and $b_{\mathrm{burn}}$ counts only while the motor burns.
+Between two IMU samples the readings are averaged, $\bar f = \tfrac12(\tilde f_k + \tilde f_{k+1})$,
+and used over the step ending at the second sample.

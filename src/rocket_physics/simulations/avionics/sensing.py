@@ -180,12 +180,25 @@ class Sensing:
             self._gyro.measure(omega, burning=truth.burning),
         )
 
-    def barometer(self, truth: Truth) -> float:
-        if self._barometer is None:
-            raise ConfigError("no barometer is fitted")
+    def static_pressure(self, truth: Truth, at_imu: bool = True) -> float:
+        """The true static pressure the barometer sits in. It sits at the IMU, the point the filter
+        navigates (`at_imu = False`: at the CG, for a reference taken at the pad origin)."""
         if truth.pressure is None:
             raise ConfigError("a barometer needs an atmosphere that gives the pressure")
-        return self._barometer.measure(truth.pressure, truth.dynamic_pressure, truth.mach)
+        if not at_imu or self.spec.imu is None:
+            return truth.pressure
+        arm = np.array(self.spec.imu.point.from_cg(truth.x_cg))
+        up = -float((truth.body_to_ned @ arm)[2])  # the IMU is `up` metres above the CG
+        shifted = self._atmosphere.state(np.array([truth.altitude + up])).ambient_pressure
+        return truth.pressure if shifted is None else float(shifted[0])
+
+    def barometer(self, truth: Truth, at_imu: bool = True) -> float:
+        """One reading of `static_pressure`."""
+        if self._barometer is None:
+            raise ConfigError("no barometer is fitted")
+        return self._barometer.measure(
+            self.static_pressure(truth, at_imu), truth.dynamic_pressure, truth.mach
+        )
 
     def gps(self, truth: Truth) -> GpsFix:
         """The fix of the state at `truth.t`; the task that owns the GPS delays it."""

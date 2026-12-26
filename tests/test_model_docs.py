@@ -299,6 +299,8 @@ PENDING_DOC_LABELS = frozenset(
         # DE-E2 (equations in dev/docs/latex-pending/de-e2.tex)
         "eq:estimation:triad",
         "eq:estimation:liftoff",
+        # DE-E4 (equations in dev/docs/latex-pending/de-e4.tex)
+        "eq:estimation:ekf-noise-from-specs",
         # DE-E3 (equations in dev/docs/latex-pending/de-e3.tex)
         "eq:estimation:gps-replay",
         # DE-E1

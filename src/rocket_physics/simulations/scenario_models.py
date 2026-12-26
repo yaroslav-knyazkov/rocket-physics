@@ -142,10 +142,10 @@ def rigid_body_from_scenario(scenario: Scenario, models: ScenarioModels) -> Rigi
 
 def dynamics_from_scenario(scenario: Scenario, models: ScenarioModels) -> Dynamics:
     """The model of motion the scenario asks for."""
-    if scenario.dynamics == "point":
-        return PointMass()
-    rigid = rigid_body_from_scenario(scenario, models)
     normal = rail_plane_normal(scenario.site.rail_azimuth)
+    if scenario.dynamics == "point":
+        return PointMass(rail_normal=normal)  # only the sensors use it (a vertical rail)
+    rigid = rigid_body_from_scenario(scenario, models)
     if scenario.dynamics == "planar":
         return Planar(rigid, normal)
     return SixDof(rigid, normal)

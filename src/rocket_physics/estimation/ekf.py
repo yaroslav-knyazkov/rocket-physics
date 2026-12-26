@@ -574,6 +574,11 @@ class ErrorStateEkf:
             assert self._zupt_std is not None
             self.update_zero_velocity(self._zupt_std)
 
+    def set_noise(self, noise: EkfNoise) -> None:
+        """Change the process noise from now on (e.g. a louder accelerometer while the motor
+        burns). A replay re-runs old steps with the noise in force at the time of the replay."""
+        self._noise = noise
+
     @property
     def phase(self) -> FlightPhase:
         return self._phase

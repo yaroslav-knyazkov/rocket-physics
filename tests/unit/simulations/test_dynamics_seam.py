@@ -58,6 +58,9 @@ class TaggedPointMass:
     def world(self, sources):  # type: ignore[no-untyped-def]
         return sources
 
+    def body_axes(self, y, dy, v_rel, rail_direction, on_rail, released):  # type: ignore[no-untyped-def]
+        return PointMass().body_axes(y[:, :7], dy[:, :7], v_rel, rail_direction, on_rail, released)
+
     def canopy_open(self, y: np.ndarray) -> np.ndarray:
         return y
 

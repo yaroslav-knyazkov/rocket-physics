@@ -1,2 +1,2 @@
-"""The avionics loop of a flight: sensing of the true state (`sensing.py`); the loop itself and the
-estimator wiring follow in DE-E4 (architecture-dof-ekf §9)."""
+"""L3: the avionics loop of a flight: sensing of the true state (`sensing.py`) and the loop that
+reads the sensors, runs the EKF and feeds a consumer (`loop.py`; architecture-dof-ekf §9)."""

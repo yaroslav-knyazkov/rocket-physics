@@ -124,6 +124,8 @@ class StepStart:
     y: np.ndarray
     on_rail: np.ndarray
     rates: Callable[[], np.ndarray]
+    #: `(N,)`: the member's first canopy has opened (a rigid body then follows the zero-roll frame).
+    attitude_released: np.ndarray | None = None
 
     def acceleration(self) -> np.ndarray:
         return self.rates()[:, _VEL]
@@ -259,7 +261,7 @@ class _March:
             free = self.models.free(self.rail_direction, self.deployment.cd_area())
             return free(t_lo, current, step)
 
-        return StepStart(t_lo, current, self.on_rail.copy(), rates)
+        return StepStart(t_lo, current, self.on_rail.copy(), rates, self.attitude_released.copy())
 
     def _rail_rates(self, t: float, y: np.ndarray, step: int) -> np.ndarray:
         """`dy/dt` of members on the rail: they move along it, the other columns do not change."""

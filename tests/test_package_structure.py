@@ -32,6 +32,7 @@ EXPECTED_LAYER_DIRS: dict[str, str] = {
     "control": "L2",
     "actuators": "L2",
     "simulations": "L3",
+    "simulations/avionics": "L3",
     "optimizations": "L3",
     "optimizations/drivers": "L3",
     "optimizations/problems": "L3",

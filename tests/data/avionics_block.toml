@@ -1,0 +1,56 @@
+# An [avionics] block as a user writes it (architecture-dof-ekf §10): appended to a scenario.
+# TEST-ONLY numbers: a plausible small IMU, not the data of any real part.
+
+[avionics]
+pad_readings = 100
+liftoff_threshold_g = 1.5          # tuning: the test rocket has a thrust-to-weight ratio of 1.9
+liftoff_samples = 3
+gate_probability = 1e-3
+consumer_rate_hz = 20.0
+
+[avionics.imu]
+station = 0.5                      # m aft of the nose tip
+
+[avionics.imu.accelerometer]
+sample_rate_hz = 100.0
+noise_density = 1.47e-3            # m/s^2/sqrt(Hz)
+noise_density_burn = 2.0e-3
+bias_std = 0.02
+gm_std = 0.005
+gm_tau = 300.0
+rate_random_walk = 1.0e-5
+resolution = 1.0e-3
+range = 156.9                      # 16 g
+
+[avionics.imu.gyro]
+sample_rate_hz = 100.0
+noise_density = 1.5e-4             # rad/s/sqrt(Hz)
+bias_std = 0.001
+rate_random_walk = 1.0e-6
+range = 35.0
+
+[avionics.barometer]
+sample_rate_hz = 50.0
+noise_std = 1.2                    # Pa
+bias_std = 5.0
+lag = 0.02
+
+[avionics.gps]
+sample_rate_hz = 10.0
+latency = 0.12
+sigma_horizontal = 1.5
+sigma_vertical = 3.0
+sigma_velocity = 0.05
+antenna = { station = 0.3 }
+
+[avionics.magnetometer]
+sample_rate_hz = 20.0
+noise_std = 0.6                    # uT
+hard_iron_std = 0.2
+burn_bias = 0.5
+field = { total_uT = 47.0, inclination_deg = 60.0, declination_deg = 1.0, declination_std_deg = 1.0 }
+
+[avionics.ekf]
+baro_bias_state = true
+replay_gps = true
+q_scale = { velocity = 1.5, angle = 1.5, accel_bias = 1.0, gyro_bias = 1.0 }
