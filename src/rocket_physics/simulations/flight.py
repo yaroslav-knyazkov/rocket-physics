@@ -17,6 +17,7 @@ import math
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
+from typing import Literal
 
 import numpy as np
 
@@ -29,6 +30,7 @@ from rocket_physics.dynamics.attitude import rotation_matrix
 from rocket_physics.dynamics.axis import direction, norm, point_mass_axis
 from rocket_physics.dynamics.frames import rail_direction_ned
 from rocket_physics.dynamics.models import Dynamics, PointMass
+from rocket_physics.dynamics.rail import starts_on_rail
 from rocket_physics.dynamics.surroundings import AirVelocity, Gravity, Surroundings
 from rocket_physics.dynamics.translational import DragFn, ExtraForce, ForceSources, ModelOutput
 from rocket_physics.errors import ConfigError
@@ -149,10 +151,14 @@ def run_flight(
     progress: ProgressSink | None = None,
     control: FlightControl | None = None,
     dynamics: Dynamics | None = None,
+    stop_at: Literal["apogee"] | None = None,
 ) -> SimulationResult:
     """Integrate `y0` (`(N, n_state)` of the `dynamics` layout, the point mass by default: pos,
     vel, mass in the launch-site axes, `n_state = 7`) over `t_grid`, until
-    `t_grid` ends or every member has landed. `rail_direction` is `(N, 3)`. `rail_length=None`
+    `t_grid` ends or every member has landed. `t_grid` may start at any time `t0` (a start in
+    mid-flight: thrust and mass flow are functions of the time), and `stop_at="apogee"` ends the
+    run at the end of the step in which every member passes its apogee (a member that is already
+    descending at the start is refused). `rail_direction` is `(N, 3)`. `rail_length=None`
     means no rail: the flight is free from the start. `rail_exit_speed` is in the metrics when
     some member left the rail (a rocket that stays on it has no exit speed). `parachutes` and
     actuators need the `atmosphere`.
@@ -169,6 +175,17 @@ def run_flight(
         raise ConfigError(f"run_flight: rail_length must be finite and > 0, got {rail_length!r}")
     if parachutes and atmosphere is None:
         raise ConfigError("run_flight: parachutes need an `atmosphere` (the air they push on)")
+    if stop_at not in (None, "apogee"):
+        raise ConfigError(f"run_flight: stop_at must be None or 'apogee', got {stop_at!r}")
+    if stop_at == "apogee":
+        descending = y0[:, dynamics.layout.slices["vel"].start + 2] >= 0.0
+        if rail_length is not None:
+            descending &= ~starts_on_rail(y0, rail_direction)
+        if descending.any():
+            raise ConfigError(
+                "run_flight: stop_at='apogee' but a member is not climbing at the start "
+                "(its apogee is already behind it)"
+            )
     if control is not None:
         _check_control_fits(control, y0, t_grid)
         extra_forces = (*extra_forces, control.force)
@@ -188,6 +205,7 @@ def run_flight(
         tuple(parachutes),
         () if burnout_time is None else (burnout_time,),
         None if control is None else control.before_step,
+        stop_at == "apogee",
     )
     body_aux = dynamics.aux(sources, flown.t, flown.y, flown.chute_cd_area > 0.0)
     _warn_about_the_body(body_aux, flown.on_rail)

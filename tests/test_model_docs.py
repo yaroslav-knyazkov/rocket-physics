@@ -293,6 +293,9 @@ PENDING_DOC_LABELS = frozenset(
         "eq:sensors:imu-truth",
         "eq:sensors:inertial",
         "eq:sensors:mag",
+        # DE-S2 (equations in dev/docs/latex-pending/de-s2.tex)
+        "eq:flight:zero-roll-frame",
+        "eq:flight:zero-roll-rate",
         # DE-E2 (equations in dev/docs/latex-pending/de-e2.tex)
         "eq:estimation:triad",
         "eq:estimation:liftoff",
@@ -317,6 +320,9 @@ PENDING_DOC_LABELS = frozenset(
         # DE-A4 (equations in dev/docs/latex-pending/de-a4.tex)
         "eq:flight:planar-constraint",
         "eq:rail:attitude",
+        # DE-R1 (equations in dev/docs/latex-pending/de-r1.tex)
+        "eq:projection:air-plane",
+        "eq:projection:attitude",
     }
 )
 

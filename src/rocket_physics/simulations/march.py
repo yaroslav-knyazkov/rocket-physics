@@ -149,14 +149,24 @@ def march(
     parachutes: tuple[Parachute, ...] = (),
     jump_times: tuple[float, ...] = (),
     before_step: Callable[[StepStart], None] | None = None,
+    stop_at_apogee: bool = False,
 ) -> MarchResult:
     """Fly the members over `t_grid`. At a jump time (burnout: the mass flow switches off) the
     equations jump, so a step that ends there is integrated to just before it and one that starts
     there from just after it; each step then sees one side of the jump only. `before_step` is
     called at the start of every step, never inside one (a control loop changes its command
-    there, so every stage of a step sees the same command)."""
+    there, so every stage of a step sees the same command). With `stop_at_apogee` the run ends
+    at the end of the step in which every member has passed its apogee (or landed)."""
     return _March(
-        y0, t_grid, models, rail_direction, rail_length, parachutes, jump_times, before_step
+        y0,
+        t_grid,
+        models,
+        rail_direction,
+        rail_length,
+        parachutes,
+        jump_times,
+        before_step,
+        stop_at_apogee,
     ).run()
 
 
@@ -171,8 +181,10 @@ class _March:
         parachutes: tuple[Parachute, ...],
         jump_times: tuple[float, ...],
         before_step: Callable[[StepStart], None] | None,
+        stop_at_apogee: bool = False,
     ) -> None:
         n_members = y0.shape[0]
+        self.stop_at_apogee = stop_at_apogee
         self.t_grid, self.models, self.jump_times = t_grid, models, jump_times
         self.before_step = before_step
         self.rail_direction, self.rail_length = rail_direction, rail_length
@@ -223,7 +235,9 @@ class _March:
             open_canopies = self.deployment.cd_area()
             if open_canopies is not None:
                 self.chute_cd_area_log[:, step + 1] = open_canopies
-            if self.landed.all():
+            if self.landed.all() or (
+                self.stop_at_apogee and (self.apogee_seen | self.landed).all()
+            ):
                 last = step + 1
                 break
         return MarchResult(

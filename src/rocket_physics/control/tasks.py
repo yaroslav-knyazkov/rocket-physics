@@ -11,7 +11,9 @@ A task has two numbers that are easy to mix up:
 
 A task works on what was known when it STARTED; until its result arrives everyone keeps using the
 previous one. A task never computes twice at once: starts that fall while it is still computing
-are skipped (there is no queue), and the next start takes the newest data. `latency` is a number
+are skipped (there is no queue), and the next start takes the newest data; a `pipelined` task (a
+sensor whose output is delayed, such as a GPS) starts on every period and its results arrive in
+order, each `latency` after its own start. `latency` is a number
 you give, not the real running time, so a flight does not depend on the computer.
 
 All start and result times are known before the flight, so they can be put on the step grid
@@ -39,6 +41,7 @@ class Task:
     publish: Callable[[float, Any], None]  # `publish(t, result)` hands the result over
     latency: float = 0.0  # seconds from a start to its result
     start_time: float = 0.0
+    pipelined: bool = False  # a start is not skipped while an earlier one is still in flight
 
 
 @dataclass(frozen=True)
@@ -96,7 +99,7 @@ def _schedule(tasks: tuple[Task, ...], t_end: float) -> list[_Event]:
         busy_until = -float("inf")
         for k in range(int((t_end - task.start_time) * task.rate_hz + SAME_TASK_TIME_S) + 1):
             start = task.start_time + k / task.rate_hz
-            if start < busy_until - SAME_TASK_TIME_S:
+            if not task.pipelined and start < busy_until - SAME_TASK_TIME_S:
                 continue  # still computing: this start is skipped
             events.append(_Event(start, False, i, start))
             busy_until = start + task.latency

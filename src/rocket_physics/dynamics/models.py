@@ -11,10 +11,12 @@ with nothing held.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
 
+from rocket_physics.dynamics.attitude import rotation_matrix
 from rocket_physics.dynamics.loads import RigidBodyModels
 from rocket_physics.dynamics.rail import from_rail_state, rigid_from_rail_state
 from rocket_physics.dynamics.rigid_body import (
@@ -27,6 +29,7 @@ from rocket_physics.dynamics.rigid_body import (
     rigid_body_aux,
 )
 from rocket_physics.dynamics.translational import ForceSources, ModelOutput, StepRHS, make_point_rhs
+from rocket_physics.dynamics.zero_roll import zero_roll_axes, zero_roll_rate
 from rocket_physics.types.state import State, planar_state, point_state, sixdof_state
 
 #: `mass_flow_rate(t)`: the propellant mass flow (kg/s) at time `t`.
@@ -78,6 +81,45 @@ class Dynamics(Protocol):
         """Per-sample outputs `(N, K)` of the model's loads (empty for the point mass).
         `released` `(N, K)` marks the samples after a canopy took the attitude away."""
 
+    def body_axes(
+        self,
+        y: np.ndarray,
+        dy: np.ndarray,
+        v_rel: np.ndarray,
+        rail_direction: np.ndarray,
+        on_rail: np.ndarray,
+        released: np.ndarray,
+    ) -> BodyKinematics:
+        """The attitude and rotation of the members for their sensors: states `y` and their rates
+        `dy` `(N, n_state)`, velocity through the air `v_rel` `(N, 3)`, `on_rail` and `released`
+        (a canopy took the attitude away) `(N,)`. Where the model has no attitude (the point
+        mass, a member under a canopy, a member on the rail) it is the zero-roll frame."""
+
+
+@dataclass(frozen=True)
+class BodyKinematics:
+    """`R` `(N, 3, 3)` body -> NED, the body rate `omega` and its derivative `alpha` `(N, 3)` in
+    body axes (zero where the model has no angular acceleration)."""
+
+    R: np.ndarray
+    omega: np.ndarray
+    alpha: np.ndarray
+
+
+def zero_roll_kinematics(
+    dy: np.ndarray,
+    v_rel: np.ndarray,
+    rail_direction: np.ndarray,
+    pinned: np.ndarray,
+    fallback_normal: np.ndarray,
+) -> BodyKinematics:
+    """The zero-roll frame and its rate (`zero_roll.py`); `dy[:, 3:6]` is the acceleration."""
+    return BodyKinematics(
+        zero_roll_axes(v_rel, rail_direction, pinned, fallback_normal),
+        zero_roll_rate(v_rel, dy[:, 3:6], rail_direction, pinned, fallback_normal),
+        np.zeros_like(v_rel),
+    )
+
 
 def rest_state(layout: State, y: np.ndarray, mass: float, down: float) -> np.ndarray:
     """`y` of one member brought to rest: no velocity, no body rate (if the layout has one), the
@@ -97,6 +139,13 @@ class PointMass:
     (`translational.py`). Nothing to correct after a step."""
 
     _LAYOUT = point_state()
+
+    def __init__(self, rail_normal: np.ndarray | None = None) -> None:
+        """`rail_normal` is the horizontal `y_b` of the zero-roll frame of a vertical flight
+        (`rail_plane_normal`); only the sensors use it."""
+        self._rail_normal = (
+            np.array([0.0, 1.0, 0.0]) if rail_normal is None else np.asarray(rail_normal, float)
+        )
 
     @property
     def layout(self) -> State:
@@ -134,6 +183,17 @@ class PointMass:
     ) -> dict[str, np.ndarray]:
         return {}
 
+    def body_axes(
+        self,
+        y: np.ndarray,
+        dy: np.ndarray,
+        v_rel: np.ndarray,
+        rail_direction: np.ndarray,
+        on_rail: np.ndarray,
+        released: np.ndarray,
+    ) -> BodyKinematics:
+        return zero_roll_kinematics(dy, v_rel, rail_direction, on_rail, self._rail_normal)
+
 
 class _RigidBody:
     """What planar and 6DOF share: a rigid rocket on the rail along `y_b = normal` (the rail
@@ -162,6 +222,33 @@ class _RigidBody:
     def check_step(self, sources: ForceSources, t: float, y: np.ndarray, dt: float) -> None:
         check_step_size(sources, self.rigid, t, y, dt)
         check_damping_step(sources, self.rigid, t, y, dt, roll=False)
+
+    def body_axes(
+        self,
+        y: np.ndarray,
+        dy: np.ndarray,
+        v_rel: np.ndarray,
+        rail_direction: np.ndarray,
+        on_rail: np.ndarray,
+        released: np.ndarray,
+    ) -> BodyKinematics:
+        """The state's attitude and rate, `alpha = d omega/dt` from `dy`; a member whose canopy
+        took the attitude away (decision D8) follows the zero-roll frame of the air instead."""
+        columns = self.layout.slices
+        kinematics = BodyKinematics(
+            rotation_matrix(y[:, columns["quat"]]),
+            y[:, columns["omega"]],
+            dy[:, columns["omega"]],
+        )
+        if not released.any():
+            return kinematics
+        free = zero_roll_kinematics(dy, v_rel, rail_direction, on_rail, self.normal)
+        held = released[:, np.newaxis]
+        return BodyKinematics(
+            np.where(held[..., np.newaxis], free.R, kinematics.R),
+            np.where(held, free.omega, kinematics.omega),
+            np.where(held, free.alpha, kinematics.alpha),
+        )
 
 
 class Planar(_RigidBody):
