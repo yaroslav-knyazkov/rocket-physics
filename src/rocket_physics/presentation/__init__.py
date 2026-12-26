@@ -1,11 +1,67 @@
-"""L5 optional impure sidecar: result -> human form (markdown/text, matplotlib Figure objects).
+"""L5 optional impure sidecar: result -> human form (markdown/text, CSV, matplotlib Figure
+objects).
 
-Nothing in L0-L4 may import this package (Seam 4). Requires the `plots` extra for plots.py.
+Nothing in L0-L4 may import this package (Seam 4). Making a figure needs the `plots` extra;
+importing the package and everything else does not.
 
 `FlightInfo` and `MonteCarloInfo` print a flight or a study; `layout.py` is the one file that
-defines what they print."""
+defines what they print. `csv_export.py` writes them as CSV files, `plots.py` draws them."""
 
+from rocket_physics.presentation.csv_export import (
+    flight_columns,
+    write_flight_csv,
+    write_sample_csvs,
+    write_study_csv,
+)
 from rocket_physics.presentation.flight_info import FlightInfo
 from rocket_physics.presentation.monte_carlo_info import MonteCarloInfo
+from rocket_physics.presentation.plot_style import save_figure
+from rocket_physics.presentation.plots import (
+    plot_acceleration,
+    plot_altitude,
+    plot_apogee_histogram,
+    plot_drag_coefficient_mach,
+    plot_forces_dashboard,
+    plot_ground_track,
+    plot_landing_scatter,
+    plot_mach,
+    plot_monte_carlo_dashboard,
+    plot_motion_dashboard,
+    plot_overview_dashboard,
+    plot_position_dashboard,
+    plot_sensitivity,
+    plot_side_profile,
+    plot_speed,
+    plot_states_dashboard,
+    plot_thrust_drag,
+)
+from rocket_physics.presentation.sensitivity import Sensitivity, metric_sensitivity
 
-__all__ = ["FlightInfo", "MonteCarloInfo"]
+__all__ = [
+    "FlightInfo",
+    "MonteCarloInfo",
+    "Sensitivity",
+    "flight_columns",
+    "metric_sensitivity",
+    "plot_acceleration",
+    "plot_altitude",
+    "plot_apogee_histogram",
+    "plot_drag_coefficient_mach",
+    "plot_forces_dashboard",
+    "plot_ground_track",
+    "plot_landing_scatter",
+    "plot_mach",
+    "plot_monte_carlo_dashboard",
+    "plot_motion_dashboard",
+    "plot_overview_dashboard",
+    "plot_position_dashboard",
+    "plot_sensitivity",
+    "plot_side_profile",
+    "plot_speed",
+    "plot_states_dashboard",
+    "plot_thrust_drag",
+    "save_figure",
+    "write_flight_csv",
+    "write_sample_csvs",
+    "write_study_csv",
+]

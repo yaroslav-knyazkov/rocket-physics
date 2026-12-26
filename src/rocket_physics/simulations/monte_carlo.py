@@ -38,6 +38,7 @@ from rocket_physics.types.results import SimulationResult
 #: What each flight reports, in the order of the result.
 METRICS = (
     "apogee_agl",
+    "apogee_time",
     "max_speed",
     "max_mach",
     "rail_exit_speed",
@@ -55,6 +56,12 @@ MAX_REASON_CHARS = 100
 def sample_scenario(scenario: Scenario, index: int) -> dict[str, Any]:
     """The concrete scenario of sample `index`, as a plain dict ready for `Scenario.validate`."""
     return _draw_sample(scenario, _nominal(scenario), index)[1]
+
+
+def apogee_event_time(result: SimulationResult) -> float:
+    """Time (s, since ignition) of the refined apogee event of a one-member flight; NaN if the
+    flight has none. `result.metrics["apogee_time"]` is the highest stored sample instead."""
+    return next((event.time for event in result.events.events if event.kind == "apogee"), np.nan)
 
 
 def run_monte_carlo(
@@ -199,6 +206,7 @@ def _sample_metrics(
     landing = result.landings[0]
     return {
         "apogee_agl": result.apogee_agl[0],
+        "apogee_time": apogee_event_time(result),
         "max_speed": float(np.max(history.speed)),
         "max_mach": float(np.max(history.mach)) if np.isfinite(history.mach).any() else np.nan,
         "rail_exit_speed": result.metrics.get("rail_exit_speed", np.nan),

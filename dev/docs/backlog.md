@@ -86,6 +86,65 @@ plus the existing `\restodo` and `\notsim` markers, so the reader sees in one pl
 The audit found several `\notsim` markers that are out of date (linearized aerodynamics, Barrowman,
 speed of sound, humidity).
 
+## Post-processing add-ins (added 2026-12-25, approved by the user)
+
+**Goal (user).** Turn trajectory output into design decisions: component drag, structural loads,
+CFD-based drag optimization, fin sizing. Each is built and tried in `simulation-3` first, then moved
+into this repo as an add-in. It starts after the CSV export and the plots (`wt/flight-export`).
+
+**Decided by the user**
+- "Weight (cost)" of a parameter means its influence on the result.
+- The first goal is maximum apogee: optimize the aerodynamics first, add mass later.
+
+**Order**
+
+1. [ ] Apogee sensitivity: rank the dispersed Monte Carlo inputs by their influence on apogee. This
+       is also the first half of step 3.
+2. [ ] Component drag over time, `c = sum c_i`.
+   - One flight: the drag of each part at every step. `DragBreakdown` (`openrocket/buildup.py`)
+     already splits the coefficient by drag type (friction, nose, transitions, base, steps, fin
+     pressure, parasitic), but friction is one term for the whole vehicle: a split by part needs
+     work.
+   - Monte Carlo: a few numbers per part and run (peak, value at max q, impulse lost), shown as the
+     median with a 5-95 % band. Full curves come from flying chosen samples again.
+3. [ ] CFD part 1, what matters: use the ranking to choose the few parameters worth a CFD sweep, and
+       extract `c_i(Mach)`; `c_i(Mach, alpha)` once there is an angle of attack.
+   - Few points: 3 Mach numbers now, 3 x 3 with alpha later. Proposal: let the points correct the
+     theoretical curve instead of fitting a free curve, since three points cannot show the transonic
+     peak. Needs a short research step on extrapolation methods.
+4. [ ] CFD part 2, sweet spot: from the drag curves, find the design with the highest apogee. The
+       mass of each part joins later; lift after 3DOF.
+5. [ ] Structural loads.
+   - The structures team defines parts, joints and supports. Forces are functions of the flight
+     state, `F(t, Mach, q, alpha, acceleration, ...)`, swept along the trajectory to give axial
+     force, shear, bending and torsion along the rocket. Bending and shear first.
+   - Worst case, per section and load type: the instant with the lowest margin (allowable / load);
+     the largest internal load until allowables exist. Candidates: max q * alpha, max thrust or
+     acceleration, rail exit, gusts, parachute opening.
+   - A point mass has no angle of attack, so no real bending or shear. Until 3DOF: an assumed alpha
+     from a gust, about atan(wind / speed).
+   - The parachute model opens almost at once, so its peak force is not a design load yet.
+   - **Example from the user:** `temp/rocket_loads_2.m.txt` (main repo, untracked MATLAB script).
+     It defines sections (length, diameter, wall, weight), joints (screws, bolt circle, allowable),
+     point masses, motor, fins, brake and parachutes, then marches N, V and M from nose to tail with
+     inertia relief (free body: the acceleration balances the applied forces). The loads must close
+     to zero at the tail. It ends with the load on the worst screw and a screening stress.
+   - Keep from it: the input structure, the march, the closure check, the joint and screw model.
+   - Change: its worst case combines limits typed by hand (top speed, largest angle, peak thrust at
+     the same time). Replace them with the states of the trajectory and of the Monte Carlo runs, and
+     keep the typed limits as an optional conservative envelope.
+   - Not in it: torsion, local fin loads, buckling, hole stress. It is planar, quasi-static and
+     subsonic (it warns above Mach 0.8).
+   - First test: reproduce the numbers of the script for the same inputs, then sweep a trajectory.
+6. [ ] Fin sizing (needs 3DOF for the full version): vary span, chords, sweep, thickness and
+       position against mass, drag and lift. Constraint: a minimum static margin, which sets the
+       normal force slope and the centre of pressure. Fin flutter is a likely second constraint.
+   - Stability map, from the user's plot in `temp/` (WhatsApp image, 2026-12-25): the largest
+     allowable normal force slope of the air brakes against fin size, fin location and brake location.
+
+**Watch out.** Apogee does not always rise when mass falls: a light rocket loses more speed to drag
+while coasting. So mass must enter through the simulation, not as a simple penalty.
+
 ## Consistent, readable console output (added 2026-12-19, user request)
 
 **Done 2026-12-20.** `presentation/layout.py` defines every section; `FlightInfo(result)` and
