@@ -325,9 +325,10 @@ def _warn_about_the_body(body_aux: Mapping[str, np.ndarray], on_rail: np.ndarray
     alpha = np.where(moving, body_aux["alpha_total"], 0.0)
     if np.nanmax(alpha, initial=0.0) > 0.5 * math.pi:
         warnings.warn(
-            "the rocket flew tail-first (angle of attack over 90 degrees), where the small-angle "
-            "normal-force and axial-force model does not hold; read the flight after that with "
-            "care (a parachute releases the attitude at its opening)",
+            "the rocket flew tail-first (angle of attack over 90 degrees), where the "
+            "normal-force and axial-force model (OpenRocket's, or your table) is least "
+            "validated; read the flight after that with care (a parachute releases the "
+            "attitude at its opening)",
             stacklevel=3,
         )
 

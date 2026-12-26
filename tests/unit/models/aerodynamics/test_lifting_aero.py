@@ -102,3 +102,61 @@ def test_table_validation() -> None:
         NormalForceTable(mach=(0.0, 1.0), c_n_alpha=(1.0,), x_cp_m=(0.1, 0.2))
     with pytest.raises(ValueError, match="strictly increasing"):
         NormalForceTable(mach=(0.0, 0.0), c_n_alpha=(1.0, 2.0), x_cp_m=(0.1, 0.2))
+
+
+# -- AD-4: normal_force(mach, alpha_t) -----------------------------------------------------------
+
+
+def test_adapters_carry_normal_force_in_the_protocol() -> None:
+    for aero in (BuildupLiftingAero(_geometry()), TableLiftingAero(_table())):
+        assert callable(aero.normal_force)
+
+
+def test_the_tabulated_normal_force_stays_within_the_error_bound_of_the_exact_one() -> None:
+    from rocket_physics.models.aerodynamics.openrocket.normal_force import normal_force_at_alpha
+
+    aero = BuildupLiftingAero(_geometry())
+    rng = np.random.default_rng(11)
+    mach = np.concatenate([rng.uniform(0.0, 3.0, 20000), rng.uniform(0.4, 2.1, 20000)])
+    alpha = rng.uniform(0.0, np.pi, mach.size)
+    c_n, x_cp = aero.normal_force(mach, alpha)
+    exact_c_n, exact_x_cp = normal_force_at_alpha(_geometry(), mach, alpha)
+    assert c_n.shape == mach.shape and x_cp.shape == mach.shape
+    big = exact_c_n > 1e-3
+    assert np.max(np.abs(c_n[big] / exact_c_n[big] - 1.0)) < 1e-6
+    assert np.max(np.abs(x_cp[big] - exact_x_cp[big])) < 1e-6
+
+
+def test_the_small_alpha_limit_of_normal_force_is_normal_slope() -> None:
+    aero = BuildupLiftingAero(_geometry())
+    mach = np.array([0.1, 0.7, 1.2, 2.0, 2.9])
+    slope, x_cp = aero.normal_slope(mach)
+    c_n, x_cp_alpha = aero.normal_force(mach, np.full(5, 1e-9))
+    assert c_n / 1e-9 == pytest.approx(slope, rel=1e-7)
+    assert x_cp_alpha == pytest.approx(x_cp, abs=1e-7)
+
+
+def test_normal_force_vanishes_at_zero_and_pi_with_a_finite_cp() -> None:
+    aero = BuildupLiftingAero(_geometry())
+    c_n, x_cp = aero.normal_force(np.array([0.5, 0.5]), np.array([0.0, np.pi]))
+    assert np.all(np.abs(c_n) < 1e-12)
+    assert np.all(np.isfinite(x_cp))
+
+
+def test_buildup_normal_force_above_mach_three_raises() -> None:
+    with pytest.raises(ModelError, match="table"):
+        BuildupLiftingAero(_geometry()).normal_force(np.array([3.2]), np.array([0.1]))
+
+
+def test_table_normal_force_is_the_slope_times_alpha() -> None:
+    aero = TableLiftingAero(_table())
+    mach, alpha = np.array([0.5, 2.0]), np.array([0.1, 0.3])
+    slope, x_cp = aero.normal_slope(mach)
+    c_n, x_cp_alpha = aero.normal_force(mach, alpha)
+    assert c_n == pytest.approx(slope * alpha)
+    assert x_cp_alpha == pytest.approx(x_cp)
+
+
+def test_table_normal_force_outside_the_mach_range_raises() -> None:
+    with pytest.raises(ModelError, match="Extend the table"):
+        TableLiftingAero(_table()).normal_force(np.array([3.5]), np.array([0.1]))

@@ -267,21 +267,25 @@ def test_the_checked_state_serves_the_first_stage_and_a_changed_state_does_not()
             calls.append(1)
             return lifting.normal_slope(mach)
 
+        def normal_force(self, mach: np.ndarray, alpha_t: np.ndarray):  # type: ignore[no-untyped-def]
+            return lifting.normal_force(mach, alpha_t)  # the stage's own, at its angle of attack
+
     rigid = dataclasses.replace(base, lifting=Counting())  # type: ignore[arg-type]
     model = Planar(rigid, NORMAL)
     sources = model.world(_world())  # as the flight hands them over: the wind already in the plane
     rhs = model.free_rhs(sources, lambda time: 0.2, np.zeros((1, 3)), None)
     y = _states([0.5])
     model.check_step(sources, 0.7, y, 0.001)
+    assert calls == [1]  # the step check reads the small-angle slope once
     calls.clear()
     hit = rhs(0.7, y, 0)
-    assert calls == []  # the air and the slope of the check served the stage
+    assert calls == []  # the air of the check served the stage, which asks no small-angle slope
     model.check_step(sources, 0.7, y, 0.001)
     moved = y.copy()
     moved[0, 6] -= 0.01  # not the checked state: must not read the cached air and mass
     calls.clear()
     miss = rhs(0.7, moved, 0)
-    assert calls == [1]
+    assert calls == []  # a stage never reads the small-angle slope; a stale air would show below
     _, slow = _both(base, sources, y)
     _close(hit, slow)
     _, slow_moved = _both(base, sources, moved)

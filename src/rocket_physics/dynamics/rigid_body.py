@@ -314,7 +314,8 @@ def rigid_body_aux(
 
     The loads are those of the body: an actuator and an extra force are left out, and a sample
     after the canopy released the attitude (`released`, `(N, K)`) is NaN (there is no attitude
-    to read). `x_cp` and the margin follow the build-up/table at the sample's Mach number."""
+    to read). `x_cp` and the margin follow the build-up/table at the sample's Mach number and
+    angle of attack."""
     n_members, n_samples = y.shape[:2]
     flat = y.reshape(n_members * n_samples, -1)
     times = np.tile(t, n_members)
@@ -323,7 +324,7 @@ def rigid_body_aux(
     if normal is not None:
         bare = planar_sources(bare, normal)
     loads = total_loads(bare, body, times, 0, flat, BodyAxes.from_quaternion(flat[:, _QUAT]))
-    x_cp = body.lifting.normal_slope(loads.mach)[1]
+    x_cp = body.lifting.normal_force(loads.mach, loads.flow.alpha_t)[1]
     shape = (n_members, n_samples)
     aux = {
         "alpha": loads.flow.alpha,

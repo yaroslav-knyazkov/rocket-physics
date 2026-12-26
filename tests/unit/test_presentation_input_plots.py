@@ -14,12 +14,14 @@ from rocket_physics.errors import ConfigError
 from rocket_physics.presentation import (
     InputData,
     plot_input_atmosphere,
+    plot_input_axial_multiplier,
     plot_input_centre_of_mass,
     plot_input_centre_of_pressure,
     plot_input_drag,
     plot_input_inertia,
     plot_input_mass,
     plot_input_normal_force,
+    plot_input_normal_force_alpha,
     plot_input_static_margin,
     plot_input_thrust,
     plot_input_wind,
@@ -69,12 +71,56 @@ def test_drag_figure_draws_c_d0_and_an_alpha_family(data: InputData) -> None:
     assert len(alphas) == 4
 
 
+def test_the_drag_family_is_the_wind_axis_drag_of_axial_and_normal_force(data: InputData) -> None:
+    (ax,) = plot_input_drag(data).axes
+    mach, c_d = _xy(ax, "c_d_alpha_10deg")
+    a = np.radians(10.0)
+    m = np.array([0.6])
+    c_a = data.rigid.axial(m, np.array([a]))[0]
+    c_n = data.rigid.lifting.normal_force(m, np.array([a]))[0][0]
+    assert np.interp(0.6, mach, c_d) == pytest.approx(c_a * np.cos(a) + c_n * np.sin(a), rel=2e-3)
+    # the alpha = 0 member is C_D0 itself
+    _, at_zero = _xy(ax, "c_d_alpha_0deg")
+    _, c_d0 = _xy(ax, "c_d0")
+    np.testing.assert_allclose(at_zero, c_d0, rtol=1e-12)
+
+
 def test_a_user_axial_table_replaces_the_default_family() -> None:
     table = TableAxialAero([0.0, 3.0], [0.0, 0.5], [[0.5, 0.9], [0.7, 1.1]])
-    figure = plot_input_drag(InputData(_config(), axial=table))
-    (ax,) = figure.axes
-    mach, c_a = _xy(ax, "c_d_alpha_5deg")
-    assert np.interp(1.5, mach, c_a) == pytest.approx(0.6 + 0.4 * (np.radians(5) / 0.5), rel=1e-3)
+    data = InputData(_config(), axial=table)
+    (ax,) = plot_input_drag(data).axes
+    mach, c_d = _xy(ax, "c_d_alpha_5deg")
+    a = np.radians(5.0)
+    c_a = 0.6 + 0.4 * (a / 0.5)  # the table, bilinear, at Mach 1.5
+    c_n = data.rigid.lifting.normal_force(np.array([1.5]), np.array([a]))[0][0]
+    assert np.interp(1.5, mach, c_d) == pytest.approx(c_a * np.cos(a) + c_n * np.sin(a), rel=2e-3)
+
+
+def test_the_normal_force_alpha_panel_draws_c_n_at_a_few_angles(data: InputData) -> None:
+    from rocket_physics.presentation.input_panels import NORMAL_ALPHAS_DEG
+
+    (ax,) = plot_input_normal_force_alpha(data).axes
+    for alpha in NORMAL_ALPHAS_DEG:
+        mach, c_n = _xy(ax, f"c_n_alpha_{alpha:g}deg")
+        want = data.rigid.lifting.normal_force(np.array([2.0]), np.array([np.radians(alpha)]))[0]
+        assert np.interp(2.0, mach, c_n) == pytest.approx(want[0], rel=2e-3)
+
+
+def test_the_cp_panel_shows_the_shift_with_the_angle_of_attack(data: InputData) -> None:
+    (ax,) = plot_input_centre_of_pressure(data).axes
+    _, at_zero = _xy(ax, "x_cp")
+    _, at_ten = _xy(ax, "x_cp_alpha_10deg")
+    assert np.all(at_ten <= at_zero + 1e-9)  # the Galejs lift of the body moves the CP forward
+    assert at_ten[100] < at_zero[100] - 1e-3
+
+
+def test_the_axial_multiplier_panel_is_the_openrocket_curve(data: InputData) -> None:
+    (ax,) = plot_input_axial_multiplier(data).axes
+    alpha, f = _xy(ax, "axial_multiplier")
+    assert alpha[0] == 0.0 and alpha[-1] == pytest.approx(180.0)
+    assert np.interp(17.0, alpha, f) == pytest.approx(1.3, rel=1e-3)
+    assert np.interp(90.0, alpha, f) == pytest.approx(0.0, abs=1e-3)
+    assert f[-1] == pytest.approx(-1.0)
 
 
 def test_normal_force_and_cp_follow_the_lifting_model(data: InputData) -> None:
@@ -151,7 +197,7 @@ def test_wind_speed_and_direction_follow_the_profile(data: InputData) -> None:
 
 DASHBOARDS = {
     plot_inputs_overview_dashboard: 6,
-    plot_inputs_aerodynamics_dashboard: 4,
+    plot_inputs_aerodynamics_dashboard: 6,
     plot_inputs_mass_dashboard: 4,
     plot_inputs_propulsion_dashboard: 3,
     plot_inputs_environment_dashboard: 6,
@@ -176,13 +222,16 @@ def test_propulsion_panels_agree_with_the_thrust_and_mass_models(data: InputData
 
 
 def test_the_shaded_band_is_the_buildups_own_transonic_bridge(data: InputData) -> None:
-    from rocket_physics.models.aerodynamics.openrocket.normal_force import SUPERSONIC_START_MACH
+    from rocket_physics.models.aerodynamics.openrocket.normal_force import (
+        SUBSONIC_END_MACH,
+        SUPERSONIC_START_MACH,
+    )
 
     (ax,) = plot_input_normal_force(data).axes
     mach, slope = _xy(ax, "c_n_alpha")
     (band,) = [p for p in ax.patches]
     left, right = band.get_x(), band.get_x() + band.get_width()
-    assert (left, right) == (1.0, SUPERSONIC_START_MACH)
+    assert (left, right) == (SUBSONIC_END_MACH, SUPERSONIC_START_MACH)
     # the kink of the curve is at the band's upper edge
     second = np.diff(slope, 2)
     assert abs(mach[1 + int(np.argmax(np.abs(second)))] - right) < 0.02

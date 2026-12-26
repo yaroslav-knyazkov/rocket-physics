@@ -30,17 +30,29 @@ _PANEL_WIDTH, _PANEL_HEIGHT = 5.4, 4.1
 
 
 def plot_input_drag(inputs: Inputs) -> Figure:
-    """`C_D0` against Mach and the axial coefficient at a few angles of attack."""
+    """`C_D0` against Mach and the drag along the wind `C_A cos(alpha) + C_N sin(alpha)` at a few
+    angles of attack."""
     return _single(panels.drag, inputs)
 
 
 def plot_input_normal_force(inputs: Inputs) -> Figure:
-    """The normal-force slope `C_N_alpha` against Mach."""
+    """The normal-force slope `C_N_alpha` (small angle) against Mach."""
     return _single(panels.normal_force, inputs)
 
 
+def plot_input_normal_force_alpha(inputs: Inputs) -> Figure:
+    """The normal force `C_N(Ma, alpha)` against Mach at a few angles of attack."""
+    return _single(panels.normal_force_alpha, inputs)
+
+
+def plot_input_axial_multiplier(inputs: Inputs) -> Figure:
+    """OpenRocket's axial multiplier `f(alpha)` of `C_A = f(alpha) C_D0`, 0 to 180 degrees."""
+    return _single(panels.axial_multiplier, inputs)
+
+
 def plot_input_centre_of_pressure(inputs: Inputs) -> Figure:
-    """The centre of pressure against Mach, with the CG at liftoff and at burnout."""
+    """The centre of pressure against Mach (small angle and at a few angles of attack), with the CG
+    at liftoff and at burnout."""
     return _single(panels.centre_of_pressure, inputs)
 
 
@@ -99,9 +111,17 @@ def plot_inputs_overview_dashboard(inputs: Inputs) -> Figure:
 
 
 def plot_inputs_aerodynamics_dashboard(inputs: Inputs) -> Figure:
-    """Drag, normal-force slope, centre of pressure and static margin against Mach."""
-    drawn = (panels.drag, panels.normal_force, panels.centre_of_pressure, panels.static_margin)
-    return _dashboard("Aerodynamics", drawn, inputs, columns=2)
+    """Drag, normal-force slope, normal force at angle of attack, centre of pressure, static margin
+    against Mach, and the axial multiplier against angle of attack."""
+    drawn = (
+        panels.drag,
+        panels.normal_force,
+        panels.normal_force_alpha,
+        panels.centre_of_pressure,
+        panels.static_margin,
+        panels.axial_multiplier,
+    )
+    return _dashboard("Aerodynamics", drawn, inputs, columns=3)
 
 
 def plot_inputs_mass_dashboard(inputs: Inputs) -> Figure:

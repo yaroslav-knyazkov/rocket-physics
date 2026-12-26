@@ -135,6 +135,56 @@ def test_a_table_given_with_buildup_is_refused() -> None:
         RigidBodySpec.validate({**RIGID_BODY, "normal_force_table": table})
 
 
+AXIAL_TABLE = {
+    "mach": [0.0, 1.0],
+    "alpha_deg": [0.0, 90.0, 180.0],
+    "c_a": [[0.5, 0.0, -0.5], [0.6, 0.0, -0.6]],
+}
+
+
+def test_the_axial_source_defaults_to_openrocket() -> None:
+    spec = RigidBodySpec.validate(RIGID_BODY)
+    assert spec.axial == "openrocket"
+    assert spec.axial_table is None
+
+
+def test_a_valid_axial_table_is_accepted_and_keeps_its_degrees() -> None:
+    spec = RigidBodySpec.validate({**RIGID_BODY, "axial": "table", "axial_table": AXIAL_TABLE})
+    assert spec.axial_table.alpha_deg == [0.0, 90.0, 180.0]
+    assert spec.axial_table.c_a[1][2] == -0.6
+
+
+def test_the_axial_table_is_required_when_selected() -> None:
+    with pytest.raises(ConfigError, match="axial_table"):
+        RigidBodySpec.validate({**RIGID_BODY, "axial": "table"})
+
+
+def test_an_axial_table_given_with_openrocket_is_refused() -> None:
+    with pytest.raises(ConfigError, match="axial_table"):
+        RigidBodySpec.validate({**RIGID_BODY, "axial_table": AXIAL_TABLE})
+
+
+@pytest.mark.parametrize(
+    ("change", "text"),
+    [
+        ({"mach": [0.0]}, "two"),
+        ({"alpha_deg": [0.0]}, "two"),
+        ({"mach": [1.0, 0.0]}, "increasing"),
+        ({"alpha_deg": [0.0, 180.0, 90.0]}, "increasing"),
+        ({"alpha_deg": [-1.0, 90.0, 180.0]}, "0 and 180"),
+        ({"alpha_deg": [0.0, 90.0, 181.0]}, "0 and 180"),
+        ({"alpha_deg": [0.0, 90.0, 170.0]}, "span 0 to 180 degrees"),
+        ({"alpha_deg": [5.0, 90.0, 180.0]}, "span 0 to 180 degrees"),
+        ({"c_a": [[0.5, 0.0, -0.5]]}, "rows"),
+        ({"c_a": [[0.5, 0.0], [0.6, 0.0]]}, "columns"),
+    ],
+)
+def test_a_malformed_axial_table_is_refused_with_its_reason(change: dict, text: str) -> None:
+    table = {**AXIAL_TABLE, **change}
+    with pytest.raises(ConfigError, match=text):
+        RigidBodySpec.validate({**RIGID_BODY, "axial": "table", "axial_table": table})
+
+
 def test_c_l0_defaults_to_no_roll_forcing() -> None:
     assert RigidBodySpec.validate(RIGID_BODY).c_l0 == 0.0
 

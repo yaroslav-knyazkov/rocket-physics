@@ -1,7 +1,6 @@
-"""`models/aerodynamics/openrocket/normal_force.py` (RP-027, OpenRocket-aerodynamics stage, §8):
-normal-force slope and centre-of-pressure build-up -- the lift half of this stage, deliberately
-narrow in scope: **numbers only, nothing that multiplies by alpha**
-(`openrocket-aero-proposal.md` §3, `architecture-openrocket-aero.md` §8).
+"""`models/aerodynamics/openrocket/normal_force.py` (RP-027, OpenRocket-aerodynamics stage, §8, and
+`architecture-alpha-drag.md`, AD-2..AD-4): normal-force slope, centre of pressure and the
+normal force at angle of attack.
 
 **Layering (architecture §5.1, Seam 4 / `tools/layers.py`): this module is L1.** It imports
 `rocket_physics.config.geometry` downward (L0) and `rocket_physics.models.aerodynamics
@@ -21,19 +20,20 @@ exactly as `dev/docs/rp018-notes.md` anticipated for a later L1 consumer) -- not
   enclosed volume -- the nose's `V` comes from `shapes.enclosed_volume` (the real per-shape
   integral, not a cone-only approximation); a transition's `V` is the closed-form frustum volume
   (derived below, cross-checked against the cylinder limit in this module's own test file).
-- Fin CP (3.34), the trapezoidal mean-aerodynamic-chord form, offset from the fin's own root
-  leading edge -- `X_t` is `fins.sweep_length` (see `_fin_cp_offset`'s docstring for why).
-- Fin normal-force slope with compressibility (3.40), `beta = sqrt(1 - Ma**2)` -- the headline
-  extension over classical (`beta=1`) Barrowman. See "The Ma>=1 judgment call" below.
+- Fin CP (3.34): the trapezoidal mean-aerodynamic-chord form, `x_LE + c_MAC p(Ma)` with the true
+  MAC `c_MAC = 2/3 (c_r^2 + c_r c_t + c_t^2)/(c_r + c_t)` and the Mach shift `p(Ma)` of (3.35)/
+  (3.36) as OpenRocket's current code does it (`fin_cp_fraction`); `X_t` is `fins.sweep_length`.
+- Fin normal-force slope: (3.40) with `beta = sqrt(1 - Ma**2)` up to Mach 0.9, the Busemann
+  expansion `K1 + K2 alpha + K3 alpha**2` (3.41-3.49, closed form) from Mach 1.5, and
+  OpenRocket's quartic between them (`fin_slope_terms`).
 - Multi-fin summation (3.53)'s collapsed `N/2` form and the (3.54) fin-fin interference lookup.
 - Fin-body interference (3.56), `K_T(B) = 1 + r_t/(s+r_t)` -- re-implemented fresh (module
   docstring above), not imported from `barrowman.py`.
-- Component sum (3.29): slope-weighted mean station, unchanged in form.
-
-**Out of scope, deliberately**: Galejs body lift (3.26/3.27), the `sin a/a` factor itself (this
-module already sits at its `alpha->0` limit), the `K_2`/`K_3` terms of supersonic (3.41), the
-fin-CP Mach shift above `Ma~=0.5` (3.35/3.36 -- no validated Mach range covers it, per the
-architecture doc's own note), and every alpha-dependent term generally.
+- Component sum (3.29): slope-weighted mean station, unchanged in form (the `alpha -> 0` limit).
+- The normal force at an angle of attack (`normal_force_at_alpha`, OpenRocket's build-up, 5.2 of
+  the alpha-drag architecture): potential body lift `C_Na,i sin(alpha)`, Galejs body lift
+  `K A_plan/A_ref sin(alpha)**2` of every body component (tubes included) at its planform
+  centroid, and the fins `S_F(Ma, alpha_f) alpha_f` with a stall at 20 degrees.
 
 **Trap 1 (nose slope).** `A(l)` at the nose's own base is `pi/4*base_diameter**2`, not
 `pi/4*reference_diameter**2` -- a nose base narrower than the vehicle's reference diameter (legal
@@ -47,17 +47,13 @@ cone-only shortcut here the way `barrowman.py`'s `_NOSE_SLOPE = 2.0` constant is
 210-220 and `openrocket-aero-proposal.md` §1 both confirm this. Every formula below is transcribed
 as the thesis states it, with no negation "to match the code."
 
-**Supersonic extension (DE-A2, decision D4; replaces RP-027's "Ma > 1 raises").** The fin slope
-now covers `Ma <= MAX_MACH = 3`; `Ma` above that raises `ModelError` for the whole call (no
-clamping, no extrapolation -- a user normal-force table must cover it instead). Three regions of
-the single-fin slope:
+**Mach range (DE-A2, decision D4).** The fin slope covers `Ma <= MAX_MACH = 3`; `Ma` above that
+raises `ModelError` for the whole call (no clamping, no extrapolation -- a user normal-force table
+must cover it instead).
 
-- `Ma <= 1`: (3.40) as before (`beta = 0` at `Ma = 1` is finite).
-- `Ma >= 1.5`: (3.41) at `alpha -> 0`, `(A_fin / A_ref) * 2 / sqrt(Ma**2 - 1)`.
-- `1 < Ma < 1.5`: a straight line in `Ma` between the two end values. **This bridge is not the
-  thesis's** (its transonic interpolation is not in the repository); it only keeps the slope
-  continuous. The body terms are Mach-independent (3.19), and the fin CP offset (3.34) is kept at
-  all Mach numbers (the thesis's Mach shift (3.35)/(3.36) stays out, as before).
+**Where this differs from OpenRocket, on purpose.** `K1..K3` are evaluated in closed form
+(OpenRocket interpolates a 0.1-Mach table, up to 5.5 % off in `K3` near Mach 1.5); the fin normal
+force above 160 degrees uses `min(alpha, pi - alpha, 20 deg)` (zero at 180 degrees).
 """
 
 # Implements: eq:aero:cna-component
@@ -66,6 +62,11 @@ the single-fin slope:
 # Implements: eq:aero:fin-cna
 # Implements: eq:aero:fin-cp
 # Implements: eq:aero:fin-cna-supersonic
+# Implements: eq:aero:busemann
+# Implements: eq:aero:fin-cna-transonic
+# Implements: eq:aero:fin-cp-mach
+# Implements: eq:aero:body-lift
+# Implements: eq:aero:normal-force-alpha
 
 from __future__ import annotations
 
@@ -73,6 +74,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.integrate import quad
 
 from rocket_physics.config.geometry import BodyTube, NoseCone, Transition, VehicleGeometry
 from rocket_physics.errors import ModelError
@@ -92,10 +94,33 @@ _DIAMETER_EQUALITY_RTOL = 1e-9
 
 _BodyComponent = NoseCone | BodyTube | Transition
 
-# Supersonic extension (DE-A2, decision D4): the build-up is valid up to Mach 3; from Mach 1.5 the
-# fin slope is the supersonic (3.41) branch.
+#: The build-up is valid up to Mach 3 (DE-A2, decision D4).
 MAX_MACH = 3.0
+#: Mach where the transonic quartic starts (the subsonic fin slope ends) and where it ends (the
+#: Busemann slope starts), `FinSetCalc.CNA_SUBSONIC` / `CNA_SUPERSONIC`.
+SUBSONIC_END_MACH = 0.9
 SUPERSONIC_START_MACH = 1.5
+#: Fin stall angle, `FinSetCalc.STALL_ANGLE`.
+FIN_STALL_ANGLE = math.radians(20.0)
+_GAMMA = 1.4  # ratio of specific heats in the Busemann coefficients
+#: Galejs body-lift constant (thesis 3.26), `SymmetricComponentCalc.BODY_LIFT_K`.
+BODY_LIFT_K = 1.1
+#: Below this Mach, past 45 degrees, OpenRocket scales the body lift down by mu = (Ma/0.05)^2
+#: (apogee turnover guard, `SymmetricComponentCalc`). Kept as OpenRocket has it (most-precise /
+#: OpenRocket-conformant choice): the test is on the raw angle, so mu switches on at 45 degrees and
+#: not at 135, hence C_N has a step at 45 degrees for Ma < 0.05 (Ma 0: 16.97 -> 3.74 for rocket U)
+#: and C_N(pi - alpha) = C_N(alpha) holds only for Ma >= 0.05. Continuous in Mach (mu = 1 at 0.05).
+_GALEJS_GUARD_MACH = 0.05
+_QUARTER_PI = math.pi / 4.0
+
+# The fin CP (3.35)/(3.36) as OpenRocket's `RocketComponentCalc` has it.
+_CP_QUARTER = 0.25
+_CP_MACH_START = 0.5
+_CP_MACH_END = 2.0
+_CP_OFFSET = 0.67  # Fleeman's rounded 2/3
+_CP_VALID_FROM = 1.0  # the empirical expression holds for A*beta >= 1
+_CP_BRIDGE_START = (_CP_OFFSET - _CP_QUARTER) / (1.0 - 2.0 * _CP_QUARTER)  # 0.84
+_CP_MONOTONE_SLOPE_RATIO = 5.0 / 3.0
 
 
 @dataclass(frozen=True)
@@ -112,8 +137,12 @@ class ComponentNormalForce:
 
 @dataclass(frozen=True)
 class NormalForceBreakdown:
+    """The `alpha -> 0` build-up. `fin_cp_shift` names the branch of the fin CP curve this geometry
+    takes (`fin_cp_branch`)."""
+
     mach: np.ndarray
     components: tuple[ComponentNormalForce, ...]
+    fin_cp_shift: str = ""
 
     @property
     def c_z_alpha(self) -> np.ndarray:
@@ -230,23 +259,141 @@ def _fin_fin_interference_factor(fin_count: int) -> float:
     return _FIN_FIN_INTERFERENCE[fin_count]
 
 
-def _fin_cp_offset(root_chord: float, tip_chord: float, sweep_length: float) -> float:
-    """(3.34), the trapezoidal mean-aerodynamic-chord CP offset from the fin's own root leading
-    edge. `X_t` ("midchord sweep distance" in the thesis's own words) is `fins.sweep_length`
-    (the leading-edge sweep distance `config/geometry.py` already carries, the same quantity
-    classical Barrowman's own closed-form fin-CP formula calls `X_r`) -- substituting it in
-    makes (3.34)'s second term `(1/6)*(c_r**2+c_t**2+c_r*c_t)/(c_r+c_t)` algebraically identical
-    to Barrowman's own `(1/6)*[c_r+c_t-c_r*c_t/(c_r+c_t)]` (expand the latter: `[(c_r+c_t)**2 -
-    c_r*c_t]/(c_r+c_t) = [c_r**2+c_r*c_t+c_t**2]/(c_r+c_t)`), which is exactly what
-    `openrocket-aero-proposal.md` §3.2 promises ("for a trapezoidal fin it reproduces Barrowman
-    exactly") -- confirmed, not merely asserted, by this module's own test file."""
-    term1 = (sweep_length / 3.0) * (root_chord + 2.0 * tip_chord) / (root_chord + tip_chord)
-    term2 = (
-        (1.0 / 6.0)
-        * (root_chord**2 + tip_chord**2 + root_chord * tip_chord)
+# -- the fin centre of pressure (3.34)-(3.36) ---------------------------------------------------
+
+
+def _fin_chord_terms(
+    root_chord: float, tip_chord: float, sweep_length: float
+) -> tuple[float, float]:
+    """`(x_LE, c_MAC)` of a trapezoidal fin, both from the fin's own root leading edge.
+    `x_LE = (X_t/3)(c_r + 2 c_t)/(c_r + c_t)` is the first term of (3.34) and `c_MAC = 2/3 (c_r**2
+    + c_r c_t + c_t**2)/(c_r + c_t)` the true mean aerodynamic chord (NOT `(c_r + c_t)/2`). `X_t`
+    is `fins.sweep_length` (the leading-edge sweep distance `config/geometry.py` carries, the same
+    quantity classical Barrowman's own closed-form fin-CP formula calls `X_r`). At the quarter
+    chord `x_LE + c_MAC/4` is (3.34) exactly and reproduces Barrowman's closed form (module test
+    file), which `openrocket-aero-proposal.md` §3.2 promises."""
+    x_le = (sweep_length / 3.0) * (root_chord + 2.0 * tip_chord) / (root_chord + tip_chord)
+    c_mac = (
+        (2.0 / 3.0)
+        * (root_chord**2 + root_chord * tip_chord + tip_chord**2)
         / (root_chord + tip_chord)
     )
-    return term1 + term2
+    return x_le, c_mac
+
+
+def _fin_aspect_ratio(geometry: VehicleGeometry) -> float:
+    return 2.0 * geometry.fins.semispan**2 / geometry.fin_area
+
+
+def _supersonic_cp(x: float | np.ndarray) -> np.ndarray:
+    """The empirical supersonic CP fraction `(x - 0.67)/(2 x - 1)`, `x = A beta` (3.35), in the
+    regularised form of OpenRocket's `supersonicCPPos`: the quarter chord for `x <= 0.84`, a cubic
+    Hermite bridge (zero slope at 0.84, the empirical value and slope at 1) up to `x = 1` -- it
+    removes the pole of the expression at `x = 1/2`."""
+    x = np.asarray(x, dtype=float)
+    width = _CP_VALID_FROM - _CP_BRIDGE_START
+    t = np.clip((x - _CP_BRIDGE_START) / width, 0.0, 1.0)
+    position = (_CP_VALID_FROM - _CP_OFFSET) / (2.0 * _CP_VALID_FROM - 1.0)
+    gradient = (2.0 * _CP_OFFSET - 1.0) / (2.0 * _CP_VALID_FROM - 1.0) ** 2
+    bridge = (
+        (2 * t**3 - 3 * t**2 + 1) * _CP_QUARTER
+        + (-2 * t**3 + 3 * t**2) * position
+        + (t**3 - t**2) * width * gradient
+    )
+    safe = np.where(x >= _CP_VALID_FROM, x, 1.0)
+    empirical = (safe - _CP_OFFSET) / (2.0 * safe - 1.0)
+    return np.where(x >= _CP_VALID_FROM, empirical, np.where(x <= _CP_BRIDGE_START, 0.25, bridge))
+
+
+def _supersonic_cp_gradient(x: float) -> float:
+    """`d(_supersonic_cp)/dx` at a scalar `x` (OpenRocket's `supersonicCPGradient`)."""
+    if x <= _CP_BRIDGE_START:
+        return 0.0
+    if x >= _CP_VALID_FROM:
+        return (2.0 * _CP_OFFSET - 1.0) / (2.0 * x - 1.0) ** 2
+    width = _CP_VALID_FROM - _CP_BRIDGE_START
+    t = (x - _CP_BRIDGE_START) / width
+    position = (_CP_VALID_FROM - _CP_OFFSET) / (2.0 * _CP_VALID_FROM - 1.0)
+    gradient = (2.0 * _CP_OFFSET - 1.0) / (2.0 * _CP_VALID_FROM - 1.0) ** 2
+    start_grad = 6 * t**2 - 6 * t
+    return (start_grad * _CP_QUARTER - start_grad * position) / width + (
+        3 * t**2 - 2 * t
+    ) * gradient
+
+
+@dataclass(frozen=True)
+class _CpCurve:
+    """The per-geometry numbers of `p(Ma)`: `A` and the quintic's `delta`, `sigma`."""
+
+    aspect: float
+    delta: float
+    sigma: float
+
+    @property
+    def branch(self) -> str:
+        if self.delta <= 0.0:
+            return "constant below Mach 2 (no shift: aspect ratio too low)"
+        if self.sigma <= _CP_MONOTONE_SLOPE_RATIO * self.delta:
+            return "thesis quintic"
+        return "monotone power form"
+
+
+def _cp_curve(geometry: VehicleGeometry) -> _CpCurve:
+    aspect = _fin_aspect_ratio(geometry)
+    x_end = aspect * math.sqrt(_CP_MACH_END**2 - 1.0)
+    delta = float(_supersonic_cp(x_end)) - _CP_QUARTER
+    sigma = x_end * _supersonic_cp_gradient(x_end)
+    return _CpCurve(aspect, delta, sigma)
+
+
+def fin_cp_branch(geometry: VehicleGeometry) -> str:
+    """Which form of the CP curve between Mach 0.5 and 2 this geometry takes."""
+    return _cp_curve(geometry).branch
+
+
+def fin_cp_fraction(geometry: VehicleGeometry, mach: np.ndarray) -> np.ndarray:
+    """`p(Ma)`: the fin CP as a fraction of the MAC behind its leading edge (3.35)-(3.36),
+    OpenRocket's `calculateCPPos`: `0.25` for `Ma <= 0.5`, the regularised empirical expression at
+    `A beta` for `Ma >= 2`, and between them the thesis quintic (zero slope at 0.5; value, slope
+    and zero second and third derivative matching at 2), replaced by a monotone power form of its
+    limiting quintic when the end slope is too steep for the quintic to stay monotone, and by the
+    constant quarter chord when the end value does not exceed it.
+
+    Implements: eq:aero:fin-cp-mach
+    """
+    m = np.asarray(mach, dtype=float)
+    curve = _cp_curve(geometry)
+    beta = np.sqrt(np.maximum(m**2 - 1.0, 0.0))
+    supersonic = _supersonic_cp(curve.aspect * beta)
+    t = np.clip((m - _CP_MACH_START) / (_CP_MACH_END - _CP_MACH_START), 0.0, 1.0)
+    delta, sigma = curve.delta, curve.sigma
+    if delta <= 0.0:
+        between = np.full_like(m, _CP_QUARTER)
+    elif sigma <= _CP_MONOTONE_SLOPE_RATIO * delta:
+        between = (
+            _CP_QUARTER
+            + (10 * delta - 6 * sigma) * t**2
+            + (-20 * delta + 14 * sigma) * t**3
+            + (15 * delta - 11 * sigma) * t**4
+            + (3 * sigma - 4 * delta) * t**5
+        )
+    else:
+        limiting = t**3 * (10.0 / 3.0 - (10.0 / 3.0) * t + t**2)
+        between = _CP_QUARTER + delta * limiting ** (sigma / (_CP_MONOTONE_SLOPE_RATIO * delta))
+    return np.where(
+        m <= _CP_MACH_START, _CP_QUARTER, np.where(m >= _CP_MACH_END, supersonic, between)
+    )
+
+
+def fin_station(geometry: VehicleGeometry, mach: np.ndarray) -> np.ndarray:
+    """`X_F(Ma)`: the fin centre of pressure, m aft of the nose tip: the root leading edge plus
+    `x_LE + c_MAC p(Ma)`."""
+    fins = geometry.fins
+    x_le, c_mac = _fin_chord_terms(fins.root_chord, fins.tip_chord, fins.sweep_length)
+    return fins.station + x_le + c_mac * fin_cp_fraction(geometry, mach)
+
+
+# -- the fin slope: (3.40), Busemann (3.41-3.49), the transonic quartic ---------------------------
 
 
 def _single_fin_slope(
@@ -263,72 +410,136 @@ def _single_fin_slope(
     return numerator / (1.0 + np.sqrt(1.0 + radical**2))
 
 
-def _single_fin_slope_supersonic(
-    fin_area: float, reference_area: float, mach: np.ndarray
-) -> np.ndarray:
-    """(3.41)-(3.49) at `alpha -> 0`: `(C_Na)_1 = (A_fin / A_ref) K_1`, `K_1 = 2 / beta`,
-    `beta = sqrt(Ma**2 - 1)`. The `K_2 alpha + K_3 alpha**2` terms vanish at the small-angle
-    limit this module sits at."""
-    beta = np.sqrt(mach**2 - 1.0)
-    return (fin_area / reference_area) * 2.0 / beta
+def busemann_coefficients(mach: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(K1, K2, K3)` of Busemann's third-order theory (3.42-3.44), `gamma = 1.4`, `B = sqrt(Ma**2
+    - 1)`, in closed form; `Ma > 1`.
+
+    Implements: eq:aero:busemann
+    """
+    m = np.asarray(mach, dtype=float)
+    b2 = m**2 - 1.0
+    b = np.sqrt(b2)
+    g = _GAMMA
+    k1 = 2.0 / b
+    k2 = ((g + 1.0) * m**4 - 4.0 * b2) / (4.0 * b2**2)
+    k3 = (
+        (g + 1.0) * m**8 + (2.0 * g**2 - 7.0 * g - 5.0) * m**6 + 10.0 * (g + 1.0) * m**4 + 8.0
+    ) / (6.0 * b**7)
+    return k1, k2, k3
 
 
-def _single_fin_slope_all_mach(geometry: VehicleGeometry, mach: np.ndarray) -> np.ndarray:
-    """One fin's slope over the whole supported range `Ma <= MAX_MACH`: (3.40) up to `Ma = 1`,
-    the supersonic (3.41) from `Ma = 1.5`, and a straight line in `Ma` between the two end values
-    across the transonic gap. The bridge is this project's choice, not the thesis's (module
-    docstring, "Supersonic extension")."""
+def _quartic_bridge(geometry: VehicleGeometry) -> tuple[np.ndarray, np.ndarray]:
+    """The transonic quartic `P(Ma)` of a single fin over `[0.9, 1.5]`, as two polynomial
+    coefficient vectors in `x = Ma - 0.9` (ascending powers): `P_0`, the bridge to
+    `(A_fin/A_ref) K1(1.5)`, and the Hermite basis `h` (value 1 at 1.5, the other four conditions
+    zero). `P` is linear in its data, so for the Busemann end value `A (K1 + K2 a + K3 a**2)` the
+    bridge is `P_0 + A (K2 a + K3 a**2) h`. Conditions (OpenRocket's `PolyInterpolator`): `P(0.9)`,
+    `P'(0.9)` of (3.40), `P''(0.9) = 0`, `P(1.5)` and `P'(1.5) = dK1/dMa (A_fin/A_ref)`."""
     fins = geometry.fins
-
-    def subsonic(m: np.ndarray) -> np.ndarray:
-        return _single_fin_slope(
-            fins.semispan,
-            geometry.fin_area,
-            geometry.midchord_sweep_angle,
-            geometry.reference_area,
-            np.sqrt(1.0 - np.minimum(m, 1.0) ** 2),
-        )
-
-    def supersonic(m: np.ndarray) -> np.ndarray:
-        return _single_fin_slope_supersonic(
-            geometry.fin_area, geometry.reference_area, np.maximum(m, SUPERSONIC_START_MACH)
-        )
-
-    at_one = subsonic(np.array(1.0))
-    at_start = supersonic(np.array(SUPERSONIC_START_MACH))
-    fraction = (mach - 1.0) / (SUPERSONIC_START_MACH - 1.0)
-    bridge = at_one + (at_start - at_one) * fraction
-    return np.where(
-        mach <= 1.0,
-        subsonic(mach),
-        np.where(mach < SUPERSONIC_START_MACH, bridge, supersonic(mach)),
+    area, ref = geometry.fin_area, geometry.reference_area
+    cos_gamma = math.cos(geometry.midchord_sweep_angle)
+    ratio = area / ref
+    m0, m1 = SUBSONIC_END_MACH, SUPERSONIC_START_MACH
+    root = math.sqrt(1.0 + (1.0 - m0**2) * (fins.semispan**2 / (area * cos_gamma)) ** 2)
+    sub_value = 2.0 * math.pi * fins.semispan**2 / ref / (1.0 + root)
+    sub_slope = (
+        2.0
+        * m0
+        * math.pi
+        * fins.semispan**6
+        / ((area * cos_gamma) ** 2 * ref * root * (1.0 + root) ** 2)
     )
+    super_slope = -ratio * 2.0 * m1 / (m1**2 - 1.0) ** 1.5
+    width = m1 - m0
+    matrix = np.array(
+        [
+            [1.0, 0.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 2.0, 0.0, 0.0],
+            [1.0, width, width**2, width**3, width**4],
+            [0.0, 1.0, 2 * width, 3 * width**2, 4 * width**3],
+        ]
+    )
+    k1_end = float(busemann_coefficients(np.array(m1))[0])
+    rhs = np.array(
+        [
+            [sub_value, 0.0],
+            [sub_slope, 0.0],
+            [0.0, 0.0],
+            [ratio * k1_end, 1.0],
+            [super_slope, 0.0],
+        ]
+    )
+    solved = np.linalg.solve(matrix, rhs)
+    return solved[:, 0], solved[:, 1]
 
 
-def _fin_normal_force_slope(geometry: VehicleGeometry, mach: np.ndarray) -> np.ndarray:
-    """The full fin-set slope: single fin (3.40) / (3.41) x (3.53)'s collapsed `N/2` x (3.54)'s
-    interference factor x (3.56)'s `K_T(B)`. Raises `ModelError` if any element of `mach` exceeds
-    `MAX_MACH` -- module docstring's "Supersonic extension"."""
-    mach_a = np.asarray(mach, dtype=float)
-    if np.any(mach_a > MAX_MACH):
-        bad = mach_a[mach_a > MAX_MACH]
-        raise ModelError(
-            f"normal_force_coefficients: the build-up covers Ma <= {MAX_MACH}; got Ma = {bad!r}. "
-            "Give a normal-force table (CFD or other data) that covers the flight's Mach number."
-        )
+def _horner(coefficients: np.ndarray, x: np.ndarray) -> np.ndarray:
+    result = np.zeros_like(x)
+    for c in coefficients[::-1]:
+        result = result * x + c
+    return result
+
+
+def _fin_set_factor(geometry: VehicleGeometry, single: np.ndarray) -> np.ndarray:
+    """A single-fin quantity to the fin set: (3.53)'s collapsed `N/2` x (3.54) x (3.56)'s `K_T`,
+    applied in this order (it is linear, so every Mach curve takes the same factor)."""
     fins = geometry.fins
-    single_fin = _single_fin_slope_all_mach(geometry, mach_a)
-    collapsed = single_fin * (fins.count / 2.0)
+    collapsed = single * (fins.count / 2.0)
     interference = _fin_fin_interference_factor(fins.count)
     r_t = geometry.fin_root_radius
     k_tb = 1.0 + r_t / (fins.semispan + r_t)
     return collapsed * interference * k_tb
 
 
-def _fin_station(geometry: VehicleGeometry) -> float:
+def _refuse_beyond_max_mach(mach: np.ndarray) -> None:
+    if np.any(mach > MAX_MACH):
+        bad = mach[mach > MAX_MACH]
+        raise ModelError(
+            f"normal_force_coefficients: the build-up covers Ma <= {MAX_MACH}; got Ma = {bad!r}. "
+            "Give a normal-force table (CFD or other data) that covers the flight's Mach number."
+        )
+
+
+def fin_slope_terms(
+    geometry: VehicleGeometry, mach: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The fin-set normal-force slope as `S_F = s0 + s1 alpha_f + s2 alpha_f**2` (per rad), each
+    term over `mach`: (3.40) below Mach 0.9 (`s1 = s2 = 0`), the Busemann `K1 + K2 a + K3 a**2`
+    from Mach 1.5, OpenRocket's quartic between them. All include `N/2`, (3.54) and `K_T(B)`.
+    Raises `ModelError` for `Ma > MAX_MACH`.
+
+    Implements: eq:aero:fin-cna
+    Implements: eq:aero:fin-cna-supersonic
+    Implements: eq:aero:fin-cna-transonic
+    """
+    m = np.asarray(mach, dtype=float)
+    _refuse_beyond_max_mach(m)
     fins = geometry.fins
-    offset = _fin_cp_offset(fins.root_chord, fins.tip_chord, fins.sweep_length)
-    return fins.station + offset
+    ratio = geometry.fin_area / geometry.reference_area
+    subsonic = _single_fin_slope(
+        fins.semispan,
+        geometry.fin_area,
+        geometry.midchord_sweep_angle,
+        geometry.reference_area,
+        np.sqrt(1.0 - np.minimum(m, SUBSONIC_END_MACH) ** 2),
+    )
+    k1, k2, k3 = busemann_coefficients(np.maximum(m, SUPERSONIC_START_MACH))
+    _, k2_end, k3_end = busemann_coefficients(np.array(SUPERSONIC_START_MACH))
+    bridge_zero, bridge_h = _quartic_bridge(geometry)
+    x = np.clip(m - SUBSONIC_END_MACH, 0.0, SUPERSONIC_START_MACH - SUBSONIC_END_MACH)
+    p0, h = _horner(bridge_zero, x), _horner(bridge_h, x)
+
+    below = m <= SUBSONIC_END_MACH
+    above = m >= SUPERSONIC_START_MACH
+    s0 = np.where(below, subsonic, np.where(above, ratio * k1, p0))
+    s1 = np.where(below, 0.0, np.where(above, ratio * k2, ratio * float(k2_end) * h))
+    s2 = np.where(below, 0.0, np.where(above, ratio * k3, ratio * float(k3_end) * h))
+    return (
+        _fin_set_factor(geometry, s0),
+        _fin_set_factor(geometry, s1),
+        _fin_set_factor(geometry, s2),
+    )
 
 
 BodyTerms = tuple[tuple[str, float, float], ...]  # (name, slope, station) of each body component
@@ -356,11 +567,10 @@ def body_normal_terms(geometry: VehicleGeometry) -> BodyTerms:
 def normal_force_coefficients(
     geometry: VehicleGeometry, mach: np.ndarray, body_terms: BodyTerms | None = None
 ) -> NormalForceBreakdown:
-    """The public entry point (architecture §8's own return shape): one `ComponentNormalForce`
+    """The `alpha -> 0` entry point (architecture §8's own return shape): one `ComponentNormalForce`
     per body component present on `geometry` plus one for the fin set, and the two `(3.29)`
     aggregates as properties of the returned `NormalForceBreakdown`. See the module docstring for
-    everything this does and does not model, and "The Ma>=1 judgment call" for what happens if
-    `mach` contains a supersonic value. `body_terms` (`body_normal_terms(geometry)`) skips the
+    everything this does and does not model. `body_terms` (`body_normal_terms(geometry)`) skips the
     Mach-independent body integrals when given."""
     mach_a = np.asarray(mach, dtype=float)
     if not np.all(np.isfinite(mach_a)) or np.any(mach_a < 0.0):
@@ -377,8 +587,173 @@ def normal_force_coefficients(
         for name, slope, station in body_terms
     ]
 
-    fin_slope = _fin_normal_force_slope(geometry, mach_a)
-    fin_station = np.full_like(mach_a, _fin_station(geometry))
-    components.append(ComponentNormalForce(name="fins", slope=fin_slope, station=fin_station))
+    fin_slope = fin_slope_terms(geometry, mach_a)[0]
+    components.append(
+        ComponentNormalForce(name="fins", slope=fin_slope, station=fin_station(geometry, mach_a))
+    )
+    return NormalForceBreakdown(
+        mach=mach_a, components=tuple(components), fin_cp_shift=fin_cp_branch(geometry)
+    )
 
-    return NormalForceBreakdown(mach=mach_a, components=tuple(components))
+
+# -- the normal force at an angle of attack (AD-4) ------------------------------------------------
+
+BodyLiftTerms = tuple[tuple[str, float, float], ...]  # (name, A_plan / A_ref, X_plan) per component
+
+
+def _nose_planform(nose: NoseCone) -> tuple[float, float]:
+    """`(A_plan, X_plan)` of the nose: `A_plan = 2 integral r dx`, `X_plan` the centroid
+    `integral x r dx / integral r dx` (quadrature of `shapes.radius_at`, as `shapes` does)."""
+    base_radius = nose.base_diameter / 2.0
+
+    def radius(x: float) -> float:
+        return shapes.radius_at(nose.shape, nose.shape_parameter, nose.length, base_radius, x)
+
+    half_area, _ = quad(radius, 0.0, nose.length)
+    moment, _ = quad(lambda x: x * radius(x), 0.0, nose.length)
+    return 2.0 * half_area, moment / half_area
+
+
+def body_lift_terms(geometry: VehicleGeometry) -> BodyLiftTerms:
+    """Galejs body lift per body component (tubes included): `(name, A_plan/A_ref, X_plan)`,
+    `A_plan = integral 2 r dx` and `X_plan` its centroid (m aft of the nose tip). Closed forms for
+    a tube (`d L` at mid-length) and a transition (frustum `(d1 + d2) L / 2` at `start + L (d1 +
+    2 d2) / (3 (d1 + d2))`); quadrature for the nose. Mach-independent, computed once.
+
+    Implements: eq:aero:body-lift
+    """
+    reference_area = geometry.reference_area
+    terms = []
+    position = 0.0
+    for name, component in _iter_named_body_components(geometry):
+        if isinstance(component, NoseCone):
+            area, centroid = _nose_planform(component)
+            centroid_station = centroid
+        elif isinstance(component, BodyTube):
+            area = component.diameter * component.length
+            centroid_station = position + component.length / 2.0
+        else:
+            d1, d2 = component.fore_diameter, component.aft_diameter
+            area = (d1 + d2) * component.length / 2.0
+            centroid_station = position + component.length * (d1 + 2.0 * d2) / (3.0 * (d1 + d2))
+        terms.append((name, area / reference_area, centroid_station))
+        position += component.length
+    return tuple(terms)
+
+
+@dataclass(frozen=True)
+class AlphaModel:
+    """The Mach-independent scalars of the normal-force build-up: `S_b = sum C_Na,i` and `M_b =
+    sum C_Na,i X_i` of the potential body lift, `G = K sum A_plan,i/A_ref` and `M_g = K sum
+    (A_plan,i/A_ref) X_plan,i` of the Galejs body lift."""
+
+    body_slope: float
+    body_moment: float
+    lift_area: float
+    lift_moment: float
+
+    @classmethod
+    def from_terms(cls, body_terms: BodyTerms, lift_terms: BodyLiftTerms) -> AlphaModel:
+        return cls(
+            body_slope=sum(slope for _, slope, _ in body_terms),
+            body_moment=sum(slope * station for _, slope, station in body_terms),
+            lift_area=BODY_LIFT_K * sum(ratio for _, ratio, _ in lift_terms),
+            lift_moment=BODY_LIFT_K * sum(ratio * x for _, ratio, x in lift_terms),
+        )
+
+    @classmethod
+    def of(cls, geometry: VehicleGeometry) -> AlphaModel:
+        return cls.from_terms(body_normal_terms(geometry), body_lift_terms(geometry))
+
+
+def combine_normal_force(
+    model: AlphaModel,
+    mach: np.ndarray,
+    alpha_t: np.ndarray,
+    s0: np.ndarray,
+    s1: np.ndarray,
+    s2: np.ndarray,
+    x_fin: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """`(C_N, x_cp)` at `alpha_t` in `[0, pi]` from the fin curves `s0, s1, s2, X_F` taken at
+    `mach` (both the exact and the tabulated path call this):
+
+        C_N  = S_b sin(a) + mu G sin(a)**2 + S_F(alpha_f) alpha_f
+        alpha_f = min(a, pi - a, 20 deg)
+        x_cp = (M_b sin(a) + mu M_g sin(a)**2 + S_F alpha_f X_F) / C_N
+
+    `sin(a)` is taken on `min(a, pi - a)`, so `C_N` is symmetric about 90 degrees (for Ma >= 0.05;
+    below it the Galejs apogee guard `mu` acts on the raw angle, only past 45 degrees, see
+    `_GALEJS_GUARD_MACH`) and zero at 0 and `pi`; there `x_cp` is its `alpha -> 0` limit (the
+    slope-weighted mean of 3.29), the same limit `normal_slope` returns.
+
+    Implements: eq:aero:normal-force-alpha
+    """
+    folded = np.minimum(alpha_t, math.pi - alpha_t)
+    sin_a = np.sin(folded)
+    alpha_f = np.minimum(folded, FIN_STALL_ANGLE)
+    mu = np.where(
+        (mach < _GALEJS_GUARD_MACH) & (alpha_t > math.pi / 4.0),
+        (mach / _GALEJS_GUARD_MACH) ** 2,
+        1.0,
+    )
+    fin_slope = s0 + s1 * alpha_f + s2 * alpha_f**2
+    fin_force = fin_slope * alpha_f
+    c_n = model.body_slope * sin_a + mu * model.lift_area * sin_a**2 + fin_force
+    moment = model.body_moment * sin_a + mu * model.lift_moment * sin_a**2 + fin_force * x_fin
+    limit = (model.body_moment + s0 * x_fin) / (model.body_slope + s0)
+    scale = model.body_slope + s0
+    regular = c_n > 1e-12 * scale
+    x_cp = np.where(regular, moment / np.where(regular, c_n, 1.0), limit)
+    return c_n, x_cp
+
+
+def combine_normal_force_float(
+    model: AlphaModel,
+    mach: float,
+    alpha_t: float,
+    s0: float,
+    s1: float,
+    s2: float,
+    x_fin: float,
+) -> tuple[float, float]:
+    """`combine_normal_force` on Python floats (the fast planar step calls it per stage; plain
+    `math` is much cheaper than a one-element numpy evaluation). Same formulas, same result."""
+    folded = min(alpha_t, math.pi - alpha_t)
+    sin_a = math.sin(folded)
+    alpha_f = min(folded, FIN_STALL_ANGLE)
+    mu = (
+        (mach / _GALEJS_GUARD_MACH) ** 2
+        if (mach < _GALEJS_GUARD_MACH and alpha_t > _QUARTER_PI)
+        else 1.0
+    )
+    fin_force = (s0 + s1 * alpha_f + s2 * alpha_f**2) * alpha_f
+    c_n = model.body_slope * sin_a + mu * model.lift_area * sin_a**2 + fin_force
+    scale = model.body_slope + s0
+    if c_n > 1e-12 * scale:
+        moment = model.body_moment * sin_a + mu * model.lift_moment * sin_a**2 + fin_force * x_fin
+        return c_n, moment / c_n
+    return c_n, (model.body_moment + s0 * x_fin) / scale
+
+
+def normal_force_at_alpha(
+    geometry: VehicleGeometry,
+    mach: np.ndarray,
+    alpha_t: np.ndarray,
+    model: AlphaModel | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """The exact `(C_N, x_cp)` at `(Ma, alpha_t)` (module docstring; the oracle of the tabulated
+    `BuildupLiftingAero.normal_force`). `alpha_t` in `[0, pi]`; raises `ModelError` for a Mach
+    number the build-up does not cover."""
+    mach_a, alpha_a = np.broadcast_arrays(
+        np.asarray(mach, dtype=float), np.asarray(alpha_t, dtype=float)
+    )
+    if not np.all(np.isfinite(mach_a)) or np.any(mach_a < 0.0):
+        raise ModelError(
+            f"normal_force_at_alpha: the Mach number must be finite and not negative; "
+            f"got {mach_a!r}"
+        )
+    if model is None:
+        model = AlphaModel.of(geometry)
+    s0, s1, s2 = fin_slope_terms(geometry, mach_a)
+    return combine_normal_force(model, mach_a, alpha_a, s0, s1, s2, fin_station(geometry, mach_a))

@@ -325,6 +325,13 @@ PENDING_DOC_LABELS = frozenset(
         "eq:flight:jet-damping",
         "eq:flight:rigid-loads",
         "eq:thrust:misalignment",
+        # DE-A5 (equations in dev/docs/latex-pending/de-a5.tex)
+        "eq:aero:axial-multiplier",
+        "eq:aero:body-lift",
+        "eq:aero:busemann",
+        "eq:aero:fin-cna-transonic",
+        "eq:aero:fin-cp-mach",
+        "eq:aero:normal-force-alpha",
         # DE-A4 (equations in dev/docs/latex-pending/de-a4.tex)
         "eq:flight:planar-constraint",
         "eq:rail:attitude",

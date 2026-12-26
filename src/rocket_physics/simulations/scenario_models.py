@@ -20,11 +20,18 @@ import numpy as np
 import pydantic
 
 from rocket_physics.config.motor import Motor, ThrustCurveSpec
+from rocket_physics.config.rocket import RigidBodySpec
 from rocket_physics.config.scenario import Scenario
 from rocket_physics.config.selection import ModelSelection
 from rocket_physics.constants import STANDARD_GRAVITY_M_S2
 from rocket_physics.dynamics.forces import drag_force
-from rocket_physics.dynamics.loads import BodyDragAxial, RigidBodyModels, ThrustGeometry
+from rocket_physics.dynamics.loads import (
+    AxialAero,
+    OpenRocketAxial,
+    RigidBodyModels,
+    TableAxialAero,
+    ThrustGeometry,
+)
 from rocket_physics.dynamics.models import Dynamics, Planar, PointMass, SixDof
 from rocket_physics.dynamics.rail import rail_plane_normal
 from rocket_physics.dynamics.surroundings import AirVelocity
@@ -112,9 +119,9 @@ def resolve_scenario_models(scenario: Scenario, registry: ModelRegistry) -> Scen
 
 def rigid_body_from_scenario(scenario: Scenario, models: ScenarioModels) -> RigidBodyModels:
     """What planar and 6dof flight need besides the point mass: mass properties, the normal-force
-    data, the axial coefficient (the drag of the resolved aero model, whatever the angle of
-    attack: decision D5 is open), damping and the thrust geometry. Every physical input is the
-    scenario's; `Scenario` has already insisted on them."""
+    data, the body-axis axial coefficient (OpenRocket's angle-of-attack multiplier on the drag of
+    the resolved aero model, or the user's table: decision D5), damping and the thrust geometry.
+    Every physical input is the scenario's; `Scenario` has already insisted on them."""
     rocket, motor = scenario.rocket, scenario.motor
     spec = rocket.rigid_body
     assert spec is not None and rocket.inertia_dry is not None  # checked by `Scenario`
@@ -122,7 +129,7 @@ def rigid_body_from_scenario(scenario: Scenario, models: ScenarioModels) -> Rigi
     return RigidBodyModels(
         mass=MassProperties(_mass_properties_config(scenario)),
         lifting=_lifting_aero(scenario),
-        axial=BodyDragAxial(models.body.drag_coefficient),
+        axial=_axial_aero(spec, models),
         reference_area=rocket.reference_area,
         reference_diameter=rocket.reference_diameter,
         c_lp=0.0 if spec.c_lp is None else spec.c_lp,  # `Scenario` requires it for 6dof only
@@ -174,6 +181,18 @@ def _mass_properties_config(scenario: Scenario) -> MassPropertiesConfig:
             outer_diameter_m=grain.outer_diameter,
             core_diameter_m=grain.core_diameter,
         ),
+    )
+
+
+def _axial_aero(spec: RigidBodySpec, models: ScenarioModels) -> AxialAero:
+    """The body-axis `C_A(Ma, alpha)`: OpenRocket's multiplier on the drag of the resolved aero
+    model, or the user's table (degrees in the config, radians inside)."""
+    if spec.axial == "openrocket":
+        return OpenRocketAxial(models.body.drag_coefficient)
+    table = spec.axial_table
+    assert table is not None  # `RigidBodySpec` insists on it
+    return TableAxialAero(
+        mach=table.mach, alpha=[math.radians(a) for a in table.alpha_deg], c_a=table.c_a
     )
 
 
