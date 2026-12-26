@@ -32,6 +32,7 @@ Implements: eq:estimation:ekf-error
 Implements: eq:estimation:ekf-q
 Implements: eq:estimation:ekf-update
 Implements: eq:estimation:liftoff
+Implements: eq:estimation:liftoff-relative
 Implements: eq:estimation:gps-replay
 Docs: dev/docs/latex/control/estimation.tex.
 """
@@ -482,6 +483,7 @@ class _LoggedUpdate:
 
 
 _TIME_EPS = 1e-9  # s, slack when comparing times that were built by adding steps
+_MOTION_SENSORS = ("baro", "gps_position", "gps_velocity")  # a gated-out one on the pad: motion
 
 
 class ErrorStateEkf:
@@ -501,8 +503,12 @@ class ErrorStateEkf:
         time: float = 0.0,
         replay_horizon: float = 0.0,
         zupt_std: float | None = None,
-        liftoff_threshold_g: float = 2.0,
+        liftoff_threshold_g: float | None = None,
         liftoff_samples: int = 3,
+        pad_specific_force: float | None = None,
+        pad_specific_force_std: float = 0.0,
+        liftoff_fraction: float = 0.1,
+        liftoff_sigmas: float = 6.0,
     ) -> None:
         """Start at `attitude` (unit quaternion, body -> NED) with the error covariance `covariance`
         (15x15, or 16x16 when `baro_bias` is given: the barometer bias is then estimated).
@@ -514,8 +520,19 @@ class ErrorStateEkf:
         `replay_horizon` (s) is how far back a delayed GPS fix may be (`update_gps_delayed`);
         0 keeps no history. `zupt_std` (m/s) starts the filter on the pad: `process_imu` then
         applies a zero-velocity update with that spread on every sample until the readings show
-        liftoff, `|f| > liftoff_threshold_g g0` on `liftoff_samples` samples in a row (both are
-        tuning values). `None` starts in flight.
+        liftoff, on `liftoff_samples` samples in a row (a tuning value) over the threshold:
+
+        - `liftoff_threshold_g` given: `|f| > liftoff_threshold_g g0` (an absolute override);
+        - else `pad_specific_force` (mean `|f|` measured on the pad, `pad_specific_force_std` its
+          sample spread) given: `|f| > f_pad + max(liftoff_fraction f_pad, liftoff_sigmas sigma)`,
+          so any rocket whose thrust exceeds `(1 + liftoff_fraction)` of its weight triggers
+          (a thrust-to-weight ratio of 1.85 reads 1.85 g, below a fixed 2 g);
+        - else a fixed 2 g.
+
+        A sample past half way to the threshold is not used for a zero-velocity update either (the
+        rocket may be moving already: the accelerometer trend). Gated-out baro/GPS updates are
+        motion seen by another sensor: two in a row end the pad phase too. `None` starts in
+        flight.
         """
         zero = np.zeros(3)
         q = np.asarray(attitude, dtype=float)
@@ -547,9 +564,22 @@ class ErrorStateEkf:
         self._update_log: list[_LoggedUpdate] = []
         self._phase = FlightPhase.FLIGHT if zupt_std is None else FlightPhase.PAD
         self._zupt_std = zupt_std
-        self._liftoff_threshold = liftoff_threshold_g * STANDARD_GRAVITY_M_S2
+        if liftoff_threshold_g is not None:
+            self._pad_force = STANDARD_GRAVITY_M_S2
+            self._liftoff_threshold = liftoff_threshold_g * STANDARD_GRAVITY_M_S2
+        elif pad_specific_force is not None:
+            self._pad_force = float(pad_specific_force)
+            self._liftoff_threshold = self._pad_force + max(
+                liftoff_fraction * self._pad_force, liftoff_sigmas * pad_specific_force_std
+            )
+        else:
+            self._pad_force = STANDARD_GRAVITY_M_S2
+            self._liftoff_threshold = 2.0 * STANDARD_GRAVITY_M_S2
+        # ZUPT is held back beyond this: half way from the pad reading to the liftoff threshold
+        self._zupt_ceiling = 0.5 * (self._pad_force + self._liftoff_threshold)
         self._liftoff_samples = liftoff_samples
         self._liftoff_count = 0
+        self._motion_rejections = 0
         self.liftoff_time: float | None = None
 
     # --- prediction ------------------------------------------------------------------------
@@ -564,15 +594,21 @@ class ErrorStateEkf:
         self.predict(specific_force, angular_rate, dt)
         if self._phase is not FlightPhase.PAD:
             return
-        if np.linalg.norm(specific_force) > self._liftoff_threshold:
+        magnitude = float(np.linalg.norm(specific_force))
+        if magnitude > self._liftoff_threshold:
             self._liftoff_count += 1
             if self._liftoff_count >= self._liftoff_samples:
-                self._phase = FlightPhase.FLIGHT
-                self.liftoff_time = self._time
-        else:
-            self._liftoff_count = 0
-            assert self._zupt_std is not None
-            self.update_zero_velocity(self._zupt_std)
+                self._end_pad_phase()
+            return
+        self._liftoff_count = 0
+        if magnitude > self._zupt_ceiling:
+            return  # the trend says the rocket may be moving: no zero-velocity claim
+        assert self._zupt_std is not None
+        self.update_zero_velocity(self._zupt_std)
+
+    def _end_pad_phase(self) -> None:
+        self._phase = FlightPhase.FLIGHT
+        self.liftoff_time = self._time
 
     def set_noise(self, noise: EkfNoise) -> None:
         """Change the process noise from now on (e.g. a louder accelerometer while the motor
@@ -783,7 +819,10 @@ class ErrorStateEkf:
         )
         if not result.accepted:
             self.rejected_count[name] = self.rejected_count.get(name, 0) + 1
+            self._note_rejection(name)
             return False
+        if name != "zupt":
+            self._motion_rejections = 0
         self._nominal = self._nominal.inject(result.correction)
         # Reset: the attitude error is now zero, but the covariance was in the old error frame.
         G = np.eye(self._nominal.error_dim)
@@ -791,6 +830,14 @@ class ErrorStateEkf:
         self._P = G @ result.cov @ G.T
         self._P = 0.5 * (self._P + self._P.T)
         return True
+
+    def _note_rejection(self, name: str) -> None:
+        """On the pad a baro/GPS reading the zero-velocity filter cannot explain is motion."""
+        if self._phase is not FlightPhase.PAD or name not in _MOTION_SENSORS:
+            return
+        self._motion_rejections += 1
+        if self._motion_rejections >= 2:
+            self._end_pad_phase()
 
     # --- output and state ------------------------------------------------------------------
 

@@ -115,3 +115,57 @@ def test_after_liftoff_the_filter_integrates_and_stops_zero_velocity_updates():
         ekf.process_imu(thrust_reading(5.0), ZERO, DT)
     speed = -ekf.nominal.velocity[2]
     assert speed == pytest.approx(4 * G0 * 103 * DT, rel=0.02)
+
+
+def relative_filter(**kwargs) -> ErrorStateEkf:
+    return aligned_filter(pad_specific_force=G0, pad_specific_force_std=0.01, **kwargs)
+
+
+def test_a_low_thrust_to_weight_rocket_is_a_liftoff_when_the_threshold_follows_the_pad():
+    ekf = relative_filter()  # 1.85 g reads below the old fixed 2 g
+    for _ in range(50):
+        ekf.process_imu(REST, ZERO, DT)
+    for _ in range(3):
+        ekf.process_imu(thrust_reading(1.85), ZERO, DT)
+    assert ekf.phase is FlightPhase.FLIGHT
+    fixed = aligned_filter()
+    for _ in range(10):
+        fixed.process_imu(thrust_reading(1.85), ZERO, DT)
+    assert fixed.phase is FlightPhase.PAD  # the fixed 2 g never fires: what this replaces
+
+
+def test_a_thrust_to_weight_ratio_of_1_2_triggers_and_noise_on_the_pad_does_not():
+    ekf = relative_filter()
+    rng = np.random.default_rng(1)
+    for _ in range(2000):
+        ekf.process_imu(REST + rng.normal(0.0, 0.01, 3), ZERO, DT)
+    assert ekf.phase is FlightPhase.PAD
+    for _ in range(3):
+        ekf.process_imu(thrust_reading(1.2), ZERO, DT)
+    assert ekf.phase is FlightPhase.FLIGHT
+
+
+def test_zero_velocity_updates_stop_before_the_threshold_when_the_reading_trends_up():
+    ekf = relative_filter()
+    for _ in range(20):
+        ekf.process_imu(REST, ZERO, DT)
+    ekf.process_imu(thrust_reading(1.07), ZERO, DT)  # past half way (1.05 g), below 1.1 g
+    assert ekf.phase is FlightPhase.PAD
+    assert -ekf.nominal.velocity[2] > 0.0  # integrated, not pulled back to zero
+
+
+def test_the_absolute_threshold_overrides_the_pad_reference():
+    ekf = relative_filter(liftoff_threshold_g=3.0)
+    for _ in range(10):
+        ekf.process_imu(thrust_reading(1.85), ZERO, DT)
+    assert ekf.phase is FlightPhase.PAD
+
+
+def test_two_gated_out_baro_readings_on_the_pad_are_motion():
+    ekf = relative_filter()
+    for _ in range(20):
+        ekf.process_imu(REST, ZERO, DT)
+    assert not ekf.update_baro(500.0, 1.0)
+    assert ekf.phase is FlightPhase.PAD
+    assert not ekf.update_baro(500.0, 1.0)
+    assert ekf.phase is FlightPhase.FLIGHT

@@ -166,6 +166,10 @@ class EkfSpec(_Spec):
     zupt_std: float = pydantic.Field(default=0.01, gt=0.0, allow_inf_nan=False)  # m/s
     pad_position_std: float = pydantic.Field(default=1.0, gt=0.0, allow_inf_nan=False)  # m
     pad_velocity_std: float = pydantic.Field(default=0.05, gt=0.0, allow_inf_nan=False)  # m/s
+    # Liftoff is declared when the specific force passes the pad reading `f_pad` (the mean over
+    # the pad readings) by max(liftoff_fraction f_pad, liftoff_sigmas sigma_pad); both tuning.
+    liftoff_fraction: float = pydantic.Field(default=0.1, gt=0.0, allow_inf_nan=False)
+    liftoff_sigmas: float = pydantic.Field(default=6.0, gt=0.0, allow_inf_nan=False)
 
 
 class AvionicsSpec(_Spec):
@@ -183,7 +187,9 @@ class AvionicsSpec(_Spec):
     magnetometer: MagnetometerSpec | None = None
     pad_readings: int = pydantic.Field(default=200, ge=2)
     pad_roll_deg: float | None = pydantic.Field(default=None, allow_inf_nan=False)
-    liftoff_threshold_g: float = pydantic.Field(default=2.0, gt=0.0, allow_inf_nan=False)
+    # Absolute override of the liftoff threshold (g); None: relative to the pad reading, see
+    # `EkfSpec.liftoff_fraction`.
+    liftoff_threshold_g: float | None = pydantic.Field(default=None, gt=0.0, allow_inf_nan=False)
     liftoff_samples: int = pydantic.Field(default=3, ge=1)
     gate_probability: float | None = pydantic.Field(default=1e-3, gt=0.0, lt=1.0)
     ekf: EkfSpec = EkfSpec()

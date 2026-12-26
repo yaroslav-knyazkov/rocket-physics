@@ -16,6 +16,7 @@ site field in body axes. With `noise_enabled = false` a sensor reads the truth.
 One `Sensing` serves one member of one flight (`member`, as `VerticalSensing`).
 
 Implements: eq:sensors:imu-truth
+Implements: eq:sensors:kinematic-alpha
 """
 
 from __future__ import annotations
@@ -99,6 +100,7 @@ class Sensing:
         self._rail = np.asarray(rail_direction, dtype=float).reshape(-1, 3)[member : member + 1]
         self._centre_of_mass, self._burning, self._released = centre_of_mass, burning, released
         self._member = slice(member, member + 1)
+        self._last_rate: tuple[float, np.ndarray, np.ndarray] | None = None  # t, omega, alpha
         self._accelerometer = (
             None
             if spec.imu is None
@@ -133,6 +135,8 @@ class Sensing:
         kinematics = self._dynamics.body_axes(
             y, dy, v_rel, self._rail, start.on_rail[member], released
         )
+        omega = kinematics.omega[0]
+        alpha = self._angular_acceleration(start.t, omega, kinematics.alpha[0])
         atmosphere = self._atmosphere.state(where.altitude)
         speed = float(np.linalg.norm(v_rel))
         density = float(atmosphere.density[0])
@@ -145,8 +149,8 @@ class Sensing:
             acceleration=dy[0, 3:6],
             gravity=where.g[0],
             body_to_ned=kinematics.R[0],
-            omega=kinematics.omega[0],
-            alpha=kinematics.alpha[0],
+            omega=omega,
+            alpha=alpha,
             x_cg=float(self._centre_of_mass(np.array([mass]))[0]),
             altitude=float(where.altitude[0]),
             pressure=None if pressure is None else float(pressure[0]),
@@ -154,6 +158,25 @@ class Sensing:
             dynamic_pressure=0.5 * density * speed**2,
             burning=bool(self._burning(start.t)),
         )
+
+    def _angular_acceleration(self, t: float, omega: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+        """`alpha = d omega / dt` of the body, in body axes.
+
+        A model without angular dynamics (the point mass, a member under a canopy) turns its axis
+        kinematically: it reports a rate but no `alpha`. The IMU point's velocity `v + omega x r`
+        still changes by `Delta omega x r`, so the specific force there needs the `alpha x r` that
+        makes up the difference: a backward difference of the rate over the step before (the body
+        components of `alpha` are the derivative of the components, `omega x omega = 0`). A rigid
+        body's own `alpha` is used as it is."""
+        last = self._last_rate
+        if last is not None and last[0] == t:
+            return last[2]  # the same instant read again (several sensors at one step start)
+        if last is not None and t < last[0]:
+            return alpha  # an earlier instant (a delayed read): leave the running difference alone
+        if not alpha.any() and omega.any() and last is not None:
+            alpha = (omega - last[1]) / (t - last[0])
+        self._last_rate = (t, omega, alpha)
+        return alpha
 
     def imu_truth(self, truth: Truth) -> tuple[np.ndarray, np.ndarray]:
         """`(f_b, omega_b)`: the specific force at the IMU and the body rate.

@@ -400,3 +400,16 @@ def test_each_sensor_has_its_own_reproducible_stream() -> None:
     assert not np.array_equal(
         base.sensor_log.series["gps"].measured, changed.sensor_log.series["gps"].measured
     )
+
+
+def test_the_point_mass_imu_truth_has_the_angular_acceleration_its_velocity_needs(
+    ideal: SimulationResult,
+) -> None:
+    """The point mass turns its axis with the air-relative velocity (fast near apogee); the IMU
+    truth must carry `alpha x r` or the velocity of the IMU point and its integrated specific
+    force part ways by `Delta omega x r` (DE-E5: it was a 0.2 m/s error after apogee)."""
+    log = ideal.sensor_log
+    assert log is not None
+    near_apogee = (log.ekf.time > 3.0) & (log.ekf.time < 7.0)
+    velocity_error = np.linalg.norm(log.ekf.measured[:, 3:6] - log.ekf.truth[:, 3:6], axis=1)
+    assert velocity_error[near_apogee].max() < 0.05

@@ -17,7 +17,7 @@ Methods (all kept for comparison):
 - `"launch-plane"` (R1): the fixed plane of the rail azimuth.
 
 Axes are North, East, Down. `wind_hint` is `None` (no wind), one vector `(3,)` (a uniform wind), or
-a profile `w(h)`: altitude (m, as `frame.altitude`) to the wind vector `(3,)`.
+a profile `w(h)`: height above the pad (m, `-Down`, as the wind models) to the wind vector `(3,)`.
 """
 
 from __future__ import annotations
@@ -110,12 +110,13 @@ class PlanarStart:
 
     def air_velocity(self, frame: LaunchFrame) -> AirVelocity | None:
         """The wind of the planar run for `run_flight(air_velocity=...)`, `None` for no wind."""
+        del frame  # heights above the pad, as `reduce` reads them
         wind = self.wind
         if wind is None:
             return None
 
         def air_velocity(t: float | np.ndarray, pos: np.ndarray) -> np.ndarray:
-            heights = np.atleast_1d(frame.altitude(np.reshape(pos, (-1, 3))))
+            heights = -np.atleast_1d(np.reshape(pos, (-1, 3))[:, 2])
             out = np.stack([np.asarray(wind(float(h)), dtype=float) for h in heights])
             return out.reshape(np.shape(pos))
 
@@ -135,7 +136,9 @@ def reduce(
 
     `state` is `(14,)` or `(1, 14)` (6DOF or planar; more columns, the actuator states, are
     ignored) or `(7,)` (a point mass, whose axis is the unit air-relative velocity and body rate
-    zero). `frame` gives the altitude for the wind profile (`None`: `-Down`). `rail_azimuth_deg`
+    zero). A wind profile is read at the height above the pad, `-Down` (the convention of the
+    library's wind models), not at the altitude above sea level; `frame` is accepted for the
+    callers' sake and does not change that. `rail_azimuth_deg`
     is the plane of `"launch-plane"` and the last fallback of the other two.
 
     Implements: eq:projection:air-plane, eq:projection:attitude
@@ -147,7 +150,8 @@ def reduce(
         raise ConfigError(f"reduce: state has {row.size} columns; expected 7 (point) or 14+")
     pos, vel, mass = row[0:3], row[3:6], float(row[6])
     profile = _profile(wind_hint)
-    height = float(frame.altitude(pos[np.newaxis])[0]) if frame is not None else -float(pos[2])
+    del frame  # the height is above the pad, whatever the site elevation (see the docstring)
+    height = -float(pos[2])
     wind_here = np.zeros(3) if profile is None else _vector(profile(height))
     v_rel = vel - wind_here
 
@@ -224,7 +228,7 @@ def _vector(value: np.ndarray) -> np.ndarray:
 
 
 def _profile(hint: WindHint) -> WindProfile | None:
-    """The hint as a function of the altitude (`None` for no wind)."""
+    """The hint as a function of the height above the pad (`None` for no wind)."""
     if hint is None:
         return None
     if callable(hint):

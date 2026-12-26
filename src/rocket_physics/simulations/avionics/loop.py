@@ -390,6 +390,7 @@ class Avionics:
         readings = [sensing.imu(rest) for _ in range(n)]
         accel = np.array([r.accelerometer for r in readings])
         gyro = np.array([r.gyro for r in readings])
+        pad_force = np.linalg.norm(accel, axis=1)  # |f| at rest: the liftoff reference
 
         baro, mag = spec.barometer, spec.magnetometer
         self._p_pad = (
@@ -462,6 +463,10 @@ class Avionics:
             zupt_std=spec.ekf.zupt_std,
             liftoff_threshold_g=spec.liftoff_threshold_g,
             liftoff_samples=spec.liftoff_samples,
+            pad_specific_force=float(np.mean(pad_force)),
+            pad_specific_force_std=float(np.std(pad_force, ddof=1)),
+            liftoff_fraction=spec.ekf.liftoff_fraction,
+            liftoff_sigmas=spec.ekf.liftoff_sigmas,
         )
 
     # -- the tasks: IMU --------------------------------------------------------------------------

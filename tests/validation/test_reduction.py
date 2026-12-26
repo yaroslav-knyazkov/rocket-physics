@@ -217,19 +217,17 @@ def _fly(
         )
 
 
-def _hint(case: Case, models: ScenarioModels, site_elevation: float) -> Any:
-    """What the reduction is told of the wind. `reduce` reads a profile at the *altitude* of the
-    frame (above sea level, `elevation + height above the pad`), while the wind model of the
-    flight is a function of the height above the pad: the hint converts."""
+def _hint(case: Case, models: ScenarioModels) -> Any:
+    """What the reduction is told of the wind: the wind model of the flight, a function of the
+    height above the pad (the convention of `reduce`)."""
 
-    def profile(altitude: float) -> np.ndarray:
-        down = -(altitude - site_elevation)
-        return np.asarray(models.air_velocity(0.0, np.array([0.0, 0.0, down])), dtype=float)
+    def profile(height: float) -> np.ndarray:
+        return np.asarray(models.air_velocity(0.0, np.array([0.0, 0.0, -height])), dtype=float)
 
     if case.kind == "none":
         return None
     if case.kind == "uniform":
-        return profile(site_elevation)
+        return profile(0.0)
     return profile
 
 
@@ -259,7 +257,7 @@ def run_case(name: str) -> tuple[Row, ...]:
         "mid-coast": 0.5 * (BURN_TIME + t_true),
         "apogee-3s": t_true - 3.0,
     }
-    hint = _hint(case, models, scenario.site.elevation)
+    hint = _hint(case, models)
     rows: list[Row] = []
 
     def row(

@@ -228,6 +228,25 @@ def test_a_profile_hint_is_read_at_the_altitude_of_the_state() -> None:
     )
 
 
+def test_a_profile_hint_is_read_at_the_height_above_the_pad_not_the_site_altitude() -> None:
+    high_site = LaunchFrame(earth="flat", latitude=39.0, elevation=1400.0)
+    state = np.array([0.0, 0.0, -500.0, 30.0, 40.0, -100.0, MASS])
+    profile = lambda h: np.array([h / 100.0, 0.0, 0.0])  # noqa: E731  5 m/s North at 500 m
+    start = reduce(state, profile, frame=high_site)
+    assert start.report.airspeed == pytest.approx(math.sqrt(25.0**2 + 40.0**2 + 100.0**2))
+    assert start.wind is not None
+    np.testing.assert_allclose(
+        start.wind(500.0) @ start.plane_direction, 5.0 * start.plane_direction[0]
+    )
+    # the planar run reads the same profile at the same height
+    pos = np.array([[0.0, 0.0, -500.0]])
+    wind = start.air_velocity(high_site)
+    assert wind is not None
+    np.testing.assert_allclose(
+        wind(0.0, pos)[0] @ start.plane_direction, 5.0 * start.plane_direction[0]
+    )
+
+
 def test_a_bad_method_or_state_is_refused() -> None:
     with pytest.raises(ConfigError, match="method"):
         reduce(np.zeros(14), None, "nearest")  # type: ignore[arg-type]
