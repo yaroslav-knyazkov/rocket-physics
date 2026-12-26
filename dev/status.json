@@ -514,7 +514,12 @@
       "choice": "Одобрено пользователем; сливается после полного прогона тестов на новом main",
       "author": "user",
       "user_approved": true
-    }
+    },
+    "date",
+    "topic",
+    "choice",
+    "author",
+    "user_approved"
   ],
   "deferred_decisions": [],
   "backlog_ideas": [],
