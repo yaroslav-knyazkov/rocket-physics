@@ -220,7 +220,7 @@ would be the usual repair. \restodo{decide whether it is needed once a real sens
 
 The vertical filter above estimates one height and one bias. The error-state extended Kalman filter
 estimates the whole navigation state of the inertial unit: position, velocity and attitude, with the
-biases of the accelerometer and the gyroscope, and optionally the bias of the barometer. It runs at the
+biases of the accelerometer and the gyroscope, and the bias of the barometer when one is fitted. It runs at the
 rate of the inertial unit, and it corrects its state with the barometer, the GPS, the magnetometer and,
 on the pad, zero-velocity updates. The code is in \texttt{estimation/ekf.py}, and its updates are
 gated (\S\ref{sec:control:ekf:update}). The vertical filter stays as it is. An estimate of this filter can
@@ -231,7 +231,8 @@ be turned into the vertical one for the loop.
 
 The nominal state is $\bm{x} = (\bm{p}, \bm{v}, \bm{q}, \bm{b}_a, \bm{b}_g\,[, b_h])$. Its position and
 velocity are those of the inertial unit in North, East, Down axes, $\bm{q}$ turns body into NED, and $b_h$
-is the barometer bias. The error state is
+is the barometer bias. The bracketed term is in the state whenever a barometer is fitted, which is the
+default: the error state then has sixteen components, and fifteen without a barometer. The error state is
 %
 \begin{equation}
     \delta\bm{x} = (\delta\bm{p}, \delta\bm{v}, \delta\bm{\theta}, \delta\bm{b}_a, \delta\bm{b}_g\,[, \delta b_h]) ,
@@ -257,7 +258,7 @@ nominal state moves by
 %
 \begin{equation}
     \label{eq:estimation:ekf-predict}
-    \bm{a} = \bm{R}\,\bm{f}_{\text{c}} + \bm{g} ,
+    \bm{a} = \bm{R}_{\text{mid}}\,\bm{f}_{\text{c}} + \bm{g} ,
     \qquad
     \bm{p} \leftarrow \bm{p} + \bm{v}\,\Delta t + \tfrac{1}{2}\bm{a}\,\Delta t^2 ,
     \qquad
@@ -288,6 +289,37 @@ where $[\cdot]_\times$ is the skew-symmetric matrix of a vector, $\bm{F}$ is the
 linearisation over the step, and $\bm{Q}$ is the process noise of the next subsection. The attitude error is
 propagated in discrete form, $\delta\bm{\theta} \leftarrow \operatorname{Exp}(\bm\omega_{\text{c}}\Delta t)^{\!\top}
 \delta\bm{\theta} - \delta\bm{b}_g\,\Delta t$.
+
+\paragraph{Midpoint attitude.} The specific force is measured in the body frame, and the body turns during
+the step. The rotation that turns it is therefore the attitude half way through the step, not the attitude at
+its start:
+%
+\begin{equation}\label{eq:estimation:midpoint-strapdown}
+    \bm{R}_{\text{mid}} = \bm{R}_k\,\operatorname{Exp}\!\bigl(\tfrac{1}{2}\bm\omega_{\text{c}}\Delta t\bigr) ,
+    \qquad
+    \bm{a}_k = \bm{R}_{\text{mid}}\,\bm{f}_{\text{c}} + \bm{g} ,
+    \qquad
+    \bm{v}_{k+1} = \bm{v}_k + \bm{a}_k\,\Delta t ,
+    \qquad
+    \bm{p}_{k+1} = \bm{p}_k + \bm{v}_k\,\Delta t + \tfrac{1}{2}\bm{a}_k\,\Delta t^2 .
+\end{equation}
+%
+With $\bm{R}_k$ alone the integral lags by half a step: a first-order velocity error of order
+$\tfrac12\Delta t\,\lvert\bm\omega\times\bm a\rvert$ per step, which does not average out while the body turns (a
+rocket falling tail first). The transition matrix uses the same attitude in the rows of velocity and position,
+%
+\begin{equation*}
+    \bm{F}_{v\theta} = -\bm{R}_k\bigl[\operatorname{Exp}(\tfrac12\bm\omega_{\text{c}}\Delta t)\,\bm{f}_{\text{c}}\bigr]_\times\Delta t ,
+    \qquad
+    \bm{F}_{v b_a} = -\bm{R}_{\text{mid}}\,\Delta t ,
+    \qquad
+    \bm{F}_{v b_g} = \tfrac{1}{2}\Delta t^2\,\bm{R}_k[\bm{f}_{\text{c}}]_\times ,
+\end{equation*}
+%
+where the last term is the effect of the gyroscope bias during the half turn.
+\simtodo{the earlier draft propagated the velocity with the attitude at the start of the step. The midpoint
+attitude is the one in the code now; the difference is half a step of turning, which is visible on a tail-first
+descent (a velocity error of about $0.03$\,m/s at $3$\,rad/s in the study).}
 
 \subsubsection{Process noise from the sensor specifications}
 \label{sec:control:ekf:noise}
@@ -399,20 +431,33 @@ is not singular:
 %
 The gyroscope bias starts at the mean reading on the pad, because the rocket does not turn there. Without a
 magnetometer, $\bar{\bm m}$ is replaced by the body $y$ axis and $\bm{m}_{\text{ned}}$ by the horizontal vector of
-the compass azimuth of that axis (the pad roll, an input). The starting covariance is set in NED and then turned
-into the body frame. Its tilt spread comes from the accelerometer bias and noise averaged over the pad readings,
-and its heading spread from the magnetometer noise, the declination uncertainty and the tilt:
+the compass azimuth of that axis (the pad roll, an input). The starting covariance is the covariance of the attitude error, which is taken in the
+body frame (truth minus estimate). The tilt and the accelerometer bias are not independent: the pad attitude
+depends on the mean specific force, and the bias is added to it. The covariance therefore has a cross term:
+%
+\begin{equation}\label{eq:estimation:pad-covariance}
+    \delta\bm\theta = -\bm{J}_f\,(\bm{b}_a + \bm{n}_f) - \bm{J}_m\,\bm{n}_m + \delta_{\text{prior}}\,\bm{e}_D ,
+\end{equation}
 %
 \begin{equation*}
-    \sigma_{\text{tilt}}^2 = \frac{\sigma_{b_a}^2 + \sigma_a^2/N}{g^2} ,
+    \bm{P}_{\theta\theta} = \bm{J}_f\,(\sigma_{b_a}^2 + \sigma_{n_f}^2)\,\bm{J}_f^{\!\top}
+        + \bm{J}_m\,\sigma_{n_m}^2\,\bm{J}_m^{\!\top} + \delta_{\text{prior}}^2\,\bm{e}_D\bm{e}_D^{\!\top} ,
     \qquad
-    \sigma_\psi^2 = \left( \frac{\sigma_m}{\sqrt{N}\,\lvert m_h\rvert} \right)^{\!2} + \sigma_{\text{decl}}^2
-        + (\tan\text{dip}\;\sigma_{\text{tilt}})^2 ,
-    \qquad
-    \bm{P}_\theta = \bm{R}_0^{\!\top}\operatorname{diag}(\sigma_{\text{tilt}}^2,\, \sigma_{\text{tilt}}^2,\, \sigma_\psi^2)\,\bm{R}_0 ,
+    \bm{P}_{\theta b_a} = -\sigma_{b_a}^2\,\bm{J}_f ,
 \end{equation*}
 %
-where $N$ is the number of pad readings and $m_h$ the horizontal part of the field.
+where $\bm{n}_f$ and $\bm{n}_m$ are the noise of the mean specific force and of the mean magnetometer vector over the
+$N$ pad readings, $\sigma_{b_a}$ is the spread of the accelerometer bias, $\bm{J}_f = \partial\,\operatorname{log}(\bm{q}^{-1}\bm{q}')/\partial\bar{\bm f}$
+with $\bm{q}'$ the TRIAD attitude of perturbed means, $\bm{J}_m$ the same for $\bar{\bm m}$ (central differences), $\bm{e}_D$ the
+Down axis in the body frame, and $\delta_{\text{prior}}$ the spread of the declination (or of the rail roll). The
+filter starts with $\hat{\bm{b}}_a = 0$, so the error of the bias is the bias itself, and the tilt error and the bias
+are correlated: for a vertical rocket $\bm{J}_f \approx [\bar{\bm f}]_\times/\lvert\bar{\bm f}\rvert^2$. A diagonal start
+treats them as independent, which leaves the filter optimistic about the attitude once the thrust is no longer along
+gravity.
+\simtodo{the earlier draft started the attitude covariance diagonal, with a tilt spread from the accelerometer
+bias and noise, and a heading spread that also held the magnetometer noise. The bias and the tilt are now
+correlated (eq.~\eqref{eq:estimation:pad-covariance}), the magnetometer noise enters through $\bm{J}_m$, and the
+heading prior is the declination (or roll) spread only. The covariance is in the body frame.}
 \restodo{the TRIAD method (Shuster and Oh, 1981; Markley and Crassidis, 2014) is cited from memory. Check the
 reference before the text cites it.}
 
@@ -510,3 +555,44 @@ not estimate the scale factor or the misalignment, and the test sensors do not h
 error is not corrected by the filter: the innovations show it at once, the gate then rejects about 40\% of the
 barometer updates, and the position is no longer consistent (NEES 9 to 11). A correction in the filter is for
 the user to decide.
+
+\subsubsection{Tuning and the study of 100 flights per case}
+\label{sec:control:ekf:tuning}
+
+\simtodo{the study above has 6 flights per case. The run of record now has 100 flights per case, seeds 1000 to
+1099, after the tuning described here; its numbers are in Table~\ref{tab:control:ekf:tuning}.}
+
+The study was run again with 100 flights per case, on the same demonstration rocket and the same sensors. Its
+cases are a point mass, the planar model, the six-degree-of-freedom model, the six-degree-of-freedom model with
+a crosswind, a loss of GPS during the burn, and a static error of the barometer port. Three defects were found
+and fixed by the tuning. The first was the attitude at the start of the strapdown step, which turned the
+specific force half a step late (\eqref{eq:estimation:midpoint-strapdown}). The second was the diagonal pad
+covariance, although the tilt and the accelerometer bias are correlated (\eqref{eq:estimation:pad-covariance}).
+The third was the reference pressure of the pad, the mean of $100$ readings: it gives a constant height error
+that the fifteen-state filter could not represent, so the barometer bias is now a state by default when a
+barometer is fitted. The process noise was not changed (its multiplier stays at $1$): a tenfold increase on the
+attitude hardly moved the numbers.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \caption{NEES per degree of freedom, planar and six-degree-of-freedom models (they agree), 100 flights per
+    case: before the tuning $\to$ after it. The 95\% band of the average over $300$ degrees of freedom is
+    $0.846$ to $1.166$.}
+    \label{tab:control:ekf:tuning}
+    \begin{tabular}{lccc}
+        \textbf{Group} & \textbf{Burn} & \textbf{Coast} & \textbf{Descent} \\
+        \hline
+        Position & $0.96 \to 0.85$ & $1.20 \to 1.05$ & $1.27 \to 1.08$ \\
+        Velocity & $0.70 \to 0.74$ & $1.00 \to 0.91$ & $1.79 \to 1.08$ \\
+        Attitude & $1.29 \to 0.95$ & $1.67 \to 1.04$ & $1.40 \to 1.00$ \\
+    \end{tabular}
+\end{table}
+
+After the tuning every phase is in the band except the velocity during the burn. That value, $0.74$, is
+conservative: the pad prior of $0.05$\,m/s is larger than the real error of an ideally aligned start, and the
+filter was left on the safe side. The innovations (NIS) are $0.94$ to $1.02$ per degree of freedom, and the
+offsets of the filter converge. The GPS loss is conservative during the blind phase and back in the band after
+it. The barometer port error is still not caught: its position NEES reaches $8.3$, and the NIS is $49$ to $117$.
+This is an unmodelled error, so the consistency check is expected to fail on it; a correction is for the user to
+decide, as above.

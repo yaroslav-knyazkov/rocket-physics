@@ -345,14 +345,14 @@ the code, listed there.
 \begin{itemize}
     \item The Reynolds number is fixed at one altitude, so the table is a function of Mach number
           only. A live Reynolds number needs the table to depend on altitude too.
-    \item Lift and centre of pressure above Mach~1: the supersonic fin equations (3.41) to (3.49). The fin slope
-          (3.41) is coded (\S\ref{model:aerodynamics:buildup}); the rest is being worked on: the supersonic
-          fin factors $K_1$ to $K_3$ and the move of the fin centre of pressure with Mach number.
-    \item The move of the fin centre of pressure above Mach~$0.5$ (3.35, 3.36).
-    \item Drag and lift at an angle of attack: the angle-of-attack factor of the drag (the thesis gives
-          it only in words), the factor $\sin\alpha / \alpha$ and the lift of long bodies (3.26,
-          3.27). The 3DOF and 6DOF models are coded now (\S\ref{sec:systems-flight:m2}), so only the data
-          and the formulas remain open.
+    \item Implemented (\S\ref{model:aerodynamics:incidence}): the supersonic fin equations (3.41) to (3.49),
+          with the closed-form factors $K_1$ to $K_3$, the transonic quartic from Mach $0.9$ to $1.5$, and the
+          move of the fin centre of pressure with Mach number (3.35, 3.36). Open: a comparison of the
+          results with OpenRocket's own output on a reference rocket.
+    \item Implemented (\S\ref{model:aerodynamics:incidence}): the angle-of-attack factor of the axial drag
+          (\S3.4.7 of the thesis), the Galejs lift of long bodies (3.26, 3.27), and the factor $\sin\alpha/\alpha$
+          of the body slope. Open: the user table of $C_A$ over $0$ to $180^\circ$ needs data from a wind tunnel
+          or CFD (\S\ref{sec:backlog:aero-tables}).
     \item The factor $n_f / 2$ of the fin slope holds for three or more fins. Check or refuse two
           fins.
     \item Check the $C_3$ tables against the report of Stoney, and the fit of the nose drag below

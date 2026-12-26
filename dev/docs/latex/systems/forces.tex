@@ -137,30 +137,32 @@ vector across the axis in the direction of the sideways flow $(0, v, w)$,
 %
 \begin{equation}
     \label{eq:aero:normal-force}
-    \bm{F}^{\,r}_{\text{normal}} = -\,\bar{q}\, S_{\text{ref}}\, C_{N\alpha}(\mathit{Ma})\, \alpha_t\,
-        \hat{\bm{e}}_\perp ,
+    \bm{F}^{\,r}_{\text{normal}} = -\,\bar{q}\, S_{\text{ref}}\, C_N(\mathit{Ma}, \alpha_t)\, \hat{\bm{e}}_\perp ,
     \qquad
     \hat{\bm{e}}_\perp = \frac{(0, v, w)}{\sqrt{v^2 + w^2}} .
 \end{equation}
 %
-The normal force points against the sideways flow. Its slope $C_{N\alpha}$ is the Barrowman slope
-$C_{Z_\alpha}$ of \S\ref{model:aerodynamics:coefficients}, and the lever arm of the normal force is the
-distance from the centre of mass to the centre of pressure at the station $x_{\text{cp}}(\mathit{Ma})$:
+The normal force points against the sideways flow. Its coefficient $C_N$ is not linear in $\alpha_t$: it
+is the sum of the body, the Galejs lift and the fin terms of \eqref{eq:aero:normal-force-alpha}, and at
+small angles its slope is the Barrowman slope $C_{Z_\alpha}$ of \S\ref{model:aerodynamics:coefficients}.
+The lever arm of the normal force is the distance from the centre of mass to the centre of pressure at
+the station $x_{\text{cp}}(\mathit{Ma}, \alpha_t)$, which moves with the angle:
 %
 \begin{equation}
     \label{eq:aero:normal-moment}
     \bm{M}^{\,r}_{\text{normal}} = \bm{r}_{\text{cp}} \times \bm{F}^{\,r}_{\text{normal}} ,
     \qquad
-    \bm{r}_{\text{cp}} = (x_{\text{cg}} - x_{\text{cp}}(\mathit{Ma}))\, \bm{e}_{rx} .
+    \bm{r}_{\text{cp}} = (x_{\text{cg}} - x_{\text{cp}}(\mathit{Ma}, \alpha_t))\, \bm{e}_{rx} .
 \end{equation}
 %
-The small-angle limit of this split is the linear model of \S\ref{model:aerodynamics:linearized}. The
-axial coefficient is $C_A = C_{X_0}$ for the present code. Its dependence on $\alpha_t$ is not included
-(\S\ref{model:aerodynamics:coeffs}).
-\simtodo{decision D5 of the architecture (\S15) is to use OpenRocket's correction of the axial drag at
-incidence by default, with a user table overriding it. The fragment of this section says $C_A = C_{D0}$
-until that correction is sourced. The text above follows the fragment; the correction is still to be
-added, and the drag at incidence is under-predicted until then.}
+The small-angle limit of this split is the linear model of \S\ref{model:aerodynamics:linearized}. The axial
+coefficient is the zero-angle coefficient times the multiplier of \eqref{eq:aero:axial-multiplier}, which
+changes sign beyond $90^\circ$. The drag along the relative wind is then
+$C_D = C_A\cos\alpha_t + C_N\sin\alpha_t$ (\S\ref{model:aerodynamics:incidence}).
+\simtodo{the earlier draft had the axial coefficient equal to $C_{X_0}$ at every angle, and the normal force
+linear in $\alpha_t$. Both are replaced: the axial multiplier and the nonlinear normal force of OpenRocket are
+in the code, with a user table for $C_A$ overriding the multiplier (decision D5). The earlier form under-predicted
+the drag at incidence, and pushed the axial force the wrong way beyond $90^\circ$.}
 
 \subsubsection{Moments}
 \label{sec:systems-flight:moments}
@@ -311,7 +313,7 @@ $\bm{r}_p$ (N\,m)}
 pitch plane $\alpha_z$ is written $\alpha$}
 \nomenclature[D]{$\alpha_t$, $\varphi$}{Total angle between axis and flow, and the side of the rocket on
 which the flow meets it (rad)}
-\nomenclature[F]{$C_A$, $C_{N\alpha}$}{Axial coefficient at the total angle of attack, and the normal-force
-slope per radian (dimensionless); $C_{N\alpha}$ is the Barrowman slope $C_{Z_\alpha}$}
+\nomenclature[F]{$C_A$, $C_N$}{Body-axis axial coefficient and normal-force coefficient at the total angle of
+attack (dimensionless); the normal slope at small angle is the Barrowman slope $C_{Z_\alpha}$}
 \nomenclature[E]{$\bm{F}^{\,r}_{\text{axial}}$, $\bm{F}^{\,r}_{\text{normal}}$}{Aerodynamic force along the
 axis and across it, in rocket axes (N)}

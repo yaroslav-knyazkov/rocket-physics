@@ -110,14 +110,14 @@ through the scenario (\S\ref{model:aerodynamics:cfd}), it does not call the buil
 \paragraph{Limits of the method.} Read these before using a number from it.
 %
 \begin{itemize}
-    \item \emph{Zero angle of attack.} The drag is the drag of a rocket that flies straight along its
-          axis. The thesis has a factor for drag at an angle (its \S3.4.7). It is not included. The
-          thesis gives that factor only in words, without coefficients.
-    \item \emph{Lift above Mach~1.} The slope of the fins (3.40) contains
-          $\beta = \sqrt{1 - \mathit{Ma}^2}$, which is real only for $\mathit{Ma} \le 1$. Above it the
-          supersonic fin slope of the paragraph below is used, and the build-up runs up to
-          $\mathit{Ma} = 3$. Beyond the Mach range of the data in use the code raises an error and does
-          not extrapolate.
+    \item \emph{Zero angle of attack.} The table of $C_{X_0}$ is the drag of a rocket that flies straight
+          along its axis. Its dependence on the angle of attack (the factor of the thesis, \S3.4.7,
+          which the thesis gives only in words) is in \S\ref{model:aerodynamics:incidence}.
+    \item \emph{Lift above Mach~1.} The subsonic slope of the fins (3.40) contains
+          $\beta = \sqrt{1 - \mathit{Ma}^2}$, which is real only for $\mathit{Ma} \le 1$. From
+          $\mathit{Ma} = 0.9$ to $1.5$ and above, the fin slope is the transonic and supersonic one of
+          \S\ref{model:aerodynamics:incidence}, and the build-up runs up to $\mathit{Ma} = 3$. Beyond the
+          Mach range of the data in use the code raises an error and does not extrapolate.
     \item \emph{Friction switches at Mach~1.} The thesis changes from the subsonic to the supersonic
           correction at $\mathit{Ma} = 1$, without a blend. The result has a kink there. That is
           real and expected.
@@ -144,31 +144,18 @@ through the scenario (\S\ref{model:aerodynamics:cfd}), it does not call the buil
           number.
     \item \emph{Fins.} The factor $n_f / 2$ in the fin slope holds for three or more fins, evenly
           spaced. The code uses it for any number of fins.
-    \item \emph{Not included in the lift:} the correction of the thesis for the lift of long bodies
-          (Galejs, (3.26) and (3.27)), the factor $\sin\alpha / \alpha$, and the move of the fin
-          centre of pressure above Mach~$0.5$ (3.35, 3.36). The first two vanish at zero angle. The
-          third one moves $x_{\text{cp}}$ aft at high speed, so $x_{\text{cp}}$ and the static margin
-          are less accurate above Mach~$0.5$.
+    \item \emph{Included in the lift now:} the Galejs lift of the body, the factor $\sin\alpha / \alpha$
+          of the body slope (it enters as $\sin\alpha$), and the move of the fin centre of pressure with
+          Mach number. All three are in \S\ref{model:aerodynamics:incidence}, with their own limits.
 \end{itemize}
 
-\paragraph{Supersonic fin slope.} For $\mathit{Ma} \ge 1.5$ the slope of a single fin at small angle
-(the thesis, equation (3.41), at $\alpha \to 0$) is
-%
-\begin{equation}
-    \label{eq:aero:fin-cna-supersonic}
-    \left( C_{N\alpha} \right)_1 = \frac{A_{\text{fin}}}{A_{\text{ref}}}\, \frac{2}{\beta} ,
-    \qquad
-    \beta = \sqrt{\mathit{Ma}^2 - 1} ,
-\end{equation}
-%
-with $A_{\text{fin}}$ the area of the fin. Between $\mathit{Ma} = 1$ and $1.5$ the slope is linear in
-$\mathit{Ma}$, joining the subsonic value at $\mathit{Ma} = 1$ to the value of the formula above at
-$\mathit{Ma} = 1.5$. That bridge is a choice of this project and not in the thesis.
-\restodo{check the bridge between Mach 1 and 1.5 against a supersonic reference; it is an
-interpolation chosen for this project, not a formula from the thesis.}
-\simtodo{the earlier draft ended the lift at Mach 1 and refused any higher Mach number. The supersonic fin
-slope is now used up to Mach 3 for the build-up. A user table (CFD or wind tunnel) overrides the build-up
-at any Mach number it covers, and a flight Mach number outside the data is a \texttt{ModelError}.}
+\paragraph{Supersonic fin slope.} The single-fin slope above $\mathit{Ma} = 1$ is not the subsonic
+form (3.40). It is the Busemann slope with angle-of-attack terms, given with the transonic
+bridge in \S\ref{model:aerodynamics:incidence} (\eqref{eq:aero:fin-cna-supersonic}).
+\simtodo{the earlier draft ended the lift at Mach 1 and used a straight-line bridge from Mach 1 to 1.5
+for the fins. The supersonic fin slope is now used up to Mach 3 for the build-up, with a quartic bridge
+from Mach 0.9 to 1.5. A user table (CFD or wind tunnel) overrides the build-up at any Mach number it
+covers, and a flight Mach number outside the data is a \texttt{ModelError}.}
 
 \paragraph{Reference area and the area of each part.}
 %
@@ -536,6 +523,190 @@ root, with $x_{\text{sw}}$ the sweep distance of \eqref{eq:aero:fin-pressure}:
 
 For a trapezoidal fin this is Barrowman's formula. The thesis writes it as an integral so that it also
 holds for other fin shapes. The slopes and stations of all parts go into \eqref{eq:aero:cna-sum}.
+
+\subsubsection{Drag and normal force at an angle of attack}
+\label{model:aerodynamics:incidence}
+
+The build-up of \S\ref{model:aerodynamics:buildup} gives the coefficients at zero angle and the fin slope
+at small angle. The flight needs them at any angle, up to $180^\circ$, because a rocket that turns over
+at apogee falls tail first. This model is the one the planar and six-degree-of-freedom loads use
+(\S\ref{sec:systems-flight:forces}). It follows OpenRocket: the axial coefficient is the zero-angle
+coefficient times a multiplier, and the normal force is built from the body, the Galejs lift of the
+body, and the fins. The sources are Niskanen, \emph{Development of an Open Source model rocket
+simulation software} (M.Sc. thesis, Helsinki University of Technology, 2009), which OpenRocket's
+technical documentation is based on; its \S3.4.7 and the equations cited below; and the OpenRocket
+source files \texttt{BarrowmanDragCalculator}, \texttt{FinSetCalc}, \texttt{SymmetricComponentCalc} and
+\texttt{RocketComponentCalc}.
+\restodo{confirm that the technical documentation and the thesis are one document, as the architecture
+says, and state the OpenRocket release whose source was read. The draft has no version.}
+
+\paragraph{Axial coefficient.} The wind-axis drag is not computed on its own. It follows from the two
+body-axis coefficients of \eqref{eq:aero:axial} and \eqref{eq:aero:normal-force}:
+%
+\begin{equation}
+    C_D = C_A \cos\alpha_t + C_N \sin\alpha_t , \qquad
+    C_L = C_N \cos\alpha_t - C_A \sin\alpha_t .
+\end{equation}
+%
+The rise of drag with the angle comes mostly from the normal force. A user table of the axial coefficient
+must therefore hold $C_A$, not $C_D$. OpenRocket's multiplier of the zero-angle coefficient is
+%
+\begin{equation}\label{eq:aero:axial-multiplier}
+    C_A(\mathit{Ma}, \alpha_t) = \operatorname{sgn}\!\left(\tfrac{\pi}{2} - \alpha_t\right)
+      f_{\text{ax}}(\bar\alpha)\, C_{X_0}(\mathit{Ma}) ,
+    \qquad
+    f_{\text{ax}}(\bar\alpha) =
+    \begin{cases}
+      1 + 0.3\, t^2 (3 - 2t), & t = \bar\alpha / \alpha^\ast ,\ \bar\alpha < \alpha^\ast \\[2pt]
+      1.3\, u^3 (4 - 3u), & u = \dfrac{\pi/2 - \bar\alpha}{\pi/2 - \alpha^\ast} ,\ \alpha^\ast \le \bar\alpha \le \tfrac{\pi}{2}
+    \end{cases}
+\end{equation}
+%
+with $\bar\alpha = \alpha_t$ for $\alpha_t \le \pi/2$, $\bar\alpha = \pi - \alpha_t$ otherwise, and
+$\alpha^\ast = 17^\circ$ (thesis \S3.4.7). The factor rises from $1$ to $1.3$ at $17^\circ$ and falls to
+$0$ at $90^\circ$, with zero slope at all three points. Above $90^\circ$ (tail first) the axial force
+changes sign and still opposes the motion. The multiplier is the same polynomial as OpenRocket's,
+evaluated from its end conditions.
+
+\paragraph{Normal force.} The normal coefficient is not linear in $\alpha_t$. Three parts are added.
+The body potential lift is the slope of the body times $\sin\alpha_t$, as in \eqref{eq:aero:cna-sum}.
+The Galejs lift of a long body (thesis (3.26), (3.27)) acts on the planform of each body component,
+at its centroid, not at its slope station. With $K_{\text{G}} = 1.1$ and the planform area
+$A_{\text{plan},i} = \int 2 r(x)\,\mathrm{d}x$ of component $i$:
+%
+\begin{equation}\label{eq:aero:body-lift}
+    C_{N,g,i} = \chi\, K_{\text{G}}\, \frac{A_{\text{plan},i}}{S_{\text{ref}}}\, \sin^2\alpha_t , \qquad
+    X_{\text{plan},i} = \frac{\int x\, 2 r(x)\,\mathrm{d}x}{A_{\text{plan},i}} , \qquad
+    \chi = \begin{cases}
+      (\mathit{Ma}/0.05)^2 & \mathit{Ma} < 0.05,\ \alpha_t > \pi/4 \\
+      1 & \text{otherwise}
+    \end{cases}
+\end{equation}
+%
+The factor $\chi$ is OpenRocket's apogee guard, kept as it is. It tests the raw angle, not the angle folded
+into $[0, \pi/2]$. Below $\mathit{Ma} = 0.05$ it switches on at $45^\circ$ but not at $135^\circ$, so
+$C_N(\pi - \alpha_t) = C_N(\alpha_t)$ holds only for $\mathit{Ma} \ge 0.05$. The guard is continuous in Mach:
+$\chi = 1$ at $\mathit{Ma} = 0.05$. The fins carry the normal force at their own angle
+$\alpha_f = \min(\alpha_t, \pi - \alpha_t, \alpha_s)$, with stall at $\alpha_s = 20^\circ$: above the stall
+the fin force stays at its value there. The total and its centre of pressure are
+%
+\begin{equation}\label{eq:aero:normal-force-alpha}
+    C_N = \sum_i C_{Z_\alpha,i}\, \sin\alpha_t + \sum_i C_{N,g,i} + C_{Z_\alpha,F}(\mathit{Ma}, \alpha_f)\,\alpha_f ,
+    \qquad
+    x_{\text{cp}} = \frac{\sum_i C_{Z_\alpha,i}\, X_i \sin\alpha_t + \sum_i C_{N,g,i}\, X_{\text{plan},i}
+      + C_{Z_\alpha,F}\,\alpha_f\, X_F}{C_N} ,
+\end{equation}
+%
+where $C_{Z_\alpha,i}$ and $X_i$ are the slope and station of \eqref{eq:aero:cna-component} and
+\eqref{eq:aero:cp-component}, and $C_{Z_\alpha,F}$ and $X_F$ are the slope and centre of pressure of the
+fin set at its Mach number. As $\alpha_t \to 0$ the centre of pressure tends to the slope-weighted mean of
+\eqref{eq:aero:cna-sum}. The kink at the fin stall ($20^\circ$) is real and kept, as in OpenRocket.
+
+\paragraph{Fin slope, transonic and supersonic.} The fin-set slope below $\mathit{Ma} = 0.9$ is
+\eqref{eq:aero:fin-cna}, with $\beta$ as there. The single-fin slope above it, with $A_{\text{fin}}$ the fin area,
+$S_{\text{ref}}$ the reference area and $\alpha_f$ the fin angle, is, for $\mathit{Ma} \ge 1.5$,
+%
+\begin{equation}\label{eq:aero:fin-cna-supersonic}
+    (C_{Z_\alpha})_1 = \frac{A_{\text{fin}}}{S_{\text{ref}}} \left( K_1 + K_2\, \alpha_f + K_3\, \alpha_f^2 \right) ,
+\end{equation}
+%
+with the Busemann coefficients of third-order theory (thesis (3.41)-(3.49)), in closed form,
+%
+\begin{equation}\label{eq:aero:busemann}
+    K_1 = \frac{2}{B} , \quad
+    K_2 = \frac{(\gamma + 1)\,\mathit{Ma}^4 - 4 B^2}{4 B^4} , \quad
+    K_3 = \frac{(\gamma + 1)\,\mathit{Ma}^8 + (2\gamma^2 - 7\gamma - 5)\,\mathit{Ma}^6 + 10(\gamma + 1)\,\mathit{Ma}^4 + 8}{6 B^7} ,
+    \quad B = \sqrt{\mathit{Ma}^2 - 1},\ \gamma = 1.4 .
+\end{equation}
+%
+OpenRocket interpolates these linearly on a grid of $0.1$ in Mach number. The closed form differs from the grid
+by up to $5.5\%$ in $K_3$ near $\mathit{Ma} = 1.55$, and the difference is the reason it is used here.
+Between $\mathit{Ma} = 0.9$ and $1.5$ the slope is a quartic $P(\mathit{Ma}, \alpha_f)$ that joins the subsonic
+slope to the supersonic one, with five conditions:
+%
+\begin{equation}\label{eq:aero:fin-cna-transonic}
+    \begin{aligned}
+        & P(0.9) = (C_{Z_\alpha})_1^{\text{sub}}(0.9) ,\qquad
+        P'(0.9) = \frac{\mathrm{d}\,(C_{Z_\alpha})_1^{\text{sub}}}{\mathrm{d}\mathit{Ma}}(0.9) ,\qquad
+        P''(0.9) = 0 , \\
+        & P(1.5) = (C_{Z_\alpha})_1^{\text{sup}}(1.5, \alpha_f) ,\qquad
+        P'(1.5) = -\frac{A_{\text{fin}}}{S_{\text{ref}}}\, \frac{2\cdot 1.5}{(1.5^2 - 1)^{3/2}} .
+    \end{aligned}
+\end{equation}
+%
+The derivative at $\mathit{Ma} = 1.5$ is that of the $K_1$ term alone, as in OpenRocket. The fin-set slope
+is $C_{Z_\alpha,F} = (C_{Z_\alpha})_1\,\frac{n_f}{2}\, k_{ff}\, K_T$ with the factors of
+\eqref{eq:aero:fin-cna}.
+\restodo{check whether $K_T$ depends on Mach number above $1$: the architecture writes $K_T(B)$, while the
+thesis (3.56) is written in $\beta$. Also check the factor $2$ in the aspect ratio of the centre of pressure
+below against the thesis (3.35).}
+
+\paragraph{Centre of pressure of the fins with Mach number.} The fin centre of pressure is the fraction
+$\xi(\mathit{Ma})$ of the mean aerodynamic chord $c_{\text{MAC}}$, behind the leading edge of the MAC, which lies
+at $x_{\text{LE}}$ from the root leading edge. With $x_{\text{sw}}$ the sweep distance, $c_r$ and $c_t$ the root and
+tip chords, and $\mathit{AR} = 2 s_f^2 / A_{\text{fin}}$ the aspect ratio (thesis (3.35), (3.36), with the
+regularisation of the current OpenRocket code):
+%
+\begin{equation}\label{eq:aero:fin-cp-mach}
+    X_F = x_{\text{fin}} + x_{\text{LE}} + c_{\text{MAC}}\, \xi(\mathit{Ma}) ,
+    \qquad
+    x_{\text{LE}} = \frac{x_{\text{sw}}}{3}\, \frac{c_r + 2 c_t}{c_r + c_t} ,
+    \qquad
+    c_{\text{MAC}} = \frac{2}{3}\, \frac{c_r^2 + c_r c_t + c_t^2}{c_r + c_t} ,
+\end{equation}
+%
+\begin{equation}
+    \xi(\mathit{Ma}) =
+    \begin{cases}
+      0.25, & \mathit{Ma} \le 0.5 \\
+      Q(\mathit{Ma}), & 0.5 < \mathit{Ma} < 2 \\
+      G(\mathit{AR}\, B), & \mathit{Ma} \ge 2
+    \end{cases}
+    \qquad
+    G(x) =
+    \begin{cases}
+      0.25, & x \le 0.84 \\
+      \text{cubic Hermite}, & 0.84 < x < 1 \\
+      \dfrac{x - 0.67}{2x - 1}, & x \ge 1
+    \end{cases}
+\end{equation}
+%
+with $B = \sqrt{\mathit{Ma}^2 - 1}$, as above. The cubic joins $G(0.84) = 0.25$, with zero slope, to the
+empirical expression and its slope at $x = 1$, which removes the pole of the empirical expression at
+$x = 1/2$. Below $\mathit{Ma} = 0.5$ the centre of pressure is at $x_{\text{fin}} + x_{\text{LE}} + c_{\text{MAC}}/4$,
+which is the Barrowman point of \eqref{eq:aero:fin-cp}. $Q$ is a quintic on $\tau = (\mathit{Ma} - 0.5)/1.5$, with
+$\delta = G(\sqrt{3}\,\mathit{AR}) - 0.25$ and the normalised end slope $\sigma = \sqrt{3}\,\mathit{AR}\, G'(\sqrt{3}\,\mathit{AR})$.
+It has $Q(0.5) = 0.25$ with zero slope there, and value, slope, $Q''$ and $Q'''$ matching at $\mathit{Ma} = 2$:
+%
+\begin{equation*}
+    Q = 0.25 + (10\delta - 6\sigma)\tau^2 + (14\sigma - 20\delta)\tau^3 + (15\delta - 11\sigma)\tau^4 + (3\sigma - 4\delta)\tau^5
+    \quad (\sigma \le \tfrac53 \delta), \qquad
+    Q = 0.25 + \delta \left[\tfrac{10}{3}\tau^3 - \tfrac{10}{3}\tau^4 + \tau^5\right]^{3\sigma/(5\delta)}
+    \quad (\sigma > \tfrac53 \delta),
+\end{equation*}
+%
+and $Q = 0.25$ if $\delta \le 0$. The second form keeps $Q$ monotone for low-aspect-ratio fins, where the
+quintic would first move the centre of pressure forward.
+
+\paragraph{User tables at an angle.} A user table of $C_A(\mathit{Ma}, \alpha_t)$ replaces
+\eqref{eq:aero:axial-multiplier}. It must cover $0$ to $180^\circ$ and hold the body-axis $C_A$. A table
+of the normal slope alone keeps the linear form $C_N = c_{N\alpha}(\mathit{Ma})\,\alpha_t$ with a table of
+$x_{\text{cp}}(\mathit{Ma})$; it does not use \eqref{eq:aero:normal-force-alpha}. Outside the grid of a table the
+code raises a \texttt{ModelError}, as for the other tables of this model.
+
+\nomenclature[F]{$C_D$, $C_L$}{Drag and lift coefficients on the relative wind (dimensionless, on $S_{\text{ref}}$)}
+\nomenclature[F]{$f_{\text{ax}}$, $\alpha^\ast$}{Multiplier of the zero-angle axial coefficient with the angle of
+attack, and its knee at $17^\circ$ (dimensionless; rad)}
+\nomenclature[F]{$\chi$, $K_{\text{G}}$}{Apogee guard of the body lift, and the Galejs constant $1.1$ (dimensionless)}
+\nomenclature[A]{$A_{\text{plan},i}$, $X_{\text{plan},i}$}{Planform area of a body component and the station of its
+centroid (m\textsuperscript{2}, m)}
+\nomenclature[F]{$\alpha_s$, $\alpha_f$}{Stall angle of the fins ($20^\circ$) and the angle of each fin (rad)}
+\nomenclature[F]{$K_1$, $K_2$, $K_3$, $B$, $\gamma$}{Busemann coefficients of the supersonic fin slope, $B = \sqrt{\mathit{Ma}^2-1}$, and the ratio of
+specific heats $1.4$ (dimensionless)}
+\nomenclature[F]{$P$, $G$, $Q$, $\xi$}{Transonic quartic of the fin slope, the empirical function and the
+quintic of the fin centre of pressure, and the fraction $\xi$ of $c_{\text{MAC}}$ (dimensionless)}
+\nomenclature[A]{$\mathit{AR}$, $c_{\text{MAC}}$, $x_{\text{LE}}$, $X_F$}{Aspect ratio of a fin, mean aerodynamic chord,
+station of its leading edge, and station of the centre of pressure of the fin set (m, dimensionless for $\mathit{AR}$)}
 
 \subsubsection{Coefficient tables}
 \label{model:aerodynamics:cfd}
