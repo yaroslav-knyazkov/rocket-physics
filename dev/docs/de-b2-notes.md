@@ -24,3 +24,18 @@ Rows of §13.3/§13.4 and where they are covered: torque-free axisymmetric/H and
   angle bound.
 - Spec 13.4 weathercock row (monotone apogee convergence, scaling `|C_mq|` too) stays as in de-a4-notes: the position under
   power is used and `C_Na` only is scaled.
+
+## QA batch 2 fixes
+
+- B2-D1: `csv_export._sources` skips `FlightHistory.body` in the dataclass loop and yields each body series
+  (`alpha`, `beta`, `alpha_total`, `x_cg`, `x_cp`, `static_margin`, `pitch_moment`, `pitch_rate`) as its own column;
+  units added to `quantities.py` (rad, m aft of nose, cal, N m, rad/s). Attitude `q_0..q_3` (scalar first) and
+  `omega_x/y/z` already came from the state layout. No Euler columns (quaternion only). Point CSV unchanged.
+  `test_presentation_csv.py` column count now `len(fields) - 3 + len(body)`.
+- `crosswind_dropped` / `out_of_plane_force` are NOT in `FlightHistory.body` (planar-only, and the QA test requires
+  planar and 6DOF CSVs to have identical columns); units are in `quantities.py` if they are added later.
+- B2-D2: `check_damping_step(..., roll=False)` for planar (pitch damping only), called from `_RigidBody.check_step`;
+  xfail removed from the QA test.
+- B2-D3: unchanged, as agreed.
+- Plots: simulation-3 venv (matplotlib 3.11, pytest) with PYTHONPATH on dof-ekf: all 13 single-flight plot functions run
+  on planar and 6DOF results; `test_presentation_plots.py` 60 passed. Nothing to fix.

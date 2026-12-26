@@ -161,6 +161,7 @@ class _RigidBody:
 
     def check_step(self, sources: ForceSources, t: float, y: np.ndarray, dt: float) -> None:
         check_step_size(sources, self.rigid, t, y, dt)
+        check_damping_step(sources, self.rigid, t, y, dt, roll=False)
 
 
 class Planar(_RigidBody):

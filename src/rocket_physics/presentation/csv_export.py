@@ -177,8 +177,10 @@ def _sources(
     if info is not None:
         history = info.history
         for item in fields(history):
-            if item.name != "t":
+            if item.name not in ("t", "body"):
                 yield known(item.name, getattr(history, item.name))
+        for name, values in history.body.items():  # rigid-body flights only
+            yield known(name, np.asarray(values))
     for name, values in trajectory.aux.items():
         yield known(name, np.asarray(values)[0])
 

@@ -201,26 +201,31 @@ def pitch_frequency(
 
 
 def aerodynamic_decay_rate(
-    sources: ForceSources, rigid: RigidBodyModels, t: float, y: np.ndarray
+    sources: ForceSources, rigid: RigidBodyModels, t: float, y: np.ndarray, roll: bool = True
 ) -> np.ndarray:
     """The fastest rate (1/s) at which aerodynamic damping removes body rate, per member:
-    `q S d^2 / (2 V) max(|C_lp| / I_xx, |C_mq| / I_yy)`. It grows with speed."""
+    `q S d^2 / (2 V) max(|C_lp| / I_xx, |C_mq| / I_yy)`. It grows with speed. A planar run has
+    no roll (`roll=False`): only the pitch damping counts."""
     _, air, _ = air_around(sources, t, y[:, 0:3], y[:, 3:6])
     _, inertia = rigid.mass.at(y[:, 6])
     speed = np.where(air.speed > 0.0, air.speed, np.inf)
     dynamic_pressure = 0.5 * air.state.density * air.speed**2  # type: ignore[union-attr]
     scale = dynamic_pressure * rigid.reference_area * rigid.reference_diameter**2 / (2.0 * speed)
-    return scale * np.maximum(
-        abs(rigid.c_lp) / inertia[:, 0, 0], abs(rigid.c_mq) / inertia[:, 1, 1]
-    )
+    pitch = abs(rigid.c_mq) / inertia[:, 1, 1]
+    return scale * (np.maximum(abs(rigid.c_lp) / inertia[:, 0, 0], pitch) if roll else pitch)
 
 
 def check_damping_step(
-    sources: ForceSources, rigid: RigidBodyModels, t: float, y: np.ndarray, dt: float
+    sources: ForceSources,
+    rigid: RigidBodyModels,
+    t: float,
+    y: np.ndarray,
+    dt: float,
+    roll: bool = True,
 ) -> None:
     """Refuse a step in which the damping of the body rate (roll especially: `I_xx` is small)
     would be integrated unstably: `lambda dt` over `MAX_DECAY_DT`."""
-    worst = float(np.max(aerodynamic_decay_rate(sources, rigid, t, y), initial=0.0))
+    worst = float(np.max(aerodynamic_decay_rate(sources, rigid, t, y, roll), initial=0.0))
     if worst * dt > MAX_DECAY_DT:
         raise ModelError(
             f"the time step {dt:g} s is too long for the aerodynamic damping: it removes body "

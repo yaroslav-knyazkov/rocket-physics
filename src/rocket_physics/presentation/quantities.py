@@ -28,6 +28,17 @@ QUANTITIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "axis_elevation": ("rad", ()),
     "axis_azimuth": ("rad", ()),
     "chute_cd_area": ("m^2", ()),
+    # rigid-body flights (planar, 6DOF); angles of attack from the air-relative velocity
+    "alpha": ("rad", ()),
+    "beta": ("rad", ()),
+    "alpha_total": ("rad", ()),
+    "x_cg": ("m", ()),  # aft of the nose
+    "x_cp": ("m", ()),
+    "static_margin": ("cal", ()),
+    "pitch_moment": ("N m", ()),
+    "pitch_rate": ("rad/s", ()),
+    "crosswind_dropped": ("m/s", ()),
+    "out_of_plane_force": ("N", ()),
     "estimated_height": ("m", ()),
     "estimated_speed": ("m/s", ()),
     "airbrake_extension": ("-", ()),

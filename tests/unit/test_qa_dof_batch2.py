@@ -93,16 +93,14 @@ def test_rigid_flight_csv_has_attitude_rate_and_angle_columns(tmp_path: Path) ->
 
 def test_planar_and_6dof_csv_agree_without_crosswind() -> None:
     planar, sixdof = flight_columns(_fly("planar")), flight_columns(_fly("6dof"))
-    assert list(planar) == list(sixdof)
-    for name in planar:
+    # planar alone reports what its plane lock drops: the crosswind and the out-of-plane force
+    extra = [h for h in planar if h not in sixdof]
+    assert {_name(h) for h in extra} == {"crosswind_dropped", "out_of_plane_force"}
+    assert [h for h in planar if h in sixdof] == list(sixdof)
+    for name in sixdof:
         np.testing.assert_allclose(planar[name], sixdof[name], rtol=1e-8, atol=1e-8, err_msg=name)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="QA-B2-D2: planar damping step is not guarded; a huge C_mq ends in a raw numpy error",
-)
 def test_a_planar_step_too_long_for_the_damping_gives_a_readable_error() -> None:
     data = _data("planar")
     data["rocket"]["rigid_body"]["c_mq"] = -1.0e6
