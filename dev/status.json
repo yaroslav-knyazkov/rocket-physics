@@ -51,6 +51,36 @@
     }
   ],
   "decisions": [
+    [
+      {
+        "date": "2026-12-26",
+        "topic": "Входные графики",
+        "choice": "Пользователь одобрил состав входных графиков; оформить дашбордами как выходные (сделано, ветка wt/input-plots)",
+        "author": "user",
+        "user_approved": true
+      },
+      {
+        "date": "2026-12-26",
+        "topic": "Сопротивление по углу атаки (D5)",
+        "choice": "Оценить методы (MATLAB build-up пользователя, множитель OpenRocket, таблица) и выбрать самый точный — выбор делегирован оркестратору/архитектору; разрешено скачать исходники OpenRocket и techdoc.pdf через curl",
+        "author": "user",
+        "user_approved": true
+      },
+      {
+        "date": "2026-12-26",
+        "topic": "Быстрая 2D-модель и EKF N=100",
+        "choice": "Делать отдельную быструю planar-модель (ветка wt/planar-fast); EKF-исследование N=100 — после неё",
+        "author": "user",
+        "user_approved": true
+      },
+      {
+        "date": "2026-12-26",
+        "topic": "LaTeX",
+        "choice": "Вносить новые уравнения в черновик latex-rework (ветка wt/latex-de от latex-rework); ревью пользователя — по LaTeX; LaTeX в main не трогаем",
+        "author": "user",
+        "user_approved": true
+      }
+    ],
     {
       "date": "2026-12-26",
       "topic": "Слияние wt/dof-ekf в main",
