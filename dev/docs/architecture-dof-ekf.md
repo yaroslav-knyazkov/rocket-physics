@@ -710,10 +710,12 @@ sample_rate_hz = 20
 noise_std = 0.6                           # µT
 field = { total_uT = 47.0, inclination_deg = 60.0, declination_deg = 1.0, declination_std_deg = 1.0 }
 [avionics.ekf]
-baro_bias_state = false
+# baro_bias_state omitted: default None = on when a barometer is fitted (16 error states); false gives 15
 q_scale = { velocity = 1.0, angle = 1.0, accel_bias = 1.0, gyro_bias = 1.0 }
 replay_gps = true
 ```
+
+Current `baro_bias_state` default and EKF tuning: see `dev/docs/ekf-tune-notes.md`.
 
 The numbers above are the user's Table 11 values or placeholders for the example only; the field site values (`field.*`) are inputs per launch site. Sensor blocks are optional: a missing sensor is not simulated and its update does not run (an IMU is required for the EKF).
 
@@ -918,6 +920,8 @@ Recommendation: **R3** for the planar 3DOF predictor, and note that R5 is free w
 
 <a id="d5"></a>
 ### D5. Axial force at incidence (blocks A3)
+
+> **Status:** D5 is now implemented (OpenRocket axial multiplier, nonlinear C_N, supersonic fin K1-K3): see `dev/docs/architecture-alpha-drag.md`. The text below is the original decision record; the `C_A := C_D0(Ma)` placeholder in §3.3 is superseded.
 
 | Option | Pros | Cons | Cost |
 |---|---|---|---|

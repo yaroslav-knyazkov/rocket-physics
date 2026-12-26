@@ -51,6 +51,6 @@ burn_bias = 0.5
 field = { total_uT = 47.0, inclination_deg = 60.0, declination_deg = 1.0, declination_std_deg = 1.0 }
 
 [avionics.ekf]
-baro_bias_state = true
+# baro_bias_state is omitted: the default is on when a barometer is fitted (set false to drop the state)
 replay_gps = true
 q_scale = { velocity = 1.5, angle = 1.5, accel_bias = 1.0, gyro_bias = 1.0 }
