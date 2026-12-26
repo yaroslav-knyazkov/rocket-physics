@@ -30,7 +30,9 @@ plane yet, say) the step is evaluated by the reference right-hand side (`make_ri
 
 The air, the mass properties and the normal-force slope at the start of a step are worked out
 once: `check_planar_step` needs them for the step-size limits and the first RK4 stage needs them
-again at the same state (`StepCache`).
+again at the same state (`StepCache`). The stage itself takes the normal force at its own angle of
+attack (`LiftingAero.normal_force`); the slope in `Shared` is the `alpha -> 0` limit the step-size
+limits use.
 
 Implements: eq:flight:planar-constraint
 """
@@ -141,23 +143,27 @@ def fast_hold_in_plane(frame: PlaneFrame, y: np.ndarray) -> np.ndarray:
 
 class Shared(NamedTuple):
     """The state-dependent inputs both the step-size check and the first stage need: the
-    surroundings, the air, the Mach number, `x_cg`, `I_yy` and the normal-force slope and CP."""
+    surroundings, the air, the Mach number, `x_cg`, `I_yy` and the small-angle normal-force slope
+    and CP (the step-size limits use them; `None` where only a stage asked, which takes the normal
+    force at its own angle of attack instead)."""
 
     where: Conditions
     air: Air
     mach: np.ndarray
     x_cg: np.ndarray
     i_yy: np.ndarray
-    slope: np.ndarray
-    x_cp: np.ndarray
+    slope: np.ndarray | None
+    x_cp: np.ndarray | None
 
 
 def evaluate_shared(
-    sources: ForceSources, rigid: RigidBodyModels, t: float, y: np.ndarray
+    sources: ForceSources, rigid: RigidBodyModels, t: float, y: np.ndarray, limits: bool = True
 ) -> Shared:
+    """The shared inputs at `y`; `limits=False` skips the small-angle slope (a stage does not
+    read it)."""
     where, air, mach = air_around(sources, t, y[:, 0:3], y[:, 3:6])
     x_cg, i_yy = rigid.mass.pitch_properties(y[:, 6])
-    slope, x_cp = rigid.lifting.normal_slope(mach)
+    slope, x_cp = rigid.lifting.normal_slope(mach) if limits else (None, None)
     return Shared(where, air, mach, x_cg, i_yy, slope, x_cp)
 
 
@@ -190,6 +196,7 @@ def check_planar_step(rigid: RigidBodyModels, shared: Shared, t: float, dt: floa
     """The step-size limits of `check_rigid_step` (pitch oscillation, then pitch damping) from
     `shared`; same formulas, same messages."""
     air = shared.air
+    assert shared.slope is not None and shared.x_cp is not None  # the check asked for the limits
     dynamic_pressure = 0.5 * air.state.density * air.speed**2  # type: ignore[union-attr]
     stiffness = dynamic_pressure * rigid.reference_area * shared.slope * (shared.x_cp - shared.x_cg)
     omega_n = np.sqrt(np.maximum(stiffness, 0.0) / shared.i_yy)
@@ -284,7 +291,7 @@ def make_planar_rhs(
 
         shared = cache.take(sources, t, y)
         if shared is None:
-            shared = evaluate_shared(sources, rigid, t, y)
+            shared = evaluate_shared(sources, rigid, t, y, limits=False)
         air = shared.air
         state = air.state
         assert state is not None  # air_around refused a missing atmosphere
@@ -310,9 +317,10 @@ def make_planar_rhs(
         moment = offset_z * f_x - (x_cg - nozzle) * f_z
         f_x -= q_dyn * area * rigid.axial(mach, np.array([alpha_t])).item()
         sign_w = (w > 0.0) - (w < 0.0)
-        normal_force = -q_dyn * area * shared.slope.item() * alpha_t * sign_w
+        c_n, x_cp = rigid.lifting.normal_force(mach, np.array([alpha_t]))
+        normal_force = -q_dyn * area * c_n.item() * sign_w
         f_z += normal_force
-        moment -= (x_cg - shared.x_cp.item()) * normal_force
+        moment -= (x_cg - x_cp.item()) * normal_force
         if moving:
             moment += q_dyn * area * diameter * (diameter / (2.0 * speed)) * c_mq * rate
         flow = np.asarray(rigid.mass_flow_rate(t)).item() if (jet or same_flow_rate) else 0.0
@@ -365,7 +373,7 @@ def make_planar_rhs(
 
         shared = cache.take(sources, t, y)
         if shared is None:
-            shared = evaluate_shared(sources, rigid, t, y)
+            shared = evaluate_shared(sources, rigid, t, y, limits=False)
         where, air, mach, x_cg = shared.where, shared.air, shared.mach, shared.x_cg
         v_rel, speed, state = air.v_rel, air.speed, air.state
         assert state is not None  # air_around refused a missing atmosphere
@@ -387,9 +395,10 @@ def make_planar_rhs(
         f_z = thrust * thrust_z
         moment = offset_z * f_x - (x_cg - nozzle) * f_z
         f_x = f_x - dynamic_pressure * area * rigid.axial(mach, alpha_t)
-        normal_force = -dynamic_pressure * area * shared.slope * alpha_t * np.sign(w)
+        c_n, x_cp = rigid.lifting.normal_force(mach, alpha_t)
+        normal_force = -dynamic_pressure * area * c_n * np.sign(w)
         f_z = f_z + normal_force
-        moment = moment - (x_cg - shared.x_cp) * normal_force
+        moment = moment - (x_cg - x_cp) * normal_force
         arm = diameter / (2.0 * np.where(moving, speed, 1.0))
         moment = moment + np.where(moving, dynamic_pressure * area * diameter * arm, 0.0) * (
             c_mq * rate

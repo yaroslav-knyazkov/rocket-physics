@@ -338,7 +338,9 @@ def test_fin_slope_at_mach_one_is_finite_and_uses_beta_zero() -> None:
 
     fins = _find(breakdown.components, "fins")
     assert math.isfinite(fins.slope[0])
-    assert fins.slope[0] == pytest.approx(28.8, rel=1e-6)
+    # Mach 1 sits inside OpenRocket's 0.9-1.5 quartic now (architecture-alpha-drag.md 5.3); it
+    # was 28.8 (beta = 0, (3.40) up to Mach 1) before AD-2.
+    assert fins.slope[0] == pytest.approx(27.184631098871446, rel=1e-9)
 
 
 def test_fin_slope_raises_model_error_above_mach_three() -> None:
@@ -366,14 +368,18 @@ def test_fin_slope_is_supersonic_k1_from_mach_one_and_a_half() -> None:
 
 
 def test_fin_slope_is_continuous_across_the_transonic_bridge() -> None:
+    # the quartic of architecture-alpha-drag.md 5.3 replaces the old straight line 1 -> 1.5, and
+    # starts at Mach 0.9 where (3.40) ends
     geometry = _beta_fin_geometry(count=3)
-    mach = np.array([1.0, 1.25, 1.5, 3.0])
-    slope = _find(normal_force_coefficients(geometry, mach).components, "fins").slope
-    assert slope[1] == pytest.approx((slope[0] + slope[2]) / 2.0, rel=1e-9)
-    just_below = normal_force_coefficients(geometry, np.array([1.5 - 1e-9, 1.5 + 1e-9]))
-    below, above = _find(just_below.components, "fins").slope
-    assert below == pytest.approx(above, rel=1e-6)
+    slope = _find(
+        normal_force_coefficients(geometry, np.array([1.0, 1.25, 1.5, 3.0])).components, "fins"
+    ).slope
     assert np.all(np.isfinite(slope)) and slope[3] > 0.0
+    assert slope[1] != pytest.approx((slope[0] + slope[2]) / 2.0, rel=1e-3)  # not a straight line
+    for edge in (0.9, 1.5):
+        just = normal_force_coefficients(geometry, np.array([edge - 1e-9, edge + 1e-9]))
+        below, above = _find(just.components, "fins").slope
+        assert below == pytest.approx(above, rel=1e-6)
 
 
 # -- multi-fin interference (3.53)/(3.54): every table bucket -----------------------------------

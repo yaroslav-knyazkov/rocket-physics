@@ -8,15 +8,17 @@ Relative velocity in body axes $(u, v, w) = \mathbf R^{\mathsf T}(\mathbf v - \m
   \alpha_t = \operatorname{atan2}\!\left(\sqrt{v^2 + w^2},\, u\right), \quad
   \varphi = \operatorname{atan2}(v, w)
 \end{equation}
-With $q = \tfrac12 \rho |\mathbf v_{rel}|^2$, $S = A_{ref}$, $d = d_{ref}$, and $\hat{\mathbf e}_\perp = (0, v, w)/\sqrt{v^2 + w^2}$:
+With $q = \tfrac12 \rho |\mathbf v_{rel}|^2$, $S = A_{ref}$, $d = d_{ref}$, and $\hat{\mathbf e}_\perp = (0, v, w)/\sqrt{v^2 + w^2}$.
+$C_A$ is the body-axis coefficient of eq.~\ref{eq:aero:axial-multiplier} (or a user table of $C_A$), and
+$C_N(\mathit{Ma}, \alpha_t)$, $x_{cp}(\mathit{Ma}, \alpha_t)$ come from eq.~\ref{eq:aero:normal-force-alpha}:
 \begin{equation}\label{eq:aero:axial}
   \mathbf F_A = -q S\, C_A(\mathit{Ma}, \alpha_t)\, \mathbf e_x
 \end{equation}
 \begin{equation}\label{eq:aero:normal-force}
-  \mathbf F_N = -q S\, C_{N\alpha}(\mathit{Ma})\, \alpha_t\, \hat{\mathbf e}_\perp
+  \mathbf F_N = -q S\, C_N(\mathit{Ma}, \alpha_t)\, \hat{\mathbf e}_\perp
 \end{equation}
 \begin{equation}\label{eq:aero:normal-moment}
-  \mathbf M_N = \mathbf r_{cp} \times \mathbf F_N, \qquad \mathbf r_{cp} = (x_{cg} - x_{cp}(\mathit{Ma}))\,\mathbf e_x
+  \mathbf M_N = \mathbf r_{cp} \times \mathbf F_N, \qquad \mathbf r_{cp} = (x_{cg} - x_{cp}(\mathit{Ma}, \alpha_t))\,\mathbf e_x
 \end{equation}
 \begin{equation}\label{eq:aero:damping}
   \mathbf M_{damp} = q S d \,\frac{d}{2|\mathbf v_{rel}|}\,(C_{lp}\, p,\; C_{mq}\, q_r,\; C_{mq}\, r)
@@ -25,7 +27,7 @@ With $q = \tfrac12 \rho |\mathbf v_{rel}|^2$, $S = A_{ref}$, $d = d_{ref}$, and 
   \mathbf M_{roll} = q S d\, C_{l0}\, \mathbf e_x
 \end{equation}
 The point mass is the limit $\mathbf x_b = \hat{\mathbf v}_{rel}$: $\alpha_t = 0$, $\mathbf F_N = 0$, $\mathbf F_A = -q S C_{D0}\,\hat{\mathbf v}_{rel}$.
-$C_A = C_{D0}$ until the angle-of-attack correction of the axial drag is sourced (decision D5).
+At $\alpha_t = 0$ the axial multiplier is 1, so $C_A = C_{D0}$ (see de-a5.tex for $\alpha_t > 0$).
 
 \begin{equation}\label{eq:flight:rigid-loads}
   \mathbf F = \mathbf F_T + \mathbf F_A + \mathbf F_N + m\mathbf g + \mathbf F_{chute} + \textstyle\sum \mathbf F_{act} + \sum \mathbf F_{extra}, \qquad

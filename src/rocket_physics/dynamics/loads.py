@@ -11,10 +11,16 @@ The point mass is the limit of this rigid body: with the rocket axis along the r
 angle of attack is zero, the normal force and every moment vanish, and `F` equals
 `translational.total_force` exactly (same drag formula, same order of the sum).
 
-The axial coefficient `C_A(Ma, alpha)` comes from an `AxialAero`. Two adapters exist: a user table
-`c_d(Ma, alpha)` and the default `BodyDragAxial`, which is `C_A = C_D0(Ma)` with no dependence on
-the angle of attack. TODO(D5): the default is a placeholder for OpenRocket's angle-of-attack
-correction of the axial drag; its formula is not sourced yet, so it is not invented here.
+The axial coefficient `C_A(Ma, alpha)` comes from an `AxialAero` and is a **body-axis** quantity:
+the force along the wind is `C_D = C_A cos(alpha) + C_N sin(alpha)`, so most of the rise of drag
+with the angle of attack comes from the normal force (`architecture-alpha-drag.md` section 2).
+Three adapters exist: the default `OpenRocketAxial` (`C_A = f(alpha) C_D0(Ma)`, OpenRocket's signed
+multiplier, which also turns the force around for a tail-first flight), a user table `c_a(Ma,
+alpha)` (`TableAxialAero`), and `BodyDragAxial` (`C_A = C_D0(Ma)`, no angle dependence: an analytic
+oracle for tests, not the physical default).
+
+The normal force is `C_N(Ma, alpha)` at its centre of pressure `x_cp(Ma, alpha)` from
+`LiftingAero.normal_force`.
 
 Implements: eq:aero:flow-angles
 Implements: eq:aero:axial
@@ -45,6 +51,7 @@ from rocket_physics.dynamics.parachute import chute_drag_vector
 from rocket_physics.dynamics.surroundings import Conditions
 from rocket_physics.dynamics.translational import Air, ForceSources, ModelOutput, canopy_density
 from rocket_physics.errors import ConfigError, ModelError
+from rocket_physics.models.aerodynamics.openrocket.axial import axial_multiplier
 from rocket_physics.models.mass.properties import MassProperties
 from rocket_physics.models.protocols import LiftingAero
 from rocket_physics.types.frames import REST_SPEED_EPS
@@ -113,30 +120,43 @@ def flow_angles(v_rel_body: np.ndarray) -> FlowAngles:
 
 
 class AxialAero(Protocol):
-    """`C_A(Ma, alpha_t)`: the axial force coefficient of the body, both arguments `(N,)`."""
+    """`C_A(Ma, alpha_t)`: the **body-axis** axial force coefficient, both arguments `(N,)`. Not the
+    wind-axis drag: the normal force carries the rest (`C_D = C_A cos(alpha) + C_N sin(alpha)`)."""
 
     def __call__(self, mach: np.ndarray, alpha_t: np.ndarray) -> np.ndarray: ...
 
 
-class BodyDragAxial:
-    """The default axial coefficient: `C_A = C_D0(Ma)`, the drag of the point mass, the same at
-    every angle of attack.
-
-    TODO(D5): placeholder for OpenRocket's angle-of-attack correction of the axial drag; the
-    formula is not sourced yet. Replace the body of `__call__` when it is.
-    """
+class OpenRocketAxial:
+    """The default axial coefficient: OpenRocket's `C_A = f(alpha_t) C_D0(Ma)` with the signed
+    multiplier of `models/aerodynamics/openrocket/axial.py` (1 at zero angle, 1.3 at 17 degrees,
+    0 at 90 degrees, negative beyond: a tail-first flight is still braked)."""
 
     def __init__(self, drag_coefficient: Callable[[np.ndarray], np.ndarray]) -> None:
         self._drag_coefficient = drag_coefficient
 
     def __call__(self, mach: np.ndarray, alpha_t: np.ndarray) -> np.ndarray:
-        del alpha_t  # placeholder: no correction yet
+        return axial_multiplier(alpha_t) * np.asarray(self._drag_coefficient(mach), dtype=float)
+
+
+class BodyDragAxial:
+    """`C_A = C_D0(Ma)`, the drag of the point mass, the same at every angle of attack: the analytic
+    adapter (the rigid body at zero angle is the point mass), kept for tests. It is not the
+    physical default (`OpenRocketAxial` is), and for a tail-first flight it pushes along the
+    motion."""
+
+    def __init__(self, drag_coefficient: Callable[[np.ndarray], np.ndarray]) -> None:
+        self._drag_coefficient = drag_coefficient
+
+    def __call__(self, mach: np.ndarray, alpha_t: np.ndarray) -> np.ndarray:
+        del alpha_t  # no angle dependence by definition
         return np.asarray(self._drag_coefficient(mach), dtype=float)
 
 
 class TableAxialAero:
-    """A user table `c_d(Ma, alpha)` (CFD or other data), bilinear between the grid points. It
-    overrides the default. Asking outside the grid is a `ModelError`, no clamping.
+    """A user table of the **body-axis** `C_A(Ma, alpha)` (CFD or other data), bilinear between the
+    grid points. It overrides the default. A wind-axis `C_D(alpha)` must be converted first,
+    `C_A = C_D cos(alpha) - C_L sin(alpha)`. Asking outside the grid is a `ModelError`, no clamping:
+    a flight that turns over at apogee needs alpha up to 180 degrees.
 
     `c_a[i][j]` belongs to `mach[i]` and `alpha[j]` (radians, `alpha_t >= 0`)."""
 
@@ -159,7 +179,8 @@ class TableAxialAero:
             if np.any((values < grid[0]) | (values > grid[-1])):
                 raise ModelError(
                     f"the axial table covers {name} {grid[0]:g}..{grid[-1]:g}; asked for "
-                    f"{values.min():g}..{values.max():g}. Extend the table."
+                    f"{values.min():g}..{values.max():g}. Extend the table (a flight that turns "
+                    "over at apogee needs alpha up to 180 deg)."
                 )
         return self._interpolator(np.stack([mach, alpha_t], axis=-1))
 
@@ -384,14 +405,13 @@ def _normal(
     axes: BodyAxes,
     v_body: np.ndarray,
 ) -> Loads:
-    """`F_N = -q S C_N alpha_t e_perp`, `C_N = C_Na alpha_t`; `M_N = r_cp x F_N`,
-    `r_cp = (x_cg - x_cp) e_x`. `v_body` is the relative velocity in body axes (already known to
-    the caller).
+    """`F_N = -q S C_N(Ma, alpha_t) e_perp`; `M_N = r_cp x F_N`, `r_cp = (x_cg - x_cp(Ma, alpha_t))
+    e_x`. `v_body` is the relative velocity in body axes (already known to the caller).
 
     Implements: eq:aero:normal-force
     Implements: eq:aero:normal-moment
     """
-    c_n_alpha, x_cp = rigid.lifting.normal_slope(mach)
+    c_n, x_cp = rigid.lifting.normal_force(mach, flow.alpha_t)
     dynamic_pressure = 0.5 * density * speed**2
     crossflow = np.hypot(v_body[:, 1], v_body[:, 2])
     has_crossflow = crossflow > 0.0
@@ -399,7 +419,6 @@ def _normal(
     e_perp = np.zeros_like(v_body)  # zero when v = w = 0
     e_perp[:, 1] = np.where(has_crossflow, v_body[:, 1] / safe_crossflow, 0.0)
     e_perp[:, 2] = np.where(has_crossflow, v_body[:, 2] / safe_crossflow, 0.0)
-    c_n = c_n_alpha * flow.alpha_t
     force_body = -(dynamic_pressure * rigid.reference_area * c_n)[:, np.newaxis] * e_perp
     arm = np.zeros_like(v_body)
     arm[:, 0] = x_cg - x_cp

@@ -57,6 +57,43 @@ class NormalForceTable(ConfigModel):
         return self
 
 
+class AxialForceTable(ConfigModel):
+    """A user table (CFD, wind tunnel) of the **body-axis** axial coefficient `C_A` against Mach
+    and the total angle of attack; it overrides the OpenRocket multiplier. It is not the wind-axis
+    drag (`C_A = C_D cos(alpha) - C_L sin(alpha)`), and it has to reach 180 degrees for a flight
+    that turns over at apogee: there is no clamping."""
+
+    refuses_unknown_keys: ClassVar[bool] = True
+
+    mach: list[float]
+    alpha_deg: list[float]  # total angle of attack, degrees, 0 <= alpha <= 180
+    c_a: list[list[float]]  # c_a[i][j] at mach[i], alpha_deg[j]
+
+    @pydantic.model_validator(mode="after")
+    def _check_grid(self) -> AxialForceTable:
+        if len(self.mach) < 2 or len(self.alpha_deg) < 2:
+            raise ValueError("axial_table needs at least two Mach and two alpha_deg points")
+        for name, values in (("mach", self.mach), ("alpha_deg", self.alpha_deg)):
+            if any(later <= earlier for earlier, later in zip(values, values[1:], strict=False)):
+                raise ValueError(f"axial_table {name} must be strictly increasing")
+        if self.mach[0] < 0.0:
+            raise ValueError("axial_table mach must not be negative")
+        if self.alpha_deg[0] < 0.0 or self.alpha_deg[-1] > 180.0:
+            raise ValueError("axial_table alpha_deg must lie between 0 and 180")
+        if len(self.c_a) != len(self.mach):
+            raise ValueError(
+                f"axial_table c_a needs one row per Mach (got {len(self.c_a)} rows for "
+                f"{len(self.mach)} Mach values)"
+            )
+        for i, row in enumerate(self.c_a):
+            if len(row) != len(self.alpha_deg):
+                raise ValueError(
+                    f"axial_table c_a row {i} needs one column per alpha_deg (got {len(row)} "
+                    f"columns for {len(self.alpha_deg)} alpha values)"
+                )
+        return self
+
+
 class RigidBodySpec(ConfigModel):
     """The rotational-dynamics inputs of planar and 6DOF flight. No physical default: the
     damping derivatives have to be given. `c_lp` is checked by `Scenario` (6dof only)."""
@@ -68,7 +105,19 @@ class RigidBodySpec(ConfigModel):
     c_l0: float = pydantic.Field(default=0.0, allow_inf_nan=False)  # roll forcing (fin cant)
     normal_force: Literal["buildup", "table"] = "buildup"
     normal_force_table: NormalForceTable | None = None
+    axial: Literal["openrocket", "table"] = "openrocket"  # the body-axis C_A(Ma, alpha) source
+    axial_table: AxialForceTable | None = None
     jet_damping: bool = True
+
+    @pydantic.model_validator(mode="after")
+    def _check_axial_source(self) -> RigidBodySpec:
+        if self.axial == "table" and self.axial_table is None:
+            raise ValueError('axial = "table" needs an axial_table')
+        if self.axial == "openrocket" and self.axial_table is not None:
+            raise ValueError(
+                'axial_table is only used with axial = "table"; set it, or remove the table'
+            )
+        return self
 
     @pydantic.model_validator(mode="after")
     def _check_normal_force_source(self) -> RigidBodySpec:

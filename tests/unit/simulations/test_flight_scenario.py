@@ -352,3 +352,65 @@ def test_a_mach_table_with_an_atmosphere_without_speed_of_sound_fails_before_the
 def test_a_mach_independent_aero_model_still_runs_with_a_constant_atmosphere() -> None:
     data = _load_demo_rocket_data()  # constant atmosphere + linearized aero
     assert _apogee(data) > data["site"]["elevation"]
+
+
+# -- AD-6: the axial source of a rigid-body scenario ----------------------------------------------
+
+
+def _rigid_models(rigid_body: dict[str, Any]) -> Any:
+    from rocket_physics.simulations.scenario_models import (
+        resolve_scenario_models,
+        rigid_body_from_scenario,
+    )
+
+    data = _load_demo_rocket_data()
+    data["dynamics"] = "planar"
+    data["rocket"]["rigid_body"] = {
+        "c_mq": -25.0,
+        "normal_force": "table",
+        "normal_force_table": {"mach": [0.0, 3.0], "c_n_alpha": [12.0] * 2, "x_cp": [1.0] * 2},
+        **rigid_body,
+    }
+    data["motor"]["propellant_inertia"] = {"roll": 0.0004, "pitch": 0.02}
+    scenario = _scenario_from(data)
+    models = resolve_scenario_models(scenario, _builtin_registry())
+    return rigid_body_from_scenario(scenario, models), data
+
+
+def test_a_rigid_body_scenario_defaults_to_the_openrocket_axial_coefficient() -> None:
+    from rocket_physics.dynamics.loads import OpenRocketAxial
+
+    rigid, _ = _rigid_models({})
+    assert isinstance(rigid.axial, OpenRocketAxial)
+    # at 17 degrees the axial coefficient is 1.3 times the zero-angle drag
+    mach = np.array([0.0])
+    ratio = rigid.axial(mach, np.array([math.radians(17.0)])) / rigid.axial(mach, np.array([0.0]))
+    assert ratio[0] == pytest.approx(1.3)
+
+
+def test_a_user_axial_table_replaces_the_default_and_is_read_in_degrees() -> None:
+    from rocket_physics.dynamics.loads import TableAxialAero
+
+    table = {
+        "mach": [0.0, 1.0],
+        "alpha_deg": [0.0, 90.0, 180.0],
+        "c_a": [[0.5, 0.0, -0.5], [0.6, 0.0, -0.6]],
+    }
+    rigid, _ = _rigid_models({"axial": "table", "axial_table": table})
+    assert isinstance(rigid.axial, TableAxialAero)
+    got = rigid.axial(np.array([0.5, 0.0, 1.0]), np.array([math.radians(45.0), 0.0, math.pi]))
+    np.testing.assert_allclose(got, [0.275, 0.5, -0.6], atol=1e-12)  # bilinear: 0.55/2 at 45 deg
+    with pytest.raises(ModelError, match="180 deg"):
+        rigid.axial(np.array([1.5]), np.array([0.0]))
+
+
+def test_a_planar_flight_with_a_user_axial_table_runs() -> None:
+    table = {
+        "mach": [0.0, 3.0],
+        "alpha_deg": [0.0, 180.0],
+        "c_a": [[0.6, -0.6], [0.6, -0.6]],
+    }
+    _, data = _rigid_models({"axial": "table", "axial_table": table})
+    trajectory = _run(data, 2.0).trajectory
+    assert trajectory.y.shape[-1] == 14
+    assert np.all(np.isfinite(trajectory.y))

@@ -17,6 +17,7 @@ from rocket_physics.dynamics.forces import drag_force
 from rocket_physics.dynamics.loads import (
     BodyAxes,
     BodyDragAxial,
+    OpenRocketAxial,
     RigidBodyModels,
     TableAxialAero,
     ThrustGeometry,
@@ -443,3 +444,121 @@ def test_an_actuator_with_no_columns_in_the_state_starts_from_its_initial_state(
     rigid = _models(actuators={"wheels": rigid_body_loads(probe)})
     _loads((0.0, 0.0, -100.0), rigid=rigid)
     np.testing.assert_array_equal(probe.state_seen, [-1.0, -1.0])
+
+
+# -- AD-5: OpenRocket axial default, normal force at alpha (architecture-alpha-drag.md 2, 6, 8.4) --
+
+
+def test_the_openrocket_axial_is_the_signed_multiplier_times_the_zero_angle_drag() -> None:
+    axial = OpenRocketAxial(_cd)
+    mach = np.full(3, 0.5)
+    alpha = np.radians([0.0, 17.0, 170.0])
+    expected = np.array([1.0, 1.3, -1.189294]) * _cd(mach)
+    np.testing.assert_allclose(axial(mach, alpha), expected, rtol=1e-6)
+
+
+def test_body_drag_axial_stays_the_no_correction_adapter() -> None:
+    mach = np.full(2, 0.5)
+    np.testing.assert_array_equal(BodyDragAxial(_cd)(mach, np.array([0.0, 1.0])), _cd(mach))
+
+
+def _rocket_u_rigid(c_d0: float = 0.45) -> tuple[RigidBodyModels, float]:
+    from rocket_physics.config.geometry import VehicleGeometry
+    from rocket_physics.models.aerodynamics.lifting import BuildupLiftingAero
+
+    geometry = VehicleGeometry.model_validate(
+        {
+            "nose": {"length": 0.30, "base_diameter": 0.08, "shape": "haack", "shape_parameter": 0},
+            "forward_tube": {"length": 1.3221, "diameter": 0.08},
+            "fins": {
+                "count": 3,
+                "root_chord": 0.10,
+                "tip_chord": 0.10,
+                "semispan": 0.08,
+                "sweep_length": 0.0577,
+                "thickness": 0.0025,
+                "profile": "square",
+                "station": 1.5221,
+            },
+        }
+    )
+    rigid = _models(
+        lifting=BuildupLiftingAero(geometry),
+        axial=OpenRocketAxial(lambda mach: np.full_like(mach, c_d0)),
+        reference_area=geometry.reference_area,
+    )
+    return rigid, geometry.reference_area
+
+
+def _wind_axis_drag_coefficient(alpha_deg: float, mach: float, rigid: RigidBodyModels) -> float:
+    """`C_D = D / (q S)` with `D` the aerodynamic force (axial + normal terms) along `-v_rel`."""
+    speed = mach * Isa(IsaConfig()).state(np.array([1000.0])).speed_of_sound[0]
+    a = math.radians(alpha_deg)
+    # v_rel = u x_b + w z_b with x_b = Up, z_b = North: (w, 0, -u) in NED
+    breakdown, _ = _loads((speed * math.sin(a), 0.0, -speed * math.cos(a)), rigid=rigid)
+    assert breakdown.mach[0] == pytest.approx(mach, rel=1e-9)
+    force = breakdown.terms["axial"].force + breakdown.terms["normal"].force
+    along_wind = np.array([math.sin(a), 0.0, -math.cos(a)])  # unit v_rel in NED
+    drag = -float(force[0] @ along_wind)
+    return drag / (breakdown.dynamic_pressure[0] * rigid.reference_area)
+
+
+@pytest.mark.parametrize(("alpha_deg", "c_d"), [(2.0, 0.4667), (5.0, 0.5604), (10.0, 0.9308)])
+def test_the_wind_axis_drag_of_rocket_u_matches_the_b_full_column_of_the_architecture(
+    alpha_deg: float, c_d: float
+) -> None:
+    rigid, _ = _rocket_u_rigid()
+    got = _wind_axis_drag_coefficient(alpha_deg, 0.3, rigid)
+    assert got == pytest.approx(c_d, rel=2e-4)
+
+
+def test_the_wind_axis_drag_is_the_axial_and_normal_components_projected() -> None:
+    # C_D = C_A cos(alpha) + C_N sin(alpha), from the same coefficients the loads use
+    rigid, _ = _rocket_u_rigid()
+    mach, alpha = 0.3, math.radians(10.0)
+    c_a = rigid.axial(np.array([mach]), np.array([alpha]))[0]
+    c_n = rigid.lifting.normal_force(np.array([mach]), np.array([alpha]))[0][0]
+    expected = c_a * math.cos(alpha) + c_n * math.sin(alpha)
+    assert _wind_axis_drag_coefficient(10.0, mach, rigid) == pytest.approx(expected, rel=1e-9)
+
+
+def test_the_normal_force_uses_the_lifting_normal_force_at_the_angle_of_attack() -> None:
+    class _Quadratic:
+        """`C_N = 40 alpha^2`, CP moving with alpha: not a linear slope."""
+
+        def normal_slope(self, mach):  # type: ignore[no-untyped-def]
+            return np.full_like(mach, 12.0), np.full_like(mach, 1.4)
+
+        def normal_force(self, mach, alpha_t):  # type: ignore[no-untyped-def]
+            return 40.0 * alpha_t**2, 1.4 - 0.1 * alpha_t + 0.0 * mach
+
+    rigid = _models(lifting=_Quadratic())
+    breakdown, _ = _loads((20.0, 0.0, -200.0), rigid=rigid)
+    alpha = math.atan2(20.0, 200.0)
+    q = breakdown.dynamic_pressure[0]
+    normal = breakdown.terms["normal"]
+    assert norm(normal.force)[0] == pytest.approx(q * S_REF * 40.0 * alpha**2, rel=1e-9)
+    x_cp = 1.4 - 0.1 * alpha
+    assert abs(normal.moment[0][1]) == pytest.approx(
+        norm(normal.force)[0] * abs(breakdown.x_cg[0] - x_cp), rel=1e-9
+    )
+
+
+def test_a_tail_first_flight_has_an_axial_force_that_opposes_the_motion() -> None:
+    rigid = _models(axial=OpenRocketAxial(_cd))
+    a = math.radians(170.0)
+    speed = 100.0
+    # u < 0: the rocket moves tail first; v_rel = (w, 0, -u) in NED with x_b = Up
+    breakdown, _ = _loads((speed * math.sin(a), 0.0, -speed * math.cos(a)), rigid=rigid)
+    assert breakdown.flow.alpha_t[0] == pytest.approx(a)
+    axial = breakdown.terms["axial"].force[0]
+    x_b = UP_AXES[:, 0]
+    assert float(axial @ x_b) > 0.0  # along +x_b: pushes against a motion towards -x_b
+    default, _ = _loads((speed * math.sin(a), 0.0, -speed * math.cos(a)))  # BodyDragAxial
+    assert float(default.terms["axial"].force[0] @ x_b) < 0.0  # the old defect: pushes along
+
+
+def test_at_zero_angle_the_openrocket_axial_is_exactly_the_zero_angle_drag() -> None:
+    # f(0) = 1 exactly, so the point-mass limit of the rigid body is untouched
+    mach = np.array([0.1, 0.4, 0.9, 2.0])
+    np.testing.assert_array_equal(OpenRocketAxial(_cd)(mach, np.zeros(4)), _cd(mach))

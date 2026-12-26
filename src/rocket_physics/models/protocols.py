@@ -96,10 +96,17 @@ class AeroModel(Protocol):
 @runtime_checkable
 class LiftingAero(Protocol):
     """Normal-force data for the rotating-body models (`models/aerodynamics/lifting.py`):
-    `normal_slope(mach)` is `(C_N_alpha per rad, x_cp in m aft of the nose)`, both shaped like
-    `mach`. Raises `ModelError` for a Mach number the data does not cover."""
+    `normal_slope(mach)` is `(C_N_alpha per rad, x_cp in m aft of the nose)` in the limit
+    `alpha -> 0`, both shaped like `mach` (the pitch frequency and the step-size limits use it).
+    `normal_force(mach, alpha_t)` is `(C_N >= 0, x_cp)` at the total angle of attack `alpha_t` in
+    `[0, pi]`, both shaped like `mach`. Raises `ModelError` for a Mach number the data does not
+    cover."""
 
     def normal_slope(self, mach: np.ndarray) -> tuple[np.ndarray, np.ndarray]: ...
+
+    def normal_force(
+        self, mach: np.ndarray, alpha_t: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]: ...
 
 
 @runtime_checkable
